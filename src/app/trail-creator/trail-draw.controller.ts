@@ -1,0 +1,168 @@
+import { Injectable, inject } from '@angular/core';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { logger } from '../shared/logger';
+import { TrailCreatorService, type TrailCreatorMode } from './trail-creator.service';
+
+/**
+ * Drawing modes exposed to the user. These map 1:1 to the Terra Draw modes the controller
+ * initialises; `'idle'` means the controller is not currently drawing.
+ */
+export type DrawMode = Exclude<TrailCreatorMode, 'idle'>;
+
+/**
+ * Bridges Terra Draw against the shared MapLibre map instance and forwards drawn geometry to
+ * {@link TrailCreatorService}. Owns the Terra Draw lifecycle only — no persistence, no UI. The
+ * host ({@code MapPage}) is responsible for calling {@link init} when the map is ready and
+ * entering creator mode, and {@link teardown} when exiting.
+ *
+ * Terra Draw and its MapLibre adapter are loaded lazily so the ~290 kB library only downloads
+ * when the user actually enters the Trail Creator. This mirrors the {@code await import('maplibre-gl')}
+ * pattern used in {@code MapLibreService}.
+ */
+@Injectable({ providedIn: 'root' })
+export class TrailDrawController {
+  private readonly trailCreatorService = inject(TrailCreatorService);
+
+  private draw: import('terra-draw').TerraDraw | null = null;
+  private map: MapLibreMap | null = null;
+  private onChangeListener: ((ids: unknown[], type: string) => void) | null = null;
+  private onFinishListener: ((id: unknown) => void) | null = null;
+  private initialised = false;
+
+  /**
+   * Lazily constructs the Terra Draw instance against the given map. Safe to call multiple times —
+   * returns early if already initialised for the same map. Throws are caught and logged so a Terra
+   * Draw failure cannot crash the host map.
+   */
+  async init(map: MapLibreMap): Promise<void> {
+    if (this.initialised && this.map === map) return;
+
+    try {
+      const { TerraDraw, TerraDrawFreehandMode, TerraDrawLineStringMode } = await import('terra-draw');
+      const { TerraDrawMapLibreGLAdapter } = await import('terra-draw-maplibre-gl-adapter');
+
+      // If a previous instance exists against a different map, tear it down first.
+      if (this.initialised) {
+        this.doTeardown();
+      }
+
+      const onChange = (ids: unknown[], type: string): void => {
+        void ids;
+        void type;
+        this.syncCoordinatesToService();
+      };
+      const onFinish = (id: unknown): void => {
+        void id;
+        this.syncCoordinatesToService();
+      };
+
+      const draw = new TerraDraw({
+        adapter: new TerraDrawMapLibreGLAdapter({ map }),
+        modes: [new TerraDrawFreehandMode(), new TerraDrawLineStringMode()],
+      });
+      draw.on('change', onChange);
+      draw.on('finish', onFinish);
+
+      this.draw = draw;
+      this.map = map;
+      this.onChangeListener = onChange;
+      this.onFinishListener = onFinish;
+      this.initialised = true;
+    } catch (err) {
+      logger.error('TrailDrawController init failed:', err);
+      throw err;
+    }
+  }
+
+  /**
+   * Starts Terra Draw in the requested mode. The controller must be initialised first.
+   */
+  start(mode: DrawMode): void {
+    if (!this.draw) {
+      logger.error('TrailDrawController.start called before init');
+      return;
+    }
+    try {
+      this.draw.start();
+      this.draw.setMode(mode);
+    } catch (err) {
+      logger.error('TrailDrawController start failed:', err);
+    }
+  }
+
+  /**
+   * Stops drawing but keeps the Terra Draw instance alive for a later {@link start}. Called when
+   * the user switches drawing modes without fully exiting the creator.
+   */
+  stop(): void {
+    if (!this.draw) return;
+    try {
+      this.draw.stop();
+    } catch (err) {
+      logger.error('TrailDrawController stop failed:', err);
+    }
+  }
+
+  /**
+   * Fully removes Terra Draw listeners and drops the instance. Called when the user exits the
+   * creator entirely. The underlying map is left untouched.
+   */
+  teardown(): void {
+    this.doTeardown();
+  }
+
+  /** Whether {@link init} has run successfully against a map. */
+  isInitialised(): boolean {
+    return this.initialised;
+  }
+
+  private doTeardown(): void {
+    if (!this.draw) {
+      this.initialised = false;
+      this.map = null;
+      return;
+    }
+    try {
+      this.draw.stop();
+      if (this.onChangeListener) this.draw.off('change', this.onChangeListener);
+      if (this.onFinishListener) this.draw.off('finish', this.onFinishListener);
+    } catch (err) {
+      logger.error('TrailDrawController teardown error:', err);
+    }
+    this.draw = null;
+    this.map = null;
+    this.onChangeListener = null;
+    this.onFinishListener = null;
+    this.initialised = false;
+  }
+
+  /**
+   * Reads the latest Terra Draw snapshot, finds the most recent LineString feature, and forwards
+   * its coordinates to {@link TrailCreatorService.setCoordinates}. Coordinates are already in
+   * `[lng, lat]` order (GeoJSON convention), matching the storage and service contract.
+   *
+   * If no LineString exists yet (user hasn't started drawing) the service is given an empty array.
+   * Polygon features from the freehand mode (which can produce polygons depending on autoClose)
+   * are ignored — the Trail Creator is a route planner, not an area tool.
+   */
+  private syncCoordinatesToService(): void {
+    if (!this.draw) return;
+    try {
+      const snapshot = this.draw.getSnapshot();
+      // Find the last LineString feature — Terra Draw maintains creation order, and the user only
+      // ever has one in-progress drawing at a time in this controller's configuration.
+      let coordinates: [number, number][] = [];
+      for (const feature of snapshot) {
+        if (feature.geometry && feature.geometry.type === 'LineString') {
+          // Narrowed to LineString: coordinates is `Position[]`, which for a LineString is
+          // `[lng, lat]` per vertex. Cast through `unknown` because Terra Draw's `Position` type
+          // permits variable-arity tuples while GeoJSON LineString vertices are exactly 2-long.
+          coordinates = feature.geometry.coordinates as unknown as [number, number][];
+        }
+      }
+      this.trailCreatorService.setCoordinates(coordinates.slice());
+    } catch (err) {
+      logger.error('TrailDrawController snapshot read failed:', err);
+    }
+  }
+}

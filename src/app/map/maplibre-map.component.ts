@@ -465,6 +465,16 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /**
+   * Returns the underlying MapLibre map instance, or `null` before initialisation or after
+   * destruction. Used by sibling controllers (e.g. the Trail Creator draw controller) that need
+   * to attach their own sources/layers/event listeners to the same map. Read-only access: callers
+   * must not call `map.remove()` or otherwise take over lifecycle ownership.
+   */
+  getMapInstance(): MapLibreMap | null {
+    return this.mapInstance;
+  }
+
   flyToBounds(coordinates: [number, number][], bounds?: RouteBounds): void {
     if (coordinates.length === 0) {
       return;

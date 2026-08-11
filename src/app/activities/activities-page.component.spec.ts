@@ -85,6 +85,14 @@ function createMockRepositories(activities: ActivityRecord[], totalCount: number
       updateActivityIds: vi.fn(),
       findByActivityId: vi.fn(),
     },
+    plannedRoutes: {
+      list: vi.fn().mockResolvedValue([]),
+      put: vi.fn(),
+      get: vi.fn(),
+      delete: vi.fn(),
+      count: vi.fn().mockResolvedValue(0),
+      clear: vi.fn(),
+    },
   };
 }
 

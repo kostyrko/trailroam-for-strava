@@ -58,6 +58,7 @@ describe('LocalDataService', () => {
       routeGeometry: { list: vi.fn().mockResolvedValue([]) },
       savedPlaces: { list: vi.fn().mockResolvedValue([]) },
       trails: { list: vi.fn().mockResolvedValue([]) },
+      plannedRoutes: { list: vi.fn().mockResolvedValue([]) },
     } as unknown as TrailroamRepositories;
 
     TestBed.configureTestingModule({
@@ -164,6 +165,8 @@ describe('LocalDataService', () => {
       const syncHistoryClear = vi.fn().mockResolvedValue(undefined);
       const savedPlacesClear = vi.fn().mockResolvedValue(undefined);
       const savedPlacesPut = vi.fn().mockResolvedValue('place:1');
+      const plannedRoutesClear = vi.fn().mockResolvedValue(undefined);
+      const plannedRoutesPut = vi.fn().mockResolvedValue('planned:1');
       const repositories = {
         settings: { clear: settingsClear, put: settingsPut },
         accessState: { clear: accessStateClear, put: accessStatePut },
@@ -176,6 +179,10 @@ describe('LocalDataService', () => {
         trails: {
           clear: vi.fn().mockResolvedValue(undefined),
           put: vi.fn().mockResolvedValue('trail:1'),
+        },
+        plannedRoutes: {
+          clear: plannedRoutesClear,
+          put: plannedRoutesPut,
         },
       } as unknown as TrailroamRepositories;
 
@@ -232,6 +239,22 @@ describe('LocalDataService', () => {
             updatedAt: now,
           },
         ],
+        plannedRoutes: [
+          {
+            id: 'planned:1',
+            name: 'Drawn Loop',
+            coordinates: [
+              [19.9, 50.05],
+              [19.91, 50.06],
+            ],
+            sportType: 'Ride',
+            activityCategory: 'ride',
+            distanceMeters: 1234.5,
+            pointCount: 2,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
       };
 
       const result = await TestBed.inject(LocalDataService).restore(backup);
@@ -243,6 +266,7 @@ describe('LocalDataService', () => {
       expect(activityRoutesClear).toHaveBeenCalledOnce();
       expect(routeGeometryClear).toHaveBeenCalledOnce();
       expect(savedPlacesClear).toHaveBeenCalledOnce();
+      expect(plannedRoutesClear).toHaveBeenCalledOnce();
 
       expect(settingsPut).toHaveBeenCalledOnce();
       expect(accessStatePut).toHaveBeenCalledOnce();
@@ -250,6 +274,7 @@ describe('LocalDataService', () => {
       expect(activitiesPut).toHaveBeenCalledOnce();
       expect(activityRoutesPut).toHaveBeenCalledOnce();
       expect(savedPlacesPut).toHaveBeenCalledOnce();
+      expect(plannedRoutesPut).toHaveBeenCalledOnce();
 
       expect(result.settingsCount).toBe(1);
       expect(result.accessStateCount).toBe(1);
@@ -258,6 +283,7 @@ describe('LocalDataService', () => {
       expect(result.activityRoutesCount).toBe(1);
       expect(result.routeGeometryCount).toBe(0);
       expect(result.savedPlacesCount).toBe(1);
+      expect(result.plannedRoutesCount).toBe(1);
     });
   });
 });

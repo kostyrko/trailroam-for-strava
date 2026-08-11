@@ -2,6 +2,7 @@ import { TrailroamDatabase } from '../db';
 import { AccessStateRepository } from './access-state.repository';
 import { ActivitiesRepository } from './activities.repository';
 import { ActivityRoutesRepository } from './activity-routes.repository';
+import { PlannedRoutesRepository } from './planned-routes.repository';
 import { RouteGeometryRepository } from './route-geometry.repository';
 import { SavedPlacesRepository } from './saved-places.repository';
 import { SettingsRepository } from './settings.repository';
@@ -19,6 +20,7 @@ export interface TrailroamRepositories {
   accessState: AccessStateRepository;
   savedPlaces: SavedPlacesRepository;
   trails: TrailsRepository;
+  plannedRoutes: PlannedRoutesRepository;
 }
 
 export function createRepositories(db: TrailroamDatabase): TrailroamRepositories {
@@ -32,5 +34,6 @@ export function createRepositories(db: TrailroamDatabase): TrailroamRepositories
     accessState: new AccessStateRepository(db),
     savedPlaces: new SavedPlacesRepository(db),
     trails: new TrailsRepository(db),
+    plannedRoutes: new PlannedRoutesRepository(db),
   };
 }

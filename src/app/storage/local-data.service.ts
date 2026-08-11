@@ -4,6 +4,7 @@ import {
   DATABASE_SCHEMA_VERSION,
   type ActivityRecord,
   type ActivityRouteRecord,
+  type PlannedRouteRecord,
   type RouteGeometryRecord,
   type SavedPlaceRecord,
   type SettingsRecord,
@@ -27,6 +28,7 @@ export interface TrailroamBackupFile {
   routeGeometry?: unknown[];
   savedPlaces?: unknown[];
   trails?: unknown[];
+  plannedRoutes?: unknown[];
 }
 
 export interface RestoreResult {
@@ -38,6 +40,7 @@ export interface RestoreResult {
   routeGeometryCount: number;
   savedPlacesCount: number;
   trailsCount: number;
+  plannedRoutesCount: number;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -148,6 +151,20 @@ function validateTrailRecord(value: unknown): value is TrailRecord {
   return true;
 }
 
+function validatePlannedRouteRecord(value: unknown): value is PlannedRouteRecord {
+  if (!isObject(value)) return false;
+  if (!isString(value['id'])) return false;
+  if (!isString(value['name'])) return false;
+  if (!Array.isArray(value['coordinates'])) return false;
+  if (!isString(value['sportType'])) return false;
+  if (!isString(value['activityCategory'])) return false;
+  if (!isNumber(value['distanceMeters'])) return false;
+  if (!isNumber(value['pointCount'])) return false;
+  if (!isString(value['createdAt'])) return false;
+  if (!isString(value['updatedAt'])) return false;
+  return true;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -214,6 +231,7 @@ export class LocalDataService {
       this.repositories.routeGeometry.clear(),
       this.repositories.savedPlaces.clear(),
       this.repositories.trails.clear(),
+      this.repositories.plannedRoutes.clear(),
     ]);
 
     const validSettings = this.filterValidRecords(backup.settings, validateSettingsRecord);
@@ -232,6 +250,9 @@ export class LocalDataService {
       : [];
     const validTrails = backup.trails
       ? this.filterValidRecords(backup.trails, validateTrailRecord)
+      : [];
+    const validPlannedRoutes = backup.plannedRoutes
+      ? this.filterValidRecords(backup.plannedRoutes, validatePlannedRouteRecord)
       : [];
 
     const settingsCount = await Promise.all(
@@ -258,6 +279,9 @@ export class LocalDataService {
     const trailsCount = await Promise.all(
       validTrails.map((t) => this.repositories.trails.put(t)),
     ).then((r) => r.length);
+    const plannedRoutesCount = await Promise.all(
+      validPlannedRoutes.map((p) => this.repositories.plannedRoutes.put(p)),
+    ).then((r) => r.length);
 
     return {
       settingsCount,
@@ -268,6 +292,7 @@ export class LocalDataService {
       routeGeometryCount,
       savedPlacesCount,
       trailsCount,
+      plannedRoutesCount,
     };
   }
 
@@ -281,6 +306,7 @@ export class LocalDataService {
       routeGeometry,
       savedPlaces,
       trails,
+      plannedRoutes,
     ] = await Promise.all([
       this.repositories.settings.list(),
       this.repositories.accessState.list(),
@@ -290,6 +316,7 @@ export class LocalDataService {
       this.repositories.routeGeometry.list(),
       this.repositories.savedPlaces.list(),
       this.repositories.trails.list(),
+      this.repositories.plannedRoutes.list(),
     ]);
 
     return {
@@ -303,6 +330,7 @@ export class LocalDataService {
       routeGeometry,
       savedPlaces,
       trails,
+      plannedRoutes,
     };
   }
 }

@@ -1,4 +1,4 @@
-export const DATABASE_SCHEMA_VERSION = 6;
+export const DATABASE_SCHEMA_VERSION = 7;
 export const DEFAULT_RECORD_ID = 'default';
 
 export type ActivityCategory =
@@ -195,6 +195,36 @@ export interface TrailRecord {
   description?: string;
   /** Ordered list of activity IDs that belong to this trail. Preserved in chronological order. */
   activityIds: string[];
+  /** ISO 8601 UTC timestamp. */
+  createdAt: string;
+  /** ISO 8601 UTC timestamp. */
+  updatedAt: string;
+}
+
+/**
+ * A planned route drawn freehand or point-to-point by the user in the Trail Creator. Stored
+ * locally only; never uploaded. Distinct from {@link ActivityRecord} (which represents a real
+ * recorded or imported activity) and from {@link TrailRecord} (which groups existing activities).
+ *
+ * Coordinates are `[longitude, latitude]` pairs in decimal degrees, matching the convention used
+ * by {@link ActivityRouteRecord.simplifiedCoordinates} and {@link RouteGeometryRecord.coordinates}.
+ */
+export interface PlannedRouteRecord {
+  id: string;
+  /** User-facing name for the planned route. */
+  name: string;
+  /** Ordered polyline as `[lng, lat]` pairs. */
+  coordinates: [number, number][];
+  /** Strava sport-type label (e.g. "Ride", "Run", "Hike"). Used for icon/category mapping. */
+  sportType: string;
+  /** Derived category matching {@link ActivityRecord.activityCategory}. */
+  activityCategory: ActivityCategory;
+  /** Great-circle length in metres, computed from coordinates on save. */
+  distanceMeters: number;
+  /** Number of points in {@link coordinates}. Stored to avoid recomputation. */
+  pointCount: number;
+  /** Optional bounding box of {@link coordinates}. */
+  bounds?: RouteBounds;
   /** ISO 8601 UTC timestamp. */
   createdAt: string;
   /** ISO 8601 UTC timestamp. */

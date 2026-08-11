@@ -34,6 +34,7 @@ describe('TrailroamDatabase', () => {
       'access_state',
       'activities',
       'activity_routes',
+      'planned_routes',
       'route_geometry',
       'saved_places',
       'settings',

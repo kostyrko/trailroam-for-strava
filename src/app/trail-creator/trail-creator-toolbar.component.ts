@@ -3,8 +3,8 @@ import { IconComponent } from '../shared/icon.component';
 import type { DrawMode } from './trail-draw.controller';
 
 /**
- * Presentational toolbar for the Trail Creator. Renders the two drawing-mode toggles
- * (Freehand / Point-to-point) plus the action buttons (Undo, Clear, Cancel, Save).
+ * Presentational toolbar for the Trail Creator. Renders the point-to-point drawing-mode toggle
+ * plus the action buttons (Undo, Clear, Cancel, Save).
  *
  * All state flows in through inputs; every user action flows out as a dedicated output.
  * Owns no services, repositories, or controllers — see AGENTS.md "Angular Component Rules".
@@ -33,7 +33,11 @@ export class TrailCreatorToolbarComponent {
   @Output() save = new EventEmitter<void>();
 
   protected readonly modes: { mode: DrawMode; label: string; icon: string; tooltip: string }[] = [
-    { mode: 'freehand', label: 'Freehand', icon: 'line-squiggle', tooltip: 'Drag to draw freely' },
-    { mode: 'linestring', label: 'Point-to-point', icon: 'route', tooltip: 'Click to add waypoints' },
+    {
+      mode: 'linestring',
+      label: 'Point-to-point',
+      icon: 'route',
+      tooltip: 'Click to add waypoints',
+    },
   ];
 }

@@ -202,7 +202,7 @@ export interface TrailRecord {
 }
 
 /**
- * A planned route drawn freehand or point-to-point by the user in the Trail Creator. Stored
+ * A planned route drawn point-to-point by the user in the Trail Creator. Stored
  * locally only; never uploaded. Distinct from {@link ActivityRecord} (which represents a real
  * recorded or imported activity) and from {@link TrailRecord} (which groups existing activities).
  *

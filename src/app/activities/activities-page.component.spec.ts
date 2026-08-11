@@ -40,7 +40,11 @@ function flushMicrotasks(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function createMockRepositories(activities: ActivityRecord[], totalCount: number) {
+function createMockRepositories(
+  activities: ActivityRecord[],
+  totalCount: number,
+  plannedRoutes: import('../storage/storage.models').PlannedRouteRecord[] = [],
+) {
   return {
     activities: {
       put: vi.fn(),
@@ -86,7 +90,7 @@ function createMockRepositories(activities: ActivityRecord[], totalCount: number
       findByActivityId: vi.fn(),
     },
     plannedRoutes: {
-      list: vi.fn().mockResolvedValue([]),
+      list: vi.fn().mockResolvedValue(plannedRoutes),
       put: vi.fn(),
       get: vi.fn(),
       delete: vi.fn(),
@@ -205,6 +209,49 @@ describe('ActivitiesPageComponent', () => {
     expect(rows[0].textContent).toContain('Evening Hike');
     expect(rows[1].textContent).toContain('Morning Ride');
 
+    expect(compiled.querySelector('.activities-count')?.textContent).toContain('2 items');
+  });
+
+  it('should show planned trails (created in the Trail Creator) as rows in the Logbook', async () => {
+    const activities = [createActivity({ id: 'strava:1', name: 'Morning Ride' })];
+    const plannedRoutes: import('../storage/storage.models').PlannedRouteRecord[] = [
+      {
+        id: 'planned:abc',
+        name: 'My Trail',
+        coordinates: [
+          [19.9, 50.05],
+          [19.91, 50.06],
+        ],
+        sportType: 'Hike',
+        activityCategory: 'hike',
+        distanceMeters: 500,
+        pointCount: 2,
+        createdAt: '2026-01-20T10:00:00.000Z',
+        updatedAt: '2026-01-20T10:00:00.000Z',
+      },
+    ];
+
+    TestBed.configureTestingModule({
+      imports: [ActivitiesPageComponent],
+      providers: [
+        provideActivatedRoute(),
+        {
+          provide: TRAILROAM_REPOSITORIES,
+          useValue: createMockRepositories(activities, 1, plannedRoutes),
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const rows = compiled.querySelectorAll('.activity-row');
+
+    expect(rows.length).toBe(2);
+    expect(compiled.textContent).toContain('My Trail');
     expect(compiled.querySelector('.activities-count')?.textContent).toContain('2 items');
   });
 

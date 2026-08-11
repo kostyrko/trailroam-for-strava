@@ -1,0 +1,208 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+.planned-card {
+  background: $bg-white;
+  border: 1px solid $border-light;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px $shadow-md;
+  box-sizing: border-box;
+  margin: 0;
+  max-width: 380px;
+  padding: 20px;
+  position: fixed;
+  bottom: 52px;
+  // Clear the map-layer-wrapper (right-side control stack: Basemap/Heatmap/Search/Pencil) which
+  // occupies roughly the rightmost ~64px of the viewport. Sitting at right:80px places this card
+  // immediately to the left of that cluster with a small gap.
+  right: 80px;
+  z-index: 1001;
+}
+
+.planned-card-header {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.planned-card-header-left {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.planned-card-badge {
+  @include insight-card__label;
+  background: $bg-green-subtle;
+  border-radius: 4px;
+  color: $green-primary;
+  flex-shrink: 0;
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  padding: 3px 6px;
+  text-transform: uppercase;
+}
+
+.planned-card-title {
+  color: $text-primary;
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.planned-card-icon-btn {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 4px;
+
+  &:hover {
+    background: $bg-green-light;
+    color: $text-primary;
+  }
+}
+
+.planned-card-meta {
+  align-items: center;
+  color: $text-secondary;
+  display: flex;
+  font-size: 0.875rem;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.meta-item {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.meta-emoji {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.meta-icon {
+  color: $text-muted-lighter;
+}
+
+.meta-text {
+  color: $text-secondary;
+}
+
+.planned-card-stats {
+  display: flex;
+  gap: 18px;
+  margin: 14px 0 0;
+}
+
+.stat-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-value {
+  color: $text-primary;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.stat-label {
+  color: $text-muted;
+  font-size: 0.75rem;
+  margin-top: 1px;
+}
+
+.planned-card-footer {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+.planned-card-btn {
+  align-items: center;
+  background: $bg-white;
+  border: 1px solid $border-primary;
+  border-radius: 8px;
+  color: $green-medium;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+
+  &:hover {
+    background: $bg-green-light;
+    border-color: $border-light;
+  }
+}
+
+.planned-card-btn--danger {
+  color: $text-danger-dark;
+  border-color: $border-danger;
+
+  &:hover {
+    background: $danger-bg-hover-alt2;
+    border-color: $border-danger;
+  }
+}
+
+.planned-card-actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.planned-card-menu {
+  position: relative;
+}
+
+.planned-card-dropdown {
+  @include dropdown-menu;
+  list-style: none;
+  margin: 0;
+  min-width: 160px;
+  padding: 4px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+}
+
+.planned-card-dropdown-item {
+  @include dropdown-item-compact;
+
+  &.planned-card-dropdown-item--danger {
+    @include btn-danger-item;
+  }
+}
+
+.dd-icon {
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .planned-card {
+    bottom: 16px;
+    left: 16px;
+    right: 16px;
+    max-width: none;
+  }
+}

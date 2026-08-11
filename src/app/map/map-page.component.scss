@@ -487,3 +487,49 @@
 .sidebar-collapse-handle--hidden {
   display: none;
 }
+
+// ═════════════════════════════════════════════════════════════════
+// TRAIL CREATOR — toolbar/panel overlays
+//
+// The pencil toggle itself lives inside MapLibreMapComponent (under the search button) so it
+// shares that component's stacking context. These styles cover the full creator-mode UI that
+// takes over once the toggle is clicked.
+// ═════════════════════════════════════════════════════════════════
+
+// Toolbar pinned to the bottom centre of the map so it doesn't collide with the top-mounted
+// basemap/heatmap/search controls or the right-side layer wrapper. It is draggable (appDraggable
+// directive): grab cursor + no touch-action/user-select so pointer drags move the toolbar instead
+// of panning the map or selecting text. The directive switches to explicit left/top once dragged.
+.creator-toolbar-overlay {
+  bottom: 16px;
+  cursor: grab;
+  left: 50%;
+  position: absolute;
+  touch-action: none;
+  transform: translateX(-50%);
+  user-select: none;
+  width: min(560px, calc(100% - 32px));
+  z-index: 45;
+
+  &.draggable--dragging {
+    cursor: grabbing;
+  }
+}
+
+// Side panel pinned to the right edge below the toggle; mirrors the detail-panel position.
+.creator-panel-overlay {
+  bottom: 16px;
+  position: absolute;
+  right: 16px;
+  top: 72px;
+  width: 320px;
+  z-index: 45;
+  overflow-y: auto;
+
+  @media (max-width: 640px) {
+    bottom: auto;
+    top: auto;
+    bottom: 16px;
+    width: min(320px, calc(100% - 32px));
+  }
+}

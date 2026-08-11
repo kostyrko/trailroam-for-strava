@@ -1,4 +1,5 @@
 import { Component, input, Output, EventEmitter, computed, signal } from '@angular/core';
+import { OverlayModule } from '@angular/cdk/overlay';
 import { IconComponent } from '../shared/icon.component';
 import { TrailListItemComponent } from './trail-list-item.component';
 import { type MapRouteFeature } from './mock-routes';
@@ -30,7 +31,7 @@ export type MergedActivityItem =
 @Component({
   selector: 'app-map-activity-panel',
   standalone: true,
-  imports: [IconComponent, TrailListItemComponent],
+  imports: [IconComponent, TrailListItemComponent, OverlayModule],
   templateUrl: './map-activity-panel.component.html',
   styleUrl: './map-activity-panel.component.scss',
 })
@@ -53,11 +54,31 @@ export class MapActivityPanelComponent {
   @Output() panelExpandedChange = new EventEmitter<boolean>();
   @Output() downloadPanelGpx = new EventEmitter<MapRouteFeature[]>();
   @Output() sourceFilterChange = new EventEmitter<Set<'strava' | 'imported' | 'planned'>>();
+  /** Emitted when the user deletes a planned route from the list. */
+  @Output() deleteRoute = new EventEmitter<MapRouteFeature>();
 
   protected readonly searchQuery = signal('');
   protected readonly visibleOnMap = signal(false);
   protected readonly sortBy = signal<PanelSort>('newest');
   protected readonly sourceFilter = signal<Set<'strava' | 'imported' | 'planned'>>(new Set());
+  /** The planned route whose actions menu is currently open, or `null`. */
+  protected readonly menuOpenFor = signal<string | null>(null);
+
+  /** CDK connected-overlay positions: right-aligned under the ⋯ trigger, with an upward fallback. */
+  protected readonly menuPositions = [
+    {
+      originX: 'end' as const,
+      originY: 'bottom' as const,
+      overlayX: 'end' as const,
+      overlayY: 'top' as const,
+    },
+    {
+      originX: 'end' as const,
+      originY: 'top' as const,
+      overlayX: 'end' as const,
+      overlayY: 'bottom' as const,
+    },
+  ];
   protected readonly filtersExpanded = signal(
     localStorage.getItem('trailroam_map_filters_expanded') !== 'false',
   );
@@ -183,6 +204,22 @@ export class MapActivityPanelComponent {
 
   protected selectActivity(route: MapRouteFeature): void {
     this.selectRoute.emit(route);
+  }
+
+  protected toggleMenu(event: MouseEvent, activityId: string): void {
+    event.stopPropagation();
+    this.menuOpenFor.update((v) => (v === activityId ? null : activityId));
+  }
+
+  protected closeMenu(): void {
+    this.menuOpenFor.set(null);
+  }
+
+  protected deleteActivity(event: MouseEvent, route: MapRouteFeature): void {
+    // Stop the click from bubbling to the row's select handler.
+    event.stopPropagation();
+    this.menuOpenFor.set(null);
+    this.deleteRoute.emit(route);
   }
 
   protected hoverActivity(route: MapRouteFeature): void {

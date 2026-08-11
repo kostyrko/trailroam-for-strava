@@ -11,10 +11,9 @@ import { computeRouteDistanceMeters } from '../shared/formatters/route-distance'
 /**
  * Drawing mode the user is currently in within the Trail Creator.
  * - `'idle'`       — creator mode off, no in-progress geometry.
- * - `'freehand'`   — user drags to draw; coordinates stream in on pointer-move.
  * - `'linestring'` — user clicks to add waypoints; segments connect them.
  */
-export type TrailCreatorMode = 'idle' | 'freehand' | 'linestring';
+export type TrailCreatorMode = 'idle' | 'linestring';
 
 /**
  * Input for {@link TrailCreatorService.save}. The chosen sport determines the stored

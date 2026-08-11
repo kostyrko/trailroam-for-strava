@@ -230,6 +230,17 @@
           />
         </div>
       }
+      @if (!creatorModeActive()) {
+        <button
+          class="map-search-btn"
+          type="button"
+          (click)="createRouteRequested.emit()"
+          data-tooltip="Plan a new route"
+          aria-label="Create a planned route"
+        >
+          <app-icon name="pencil" [size]="18" strokeWidth="2"></app-icon>
+        </button>
+      }
     </div>
   </div>
 </div>

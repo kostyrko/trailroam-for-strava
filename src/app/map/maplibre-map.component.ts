@@ -104,6 +104,16 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   @Output()
   readonly placeSelected = new EventEmitter<SearchSelectedPayload>();
 
+  /** Emits when the user clicks the "Create a planned route" toggle button. */
+  @Output()
+  readonly createRouteRequested = new EventEmitter<void>();
+
+  /**
+   * Whether the Trail Creator is currently active. When true, the pencil toggle button is hidden
+   * (the creator toolbar takes over the map). Pure display input — the host owns creator state.
+   */
+  readonly creatorModeActive = input(false);
+
   /** Emits when the user clicks "Save place" for the selected search result. */
   @Output()
   readonly savePlaceRequested = new EventEmitter<GeocodeResult>();

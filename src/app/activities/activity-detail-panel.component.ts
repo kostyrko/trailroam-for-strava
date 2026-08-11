@@ -143,7 +143,9 @@ export class ActivityDetailPanelComponent {
   });
 
   protected readonly maxSpeedMs = computed(() => this.activity()?.maxSpeedMetersPerSecond);
-  protected readonly temperature = computed(() => formatTemperature(this.activity()?.averageTemperatureCelsius));
+  protected readonly temperature = computed(() =>
+    formatTemperature(this.activity()?.averageTemperatureCelsius),
+  );
 
   // Heart-rate values exposed individually for the grouped (Avg / Min / Max) detail-row layout.
   protected readonly hrAvg = computed(() => roundBpm(this.activity()?.averageHeartrateBpm));
@@ -151,7 +153,11 @@ export class ActivityDetailPanelComponent {
   protected readonly hrMax = computed(() => roundBpm(this.activity()?.maxHeartrateBpm));
   protected readonly hasHr = computed(() => {
     const a = this.activity();
-    return a?.averageHeartrateBpm !== undefined || a?.maxHeartrateBpm !== undefined || a?.minHeartrateBpm !== undefined;
+    return (
+      a?.averageHeartrateBpm !== undefined ||
+      a?.maxHeartrateBpm !== undefined ||
+      a?.minHeartrateBpm !== undefined
+    );
   });
 
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
@@ -541,8 +547,13 @@ export class ActivityDetailPanelComponent {
     }
     this.close.emit();
     this.panelVisible.set(false);
-    await this.repositories.activities.delete(a.id);
-    await this.repositories.activityRoutes.delete(a.id);
+    if (a.activityStatus === 'planned') {
+      // Planned activities (drawn in the Trail Creator) live in planned_routes, not activities.
+      await this.repositories.plannedRoutes.delete(a.id);
+    } else {
+      await this.repositories.activities.delete(a.id);
+      await this.repositories.activityRoutes.delete(a.id);
+    }
     this.dataRefresh.emitRefresh();
   }
 
@@ -645,9 +656,10 @@ function roundBpm(bpm: number | undefined): number | undefined {
 }
 
 /** Narrows a failed `RouteFetchResult` to the rate-limited variant that carries `retryAfterSeconds`. */
-function isRateLimited(
-  result: { success: false; errorCode: string },
-): result is { success: false; errorCode: 'STRAVA_RATE_LIMITED'; retryAfterSeconds: number } {
+function isRateLimited(result: {
+  success: false;
+  errorCode: string;
+}): result is { success: false; errorCode: 'STRAVA_RATE_LIMITED'; retryAfterSeconds: number } {
   return result.errorCode === 'STRAVA_RATE_LIMITED';
 }
 

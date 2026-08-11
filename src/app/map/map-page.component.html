@@ -61,6 +61,7 @@
           (visibleOnMapChange)="onPanelVisibleOnMapChange($event)"
           (downloadPanelGpx)="onDownloadPanelGpx($event)"
           (sourceFilterChange)="onSourceFilterChange($event)"
+          (deleteRoute)="onDeletePlannedRouteFromPanel($event)"
         />
       } @else if (leftPanelView() === 'places') {
         <app-map-places-panel
@@ -181,6 +182,7 @@
           [fullscreenOverride]="mapFullscreen()"
           [savedPlaces]="savedPlaces()"
           [showSavedPlaceMarkers]="leftPanelView() !== 'activities'"
+          [creatorModeActive]="creatorMode()"
           (basemapLoadFailed)="showBasemapError()"
           (routeSelected)="selectRoute($event)"
           (fullscreenChanged)="mapFullscreen.set($event)"
@@ -193,7 +195,32 @@
           (editPlaceRequested)="onEditPlace($event)"
           (removePlaceRequested)="onRemovePlace($event)"
           (markerRepositioned)="onMarkerRepositioned($event)"
+          (createRouteRequested)="enterCreatorMode()"
         />
+
+        @if (creatorMode()) {
+          <div class="creator-toolbar-overlay" appDraggable>
+            <app-trail-creator-toolbar
+              [mode]="creatorDrawMode()"
+              [isDirty]="trailCreatorService.isDirty()"
+              [canSave]="trailCreatorService.canSave()"
+              (modeSelected)="onCreatorModeSelected($event)"
+              (undo)="onCreatorUndo()"
+              (clear)="onCreatorClear()"
+              (cancel)="exitCreatorMode()"
+            />
+          </div>
+          <div class="creator-panel-overlay">
+            <app-trail-creator-panel
+              [distanceMeters]="trailCreatorService.distanceMeters()"
+              [pointCount]="trailCreatorService.pointCount()"
+              [isDirty]="trailCreatorService.isDirty()"
+              [canSave]="trailCreatorService.canSave()"
+              (saveRequested)="onCreatorSave($event)"
+            />
+          </div>
+        }
+
         @if (selectedRoute(); as route) {
           @if (!detailPanelOpen()) {
             <app-activity-card
@@ -207,6 +234,16 @@
               (elevationHover)="onElevationHover($event)"
             />
           }
+        }
+
+        @if (selectedPlannedRoute(); as plannedRoute) {
+          <app-planned-route-card
+            [route]="plannedRoute"
+            (close)="closePlannedRouteCard()"
+            (downloadGpx)="exportPlannedRouteGpx($event)"
+            (delete)="deletePlannedRoute($event)"
+            (edit)="onPlannedRouteEdit($event)"
+          />
         }
       </div>
       <div

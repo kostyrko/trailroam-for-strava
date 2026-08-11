@@ -49,9 +49,15 @@ import {
 } from '../shared/formatters';
 import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
-import { GpxExportService } from '../shared/gpx-export.service';
+import {
+  GpxExportService,
+  buildTrailGpx,
+  triggerDownload,
+  slugify,
+} from '../shared/gpx-export.service';
 import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
+import { DraggableDirective } from '../shared/draggable.directive';
 import { ActivityCardComponent } from './activity-card.component';
 import { ActivityDetailPanelComponent } from '../activities/activity-detail-panel.component';
 import { MapActivityPanelComponent } from './map-activity-panel.component';
@@ -65,6 +71,13 @@ import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { TrailsService } from '../storage/trails.service';
 import type { SidebarTrailItem } from './map-activity-panel.component';
 import { TrailDetailPanelComponent } from './trail-detail-panel.component';
+import { TrailCreatorToolbarComponent } from '../trail-creator/trail-creator-toolbar.component';
+import { TrailCreatorPanelComponent } from '../trail-creator/trail-creator-panel.component';
+import { PlannedRouteCardComponent } from '../trail-creator/planned-route-card.component';
+import { TrailCreatorService } from '../trail-creator/trail-creator.service';
+import { TrailDrawController } from '../trail-creator/trail-draw.controller';
+import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
+import type { PlannedRouteRecord } from '../storage/storage.models';
 import { logger } from '../shared/logger';
 
 const ROUTES_WARN_THRESHOLD = 1_000;
@@ -83,7 +96,11 @@ const POINTS_WARN_THRESHOLD = 1_000_000;
     MapPlacesPanelComponent,
     MapAllPanelComponent,
     TrailDetailPanelComponent,
+    TrailCreatorToolbarComponent,
+    TrailCreatorPanelComponent,
+    PlannedRouteCardComponent,
     IconComponent,
+    DraggableDirective,
   ],
   templateUrl: './map-page.component.html',
   styleUrl: './map-page.component.scss',
@@ -103,6 +120,8 @@ export class MapPage implements AfterViewInit {
   protected readonly savedPlacesService = inject(SavedPlacesService);
   private readonly geocodingService = inject(GeocodingService);
   protected readonly trailsService = inject(TrailsService);
+  protected readonly trailCreatorService = inject(TrailCreatorService);
+  private readonly trailDrawController = inject(TrailDrawController);
 
   protected readonly CATEGORY_COLORS = CATEGORY_COLORS;
 
@@ -173,6 +192,23 @@ export class MapPage implements AfterViewInit {
 
   /** Activities | Places | All segmented-control state for the left panel. */
   protected readonly leftPanelView = signal<'activities' | 'places' | 'all'>('activities');
+
+  /**
+   * Whether the Trail Creator is active. When true, the creator toolbar + panel are mounted over
+   * the map, route click-selection is suppressed, and the draw controller is bound to the map.
+   */
+  protected readonly creatorMode = signal(false);
+
+  /** Cached planned routes from the last load — used for the selected-planned-route lookup. */
+  private readonly plannedRoutesCache = signal<PlannedRouteRecord[]>([]);
+  /** Id of the planned route currently selected on the map, or `null`. */
+  private readonly selectedPlannedRouteId = signal<string | null>(null);
+  /** The selected planned route record, or `null`. */
+  protected readonly selectedPlannedRoute = computed<PlannedRouteRecord | null>(() => {
+    const id = this.selectedPlannedRouteId();
+    if (!id) return null;
+    return this.plannedRoutesCache().find((r) => r.id === id) ?? null;
+  });
   /** Id of the place currently focused on the map (for panel row highlight). */
   protected readonly selectedPlaceId = signal<string | null>(null);
   /** Id of the currently selected trail. */
@@ -700,7 +736,9 @@ export class MapPage implements AfterViewInit {
     const colors = new Map<string, string>();
     let stageIndex = 0;
     for (const id of activityIds) {
-      if (!renderedIds.has(id)) { continue; }
+      if (!renderedIds.has(id)) {
+        continue;
+      }
       colors.set(id, stageColor(stageIndex));
       stageIndex++;
     }
@@ -719,7 +757,9 @@ export class MapPage implements AfterViewInit {
   private fitToTrailBoundsWithRetry(coords: [number, number][], attempt = 0): void {
     if (attempt >= 100) return; // ~3 seconds max
     const scheduled = this.routeRendererService.fitToRoute(coords);
-    if (scheduled) { return; }
+    if (scheduled) {
+      return;
+    }
     setTimeout(() => this.fitToTrailBoundsWithRetry(coords, attempt + 1), 30);
   }
 
@@ -811,9 +851,10 @@ export class MapPage implements AfterViewInit {
 
   private async loadRoutes(): Promise<void> {
     try {
-      const [activities, activityRoutes] = await Promise.all([
+      const [activities, activityRoutes, plannedRoutes] = await Promise.all([
         this.repositories.activities.list(),
         this.repositories.activityRoutes.list(),
+        this.repositories.plannedRoutes.list(),
       ]);
 
       const activityRecordsById = new Map(activities.map((a) => [a.id, a]));
@@ -834,6 +875,34 @@ export class MapPage implements AfterViewInit {
           coordinates: coords,
           name: activity.name,
           fullGeometryId: routeRecord.activityId,
+        });
+      }
+
+      this.plannedRoutesCache.set(plannedRoutes);
+
+      // Planned routes: synthesise MapRouteFeature-shaped records so they reuse the existing
+      // render path. The pseudo-ActivityRecord / ActivityRouteRecord carry only the fields the
+      // renderer and detail card read (id, name, category, coordinates, bounds, pointCount).
+      // `activityId` is prefixed `planned:` so click handlers can branch on it (T-214).
+      for (const planned of plannedRoutes) {
+        const pseudoActivity = plannedRouteToActivityRecord(planned);
+        const pseudoRoute = {
+          activityId: planned.id,
+          providerActivityId: planned.id,
+          simplifiedCoordinates: planned.coordinates,
+          simplifiedPointCount: planned.pointCount,
+          pointCount: planned.pointCount,
+          bounds: planned.bounds,
+          syncedAt: planned.createdAt,
+          updatedAt: planned.updatedAt,
+        };
+        routes.push({
+          activityId: planned.id,
+          activity: pseudoActivity,
+          route: pseudoRoute,
+          coordinates: planned.coordinates,
+          name: planned.name,
+          fullGeometryId: undefined,
         });
       }
 
@@ -952,6 +1021,19 @@ export class MapPage implements AfterViewInit {
   }
 
   protected selectRoute(route: MapRouteFeature): void {
+    // Suppress route selection while the Trail Creator is active — clicks on the map (including
+    // existing route lines) must not steal focus from the in-progress drawing.
+    if (this.creatorMode()) return;
+    // Planned routes use a dedicated card (T-214); real activities use the activity card / detail
+    // panel path. The id prefix distinguishes them — see loadRoutes() where the prefix is set.
+    if (route.activityId.startsWith('planned:')) {
+      this.clearSelectedRoute();
+      this.selectedPlannedRouteId.set(route.activityId);
+      this.routeRendererService.selectRoute(route.activityId);
+      this.routeRendererService.fitToRoute(route.coordinates, route.route.bounds);
+      return;
+    }
+    this.selectedPlannedRouteId.set(null);
     this.selectedRouteGeometry.set(null);
     this.selectedMapRoute.set(route);
     if (this.selectedActivityId()) {
@@ -959,6 +1041,142 @@ export class MapPage implements AfterViewInit {
     }
     this.fetchFullGeometryForRoute(route);
     this.scheduleEmphasisUpdate();
+  }
+
+  /** Closes the planned-route card. */
+  protected closePlannedRouteCard(): void {
+    this.selectedPlannedRouteId.set(null);
+    this.routeRendererService.deselectRoute();
+  }
+
+  /**
+   * Confirms and deletes a planned route by id, closes its card if open, and refreshes the map.
+   * Shared by the planned-route card and the left-panel list.
+   */
+  private async confirmAndDeletePlannedRoute(id: string, name: string): Promise<void> {
+    const confirmed = await this.confirmService.confirm({
+      title: 'Delete this trail?',
+      message: `"${name}" will be permanently deleted.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await this.repositories.plannedRoutes.delete(id);
+      this.toastService.show(`"${name}" was deleted.`);
+      if (this.selectedPlannedRouteId() === id) {
+        this.closePlannedRouteCard();
+      }
+      this.dataRefresh.emitRefresh();
+    } catch {
+      this.toastService.show('Could not delete the planned route. Please try again.');
+    }
+  }
+
+  /** Deletes the planned route from storage (after confirmation) and refreshes the map. */
+  protected async deletePlannedRoute(route: PlannedRouteRecord): Promise<void> {
+    await this.confirmAndDeletePlannedRoute(route.id, route.name);
+  }
+
+  /** Deletes a planned route from the left-panel list (after confirmation) and refreshes the map. */
+  protected async onDeletePlannedRouteFromPanel(route: MapRouteFeature): Promise<void> {
+    await this.confirmAndDeletePlannedRoute(route.activityId, route.activity.name);
+  }
+
+  /** GPX export of a planned route. Reuses buildTrailGpx with a single segment — T-215 will
+   *  extract this into a dedicated GpxExportService method. */
+  protected exportPlannedRouteGpx(route: PlannedRouteRecord): void {
+    try {
+      const gpx = buildTrailGpx(route.name, [
+        {
+          name: route.name,
+          startDate: route.createdAt,
+          coordinates: route.coordinates,
+        },
+      ]);
+      triggerDownload(gpx, `${slugify(route.name)}-planned.gpx`);
+    } catch {
+      this.toastService.show('Could not export the GPX file. Please try again.');
+    }
+  }
+
+  /** v2.1 stub: editing planned routes is roadmap. */
+  protected onPlannedRouteEdit(_route: PlannedRouteRecord): void {
+    this.toastService.show('Editing planned routes is coming soon.');
+  }
+
+  // ── Trail Creator ─────────────────────────────────────────────────────────
+  //
+  // MapPage is the orchestrator: it owns the creatorMode signal, delegates drawing to
+  // TrailDrawController and persistence to TrailCreatorService. No Dexie or Terra Draw code
+  // lives here — the controller and service own those concerns respectively.
+
+  /** The active drawing mode for the toolbar (`null` when idle), narrowed from the service's
+   *  `TrailCreatorMode` to the toolbar's `DrawMode | null` input type. */
+  protected readonly creatorDrawMode = computed<'linestring' | null>(() => {
+    const m = this.trailCreatorService.mode();
+    return m === 'idle' ? null : m;
+  });
+
+  /** Toggles the Trail Creator on. Initialises the draw controller against the live map. */
+  protected async enterCreatorMode(): Promise<void> {
+    const map = this.mapComponent?.getMapInstance();
+    if (!map) {
+      this.toastService.show('Map is not ready yet — try again in a moment.');
+      return;
+    }
+    try {
+      await this.trailDrawController.init(map);
+      this.creatorMode.set(true);
+    } catch {
+      this.toastService.show('Could not start the Trail Creator. Please try again.');
+    }
+  }
+
+  /** Exits creator mode: stops drawing, drops in-progress geometry, restores map behaviour. */
+  protected exitCreatorMode(): void {
+    this.trailDrawController.teardown();
+    this.trailCreatorService.reset();
+    this.creatorMode.set(false);
+  }
+
+  /** User picked a drawing mode from the toolbar. */
+  protected onCreatorModeSelected(mode: 'linestring'): void {
+    this.trailCreatorService.begin(mode);
+    this.trailDrawController.start(mode);
+  }
+
+  /** User clicked Undo. The MVP controller delegates to Terra Draw's history if available. */
+  protected onCreatorUndo(): void {
+    // Terra Draw history integration is a Tier-2 item. For MVP, undo falls back to a full clear
+    // of the in-progress geometry — flagged for follow-up.
+    this.trailCreatorService.clear();
+  }
+
+  /** User clicked Clear. */
+  protected onCreatorClear(): void {
+    this.trailCreatorService.clear();
+  }
+
+  /** User clicked Save in the panel. Delegates persistence to the service. */
+  protected async onCreatorSave(input: {
+    name: string;
+    sportType: string;
+    date: string;
+  }): Promise<void> {
+    try {
+      const saved = await this.trailCreatorService.save(input);
+      if (saved) {
+        this.toastService.show(`"${saved.name}" was saved.`);
+        this.exitCreatorMode();
+      } else {
+        this.toastService.show('Draw at least 2 points before saving.');
+      }
+    } catch {
+      this.toastService.show('Could not save the planned route. Please try again.');
+    }
   }
 
   private fetchFullGeometryForRoute(route: MapRouteFeature): void {

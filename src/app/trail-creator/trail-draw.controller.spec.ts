@@ -27,6 +27,7 @@ const mockSetMode = vi.fn();
 const mockOn = vi.fn();
 const mockOff = vi.fn();
 const mockGetSnapshot = vi.fn().mockReturnValue([]);
+const mockLineStringOptions = { pointerDistance: undefined as number | undefined };
 
 vi.mock('terra-draw', () => {
   return {
@@ -39,8 +40,11 @@ vi.mock('terra-draw', () => {
       off = (event: string, cb: unknown) => mockOff(event, cb);
       getSnapshot = () => mockGetSnapshot();
     },
-    TerraDrawFreehandMode: class {},
-    TerraDrawLineStringMode: class {},
+    TerraDrawLineStringMode: class {
+      constructor(options?: { pointerDistance?: number }) {
+        mockLineStringOptions.pointerDistance = options?.pointerDistance;
+      }
+    },
   };
 });
 
@@ -66,6 +70,7 @@ describe('TrailDrawController', () => {
     mockOff.mockReset();
     mockGetSnapshot.mockReset();
     mockGetSnapshot.mockReturnValue([]);
+    mockLineStringOptions.pointerDistance = undefined;
 
     TestBed.configureTestingModule({
       providers: [
@@ -117,6 +122,16 @@ describe('TrailDrawController', () => {
       // The previous instance's listeners are removed via off().
       expect(mockOff.mock.calls.length).toBeGreaterThan(firstOffCount);
       expect(controller.isInitialised()).toBe(true);
+    });
+
+    it('configures the LineString mode with a small click-to-finish radius so dense points do not end the line', async () => {
+      await controller.init(makeMockMap());
+
+      // The default Terra Draw closing-point radius (40 px) finishes the line when a new waypoint
+      // is clicked close to the previous one. The controller must pass a much smaller radius so
+      // waypoints placed a few metres apart (e.g. every 5 m) no longer end the drawing.
+      expect(mockLineStringOptions.pointerDistance).not.toBeUndefined();
+      expect(mockLineStringOptions.pointerDistance!).toBeLessThan(10);
     });
   });
 
@@ -177,23 +192,46 @@ describe('TrailDrawController', () => {
 
       expect(trailCreatorService.coordinates()).toEqual(coords);
     });
+
+    it('drops the trailing provisional "live" coordinate while the LineString is still being drawn', async () => {
+      const committed: [number, number][] = [
+        [19.9, 50.05],
+        [19.91, 50.06],
+      ];
+      await controller.init(makeMockMap());
+
+      // Terra Draw keeps a cursor-tracking "live" vertex at the end of an in-progress LineString
+      // (properties.currentlyDrawing === true). It should not be forwarded to the service so the
+      // point count and saved route reflect only the committed waypoints.
+      mockGetSnapshot.mockReturnValue([
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [...committed, [19.92, 50.07]],
+          },
+          properties: { currentlyDrawing: true },
+        },
+      ]);
+      const changeCb = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      changeCb();
+
+      expect(trailCreatorService.coordinates()).toEqual(committed);
+    });
   });
 
   describe('start()', () => {
     it('calls draw.start and draw.setMode with the requested mode', async () => {
       await controller.init(makeMockMap());
 
-      controller.start('freehand');
-      expect(mockStart).toHaveBeenCalledTimes(1);
-      expect(mockSetMode).toHaveBeenCalledWith('freehand');
-
       controller.start('linestring');
-      expect(mockSetMode).toHaveBeenLastCalledWith('linestring');
+      expect(mockStart).toHaveBeenCalledTimes(1);
+      expect(mockSetMode).toHaveBeenCalledWith('linestring');
     });
 
     it('logs and does not throw when called before init', async () => {
       // Fresh controller with no init — should be a safe no-op, not a crash.
-      expect(() => controller.start('freehand')).not.toThrow();
+      expect(() => controller.start('linestring')).not.toThrow();
     });
   });
 

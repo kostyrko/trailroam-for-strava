@@ -82,18 +82,15 @@ describe('TrailCreatorService', () => {
       ]);
       expect(service.coordinates()).toHaveLength(2);
 
-      service.begin('freehand');
+      service.begin('linestring');
 
-      expect(service.mode()).toBe('freehand');
+      expect(service.mode()).toBe('linestring');
       expect(service.coordinates()).toEqual([]);
     });
 
-    it('can enter either freehand or linestring mode', () => {
+    it('can enter linestring mode', () => {
       service.begin('linestring');
       expect(service.mode()).toBe('linestring');
-
-      service.begin('freehand');
-      expect(service.mode()).toBe('freehand');
     });
   });
 
@@ -120,7 +117,7 @@ describe('TrailCreatorService', () => {
     beforeEach(setup);
 
     it('drops coordinates but keeps the current drawing mode active', () => {
-      service.begin('freehand');
+      service.begin('linestring');
       service.setCoordinates([
         [19.9, 50.05],
         [19.91, 50.06],
@@ -129,7 +126,7 @@ describe('TrailCreatorService', () => {
       service.clear();
 
       expect(service.coordinates()).toEqual([]);
-      expect(service.mode()).toBe('freehand');
+      expect(service.mode()).toBe('linestring');
     });
   });
 
@@ -199,7 +196,7 @@ describe('TrailCreatorService', () => {
     beforeEach(setup);
 
     it('returns null and does not persist when name is empty', async () => {
-      service.begin('freehand');
+      service.begin('linestring');
       service.setCoordinates([
         [19.9, 50.05],
         [19.91, 50.06],
@@ -248,7 +245,9 @@ describe('TrailCreatorService', () => {
       expect(result!.createdAt).toEqual(result!.updatedAt);
 
       expect(plannedRoutesApi.put).toHaveBeenCalledOnce();
-      expect(plannedRoutesApi.put).toHaveBeenCalledWith(expect.objectContaining({ id: result!.id }));
+      expect(plannedRoutesApi.put).toHaveBeenCalledWith(
+        expect.objectContaining({ id: result!.id }),
+      );
       expect(emitRefresh).toHaveBeenCalledOnce();
 
       // Session reset

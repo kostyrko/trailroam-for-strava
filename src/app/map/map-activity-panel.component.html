@@ -160,40 +160,85 @@
             (selectTrail)="selectTrail.emit($event)"
           />
         } @else {
-          <button
-            class="panel-item"
-            [class.panel-item--selected]="item.route.activityId === selectedActivityId()"
-            [class.panel-item--hovered]="item.route.activityId === hoveredActivityId()"
-            type="button"
-            (click)="selectActivity(item.route)"
-            (mouseenter)="hoverActivity(item.route)"
-            (mouseleave)="unhoverActivity()"
-          >
-            <span class="panel-item-emoji">{{
-              sportTypeEmojiFromString(item.route.activity.sportType)
-            }}</span>
-            <div class="panel-item-body">
-              <div class="panel-item-name-row">
-                <span class="panel-item-name">{{ item.route.activity.name }}</span>
-                @if (item.route.activity.provider !== 'strava') {
-                  <span class="panel-source-mark panel-source-mark--imported" title="Imported"
-                    >&#11014;</span
-                  >
-                }
-                @let st = item.route.activity.activityStatus ?? 'completed';
-                @if (item.route.activity.provider === 'strava' && st === 'completed') {
-                  <span class="panel-status-badge panel-status-badge--completed">&#10003;</span>
-                } @else if (st === 'planned') {
-                  <span class="panel-status-badge panel-status-badge--planned">&#9711;</span>
-                }
+          <div class="panel-item-wrap">
+            <button
+              class="panel-item"
+              [class.panel-item--selected]="item.route.activityId === selectedActivityId()"
+              [class.panel-item--hovered]="item.route.activityId === hoveredActivityId()"
+              type="button"
+              (click)="selectActivity(item.route)"
+              (mouseenter)="hoverActivity(item.route)"
+              (mouseleave)="unhoverActivity()"
+            >
+              <span class="panel-item-emoji">{{
+                sportTypeEmojiFromString(item.route.activity.sportType)
+              }}</span>
+              <div class="panel-item-body">
+                <div class="panel-item-name-row">
+                  <span class="panel-item-name">{{ item.route.activity.name }}</span>
+                  @if (item.route.activity.provider !== 'strava') {
+                    <span class="panel-source-mark panel-source-mark--imported" title="Imported"
+                      >&#11014;</span
+                    >
+                  }
+                  @let st = item.route.activity.activityStatus ?? 'completed';
+                  @if (item.route.activity.provider === 'strava' && st === 'completed') {
+                    <span class="panel-status-badge panel-status-badge--completed">&#10003;</span>
+                  } @else if (st === 'planned') {
+                    <span class="panel-status-badge panel-status-badge--planned">&#9711;</span>
+                  }
+                </div>
+                <div class="panel-item-meta">
+                  {{ formatDistance(item.route.activity.distanceMeters) }} &middot;
+                  {{ formatDuration(item.route.activity.movingTimeSeconds) }}
+                </div>
               </div>
-              <div class="panel-item-meta">
-                {{ formatDistance(item.route.activity.distanceMeters) }} &middot;
-                {{ formatDuration(item.route.activity.movingTimeSeconds) }}
+              @if (item.route.activity.activityStatus !== 'planned') {
+                <div class="panel-item-date">
+                  {{ formatDateShort(item.route.activity.startDate) }}
+                </div>
+              }
+            </button>
+            @if (item.route.activity.activityStatus === 'planned') {
+              <div class="panel-item-menu">
+                <button
+                  #menuOrigin="cdkOverlayOrigin"
+                  class="panel-item-menu-trigger"
+                  type="button"
+                  cdkOverlayOrigin
+                  (click)="toggleMenu($event, item.route.activityId)"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="menuOpenFor() === item.route.activityId"
+                  [attr.aria-label]="'More actions for ' + item.route.activity.name"
+                >
+                  <app-icon name="more-horizontal" [size]="16" strokeWidth="2"></app-icon>
+                </button>
+                <!-- Rendered via CDK overlay so the dropdown is never clipped by the scrollable
+                     list; it stays visible on top of the panel. -->
+                <ng-template
+                  cdkConnectedOverlay
+                  [cdkConnectedOverlayOrigin]="menuOrigin"
+                  [cdkConnectedOverlayOpen]="menuOpenFor() === item.route.activityId"
+                  [cdkConnectedOverlayPositions]="menuPositions"
+                  (overlayOutsideClick)="closeMenu()"
+                  (detach)="closeMenu()"
+                >
+                  <ul class="panel-item-dropdown" role="menu">
+                    <li role="none">
+                      <button
+                        class="panel-item-dropdown-item panel-item-dropdown-item--danger"
+                        role="menuitem"
+                        (click)="deleteActivity($event, item.route)"
+                      >
+                        <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
+                        Delete
+                      </button>
+                    </li>
+                  </ul>
+                </ng-template>
               </div>
-            </div>
-            <div class="panel-item-date">{{ formatDateShort(item.route.activity.startDate) }}</div>
-          </button>
+            }
+          </div>
         }
       }
     </div>

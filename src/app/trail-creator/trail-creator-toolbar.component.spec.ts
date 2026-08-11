@@ -35,7 +35,9 @@ describe('TrailCreatorToolbarComponent', () => {
   });
 
   /// Helper: set one or more inputs the way a parent template would, then render.
-  function setInputAndRender(inputs: Partial<{ mode: typeof component.mode; isDirty: boolean; canSave: boolean }>): void {
+  function setInputAndRender(
+    inputs: Partial<{ mode: typeof component.mode; isDirty: boolean; canSave: boolean }>,
+  ): void {
     for (const [k, v] of Object.entries(inputs)) {
       fixture.componentRef.setInput(k, v);
     }
@@ -43,27 +45,22 @@ describe('TrailCreatorToolbarComponent', () => {
   }
 
   describe('mode buttons', () => {
-    it('renders both freehand and linestring mode toggles', () => {
+    it('renders the point-to-point mode toggle', () => {
       const modeButtons = fixture.debugElement.queryAll(By.css('.creator-mode-btn'));
-      expect(modeButtons.length).toBe(2);
-      const labels = modeButtons.map((b) => (b.nativeElement as HTMLElement).textContent?.trim() ?? '');
-      expect(labels).toEqual(['Freehand', 'Point-to-point']);
+      expect(modeButtons.length).toBe(1);
+      const labels = modeButtons.map(
+        (b) => (b.nativeElement as HTMLElement).textContent?.trim() ?? '',
+      );
+      expect(labels).toEqual(['Point-to-point']);
     });
 
     it('marks the active mode with creator-mode-btn--active and aria-pressed', () => {
-      setInputAndRender({ mode: 'freehand' });
+      setInputAndRender({ mode: 'linestring' });
 
       const active = fixture.debugElement.query(By.css('.creator-mode-btn--active'))
         .nativeElement as HTMLElement;
-      expect(active.textContent).toContain('Freehand');
+      expect(active.textContent).toContain('Point-to-point');
       expect(active.getAttribute('aria-pressed')).toBe('true');
-
-      const linestring = fixture.debugElement
-        .queryAll(By.css('.creator-mode-btn'))
-        .map((b) => b.nativeElement as HTMLElement)
-        .find((b) => b.textContent?.includes('Point-to-point'))!;
-      expect(linestring.classList.contains('creator-mode-btn--active')).toBe(false);
-      expect(linestring.getAttribute('aria-pressed')).toBe('false');
     });
 
     it('emits modeSelected with the clicked mode', () => {

@@ -17,6 +17,7 @@ import {
 import { ImportActivityDialog } from '../shared/import-activity-dialog.component';
 import { EditActivityDialog } from '../shared/edit-activity-dialog.component';
 import { generateId } from '../shared/uuid';
+import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -1236,9 +1237,12 @@ export class ActivitiesPageComponent {
       return;
     }
     const ids = this.selectedIds();
+    const activityIds = Array.from(ids).filter((id) => !id.startsWith('planned:'));
+    const plannedIds = Array.from(ids).filter((id) => id.startsWith('planned:'));
     await Promise.all([
-      ...Array.from(ids).map((id) => this.repositories.activities.delete(id)),
-      ...Array.from(ids).map((id) => this.repositories.activityRoutes.delete(id)),
+      ...activityIds.map((id) => this.repositories.activities.delete(id)),
+      ...activityIds.map((id) => this.repositories.activityRoutes.delete(id)),
+      ...plannedIds.map((id) => this.repositories.plannedRoutes.delete(id)),
     ]);
     this.activities.update((items) => items?.filter((a) => !ids.has(a.id)) ?? null);
     this.totalCount.update((c) => Math.max(0, c - ids.size));
@@ -1317,6 +1321,27 @@ export class ActivitiesPageComponent {
   private loadSelectedRoute(activity: ActivityRecord): void {
     if (!activity.hasRoute) {
       this.selectedRoute.set(null);
+      return;
+    }
+    // Planned trails store their geometry directly on the planned_routes record.
+    if (activity.activityStatus === 'planned') {
+      this.repositories.plannedRoutes.get(activity.id).then((planned) => {
+        if (!planned) {
+          this.selectedRoute.set(null);
+          return;
+        }
+        this.selectedRoute.set({
+          activityId: planned.id,
+          providerActivityId: planned.id,
+          simplifiedCoordinates: planned.coordinates,
+          simplifiedPointCount: planned.pointCount,
+          pointCount: planned.pointCount,
+          bounds: planned.bounds,
+          syncedAt: planned.updatedAt,
+          updatedAt: planned.updatedAt,
+          coordinates: planned.coordinates,
+        });
+      });
       return;
     }
     Promise.all([
@@ -1454,6 +1479,11 @@ export class ActivitiesPageComponent {
   protected async editActivity(event: MouseEvent, activity: ActivityRecord): Promise<void> {
     event.stopPropagation();
     this.openMenuId.set(null);
+    // Planned trails have no metadata row in the activities table (they live in planned_routes).
+    if (activity.activityStatus === 'planned') {
+      this.toastService.show('Editing planned trails is coming soon.');
+      return;
+    }
     const ref = this.dialog.open(EditActivityDialog, {
       data: {
         currentName: activity.name,
@@ -1481,10 +1511,14 @@ export class ActivitiesPageComponent {
   protected async deleteActivity(event: MouseEvent, activity: ActivityRecord): Promise<void> {
     event.stopPropagation();
     this.openMenuId.set(null);
-    await Promise.all([
-      this.repositories.activities.delete(activity.id),
-      this.repositories.activityRoutes.delete(activity.id),
-    ]);
+    if (activity.activityStatus === 'planned') {
+      await this.repositories.plannedRoutes.delete(activity.id);
+    } else {
+      await Promise.all([
+        this.repositories.activities.delete(activity.id),
+        this.repositories.activityRoutes.delete(activity.id),
+      ]);
+    }
     this.activities.update((items) => items?.filter((a) => a.id !== activity.id) ?? null);
     this.totalCount.update((c) => Math.max(0, c - 1));
     this.toastService.show(`"${activity.name}" was deleted from local database.`);
@@ -1840,15 +1874,24 @@ export class ActivitiesPageComponent {
   private async loadPage(page: number): Promise<void> {
     this.status.set('loading');
     try {
-      const [items, total] = await Promise.all([
+      const [items, plannedRoutes, total] = await Promise.all([
         this.repositories.activities.list(),
+        this.repositories.plannedRoutes.list(),
         this.repositories.activities.count(),
       ]);
 
+      // Planned trails (drawn in the Trail Creator) live in planned_routes; expose them as
+      // 'planned' activity rows so they show up in the Logbook alongside real activities.
+      const plannedItems = plannedRoutes.map(plannedRouteToActivityRecord);
+      for (const planned of plannedRoutes) {
+        this.routesCache.set(planned.id, planned.coordinates);
+      }
+      const allItems = [...items, ...plannedItems];
+
       this.currentPage.set(page);
-      this.totalCount.set(total);
-      this.activities.set(items);
-      this.status.set(items.length === 0 ? 'empty' : 'loaded');
+      this.totalCount.set(total + plannedRoutes.length);
+      this.activities.set(allItems);
+      this.status.set(allItems.length === 0 ? 'empty' : 'loaded');
 
       const routeIds = items
         .filter((a) => a.hasRoute && !this.routesCache.has(a.id))
@@ -1881,6 +1924,16 @@ export class ActivitiesPageComponent {
     await this.loadPage(1);
     const selected = this.selectedActivity();
     if (!selected) {
+      return;
+    }
+    // Planned trails live in planned_routes rather than the activities table.
+    if (selected.activityStatus === 'planned') {
+      const planned = await this.repositories.plannedRoutes.get(selected.id);
+      if (planned) {
+        const record = plannedRouteToActivityRecord(planned);
+        this.selectedActivity.set(record);
+        this.loadSelectedRoute(record);
+      }
       return;
     }
     const refreshed = await this.repositories.activities.get(selected.id);

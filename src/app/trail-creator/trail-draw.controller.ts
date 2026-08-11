@@ -4,6 +4,17 @@ import { logger } from '../shared/logger';
 import { TrailCreatorService, type TrailCreatorMode } from './trail-creator.service';
 
 /**
+ * Click-to-finish radius for the point-to-point (LineString) mode, in pixels.
+ *
+ * Terra Draw renders a "closing point" on the last committed waypoint and finishes the line when
+ * the user clicks within `pointerDistance` px of it. The library default (40 px) made it impossible
+ * to place dense waypoints (e.g. one every 5 m): clicking close to the previous point ended the
+ * drawing. A small radius keeps the click-to-finish gesture (click the last point, press Enter, or
+ * just Save) while allowing waypoints to be placed very close together.
+ */
+const LINE_STRING_FINISH_RADIUS_PX = 6;
+
+/**
  * Drawing modes exposed to the user. These map 1:1 to the Terra Draw modes the controller
  * initialises; `'idle'` means the controller is not currently drawing.
  */
@@ -38,7 +49,7 @@ export class TrailDrawController {
     if (this.initialised && this.map === map) return;
 
     try {
-      const { TerraDraw, TerraDrawFreehandMode, TerraDrawLineStringMode } = await import('terra-draw');
+      const { TerraDraw, TerraDrawLineStringMode } = await import('terra-draw');
       const { TerraDrawMapLibreGLAdapter } = await import('terra-draw-maplibre-gl-adapter');
 
       // If a previous instance exists against a different map, tear it down first.
@@ -58,7 +69,7 @@ export class TrailDrawController {
 
       const draw = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map }),
-        modes: [new TerraDrawFreehandMode(), new TerraDrawLineStringMode()],
+        modes: [new TerraDrawLineStringMode({ pointerDistance: LINE_STRING_FINISH_RADIUS_PX })],
       });
       draw.on('change', onChange);
       draw.on('finish', onFinish);
@@ -142,8 +153,7 @@ export class TrailDrawController {
    * `[lng, lat]` order (GeoJSON convention), matching the storage and service contract.
    *
    * If no LineString exists yet (user hasn't started drawing) the service is given an empty array.
-   * Polygon features from the freehand mode (which can produce polygons depending on autoClose)
-   * are ignored — the Trail Creator is a route planner, not an area tool.
+   * Only LineString features are forwarded — the Trail Creator is a route planner, not an area tool.
    */
   private syncCoordinatesToService(): void {
     if (!this.draw) return;
@@ -157,7 +167,13 @@ export class TrailDrawController {
           // Narrowed to LineString: coordinates is `Position[]`, which for a LineString is
           // `[lng, lat]` per vertex. Cast through `unknown` because Terra Draw's `Position` type
           // permits variable-arity tuples while GeoJSON LineString vertices are exactly 2-long.
-          coordinates = feature.geometry.coordinates as unknown as [number, number][];
+          const raw = feature.geometry.coordinates as unknown as [number, number][];
+          // While a LineString is still being drawn, Terra Draw keeps a provisional "live"
+          // coordinate (tracking the cursor) as the trailing vertex; it is removed when the line
+          // is finished. If the user saves without finishing, dropping it here keeps the
+          // displayed point count and the saved route free of a spurious cursor point.
+          coordinates =
+            feature.properties?.['currentlyDrawing'] && raw.length > 1 ? raw.slice(0, -1) : raw;
         }
       }
       this.trailCreatorService.setCoordinates(coordinates.slice());

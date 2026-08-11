@@ -1,0 +1,85 @@
+<div class="creator-panel" role="region" aria-label="Planned route details">
+  <header class="creator-panel__header">
+    <h3 class="creator-panel__title">New planned route</h3>
+    <p class="creator-panel__subtitle">
+      {{ isDirty ? 'Draw on the map, then name and save your route.' : 'Start drawing on the map to see stats here.' }}
+    </p>
+  </header>
+
+  <section class="creator-stats" aria-live="polite">
+    <div class="creator-stat">
+      <span class="creator-stat__label">Distance</span>
+      <span class="creator-stat__value">{{ formatDistance(distanceMeters) }}</span>
+    </div>
+    <div class="creator-stat">
+      <span class="creator-stat__label">Points</span>
+      <span class="creator-stat__value">{{ pointCount }}</span>
+    </div>
+  </section>
+
+  <section class="creator-form">
+    <div class="creator-field">
+      <label class="creator-label" for="creator-name">Route name</label>
+      <div class="creator-input-wrap">
+        <input
+          id="creator-name"
+          class="creator-input"
+          [class.creator-input--error]="!!error()"
+          [ngModel]="name()"
+          (input)="onNameInput($event)"
+          (keydown.enter)="onSubmit()"
+          [maxlength]="MAX_NAME_LENGTH"
+          placeholder="Morning Loop"
+          autocomplete="off"
+        />
+        <span class="creator-chars" [class.creator-chars--warn]="name().length >= MAX_NAME_LENGTH">
+          {{ name().length }}/{{ MAX_NAME_LENGTH }}
+        </span>
+      </div>
+      @if (error(); as msg) {
+        <p class="creator-error" role="alert">{{ msg }}</p>
+      }
+    </div>
+
+    <div class="creator-field">
+      <label class="creator-label" for="creator-sport">Sport type</label>
+      <div class="creator-select-wrap">
+        <span class="creator-select-emoji">{{ sportTypeEmojiFromString(sportType()) }}</span>
+        <select
+          id="creator-sport"
+          class="creator-select"
+          [ngModel]="sportType()"
+          (ngModelChange)="sportType.set($event)"
+        >
+          @for (st of SPORT_TYPES; track st) {
+            <option [value]="st">{{ formatSportType(st) }}</option>
+          }
+        </select>
+        <app-icon name="chevron-down" [size]="14" strokeWidth="2" [class]="'creator-select-arrow'"></app-icon>
+      </div>
+    </div>
+
+    <div class="creator-field">
+      <label class="creator-label" for="creator-date">Planned date</label>
+      <input
+        id="creator-date"
+        class="creator-input"
+        type="date"
+        [ngModel]="date()"
+        (ngModelChange)="date.set($event)"
+      />
+    </div>
+  </section>
+
+  <footer class="creator-panel__footer">
+    <button
+      class="creator-submit"
+      type="button"
+      [disabled]="!canSubmit"
+      (click)="onSubmit()"
+    >
+      <app-icon name="check-circle" [size]="16" strokeWidth="2"></app-icon>
+      Save planned route
+    </button>
+  </footer>
+</div>

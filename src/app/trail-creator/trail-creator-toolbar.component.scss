@@ -1,0 +1,152 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+// The toolbar floats over the map (positioned by the host). Keep the host itself transparent
+// so the absolutely-positioned children anchor against the map viewport, not the host box.
+:host {
+  display: block;
+}
+
+.creator-toolbar {
+  align-items: center;
+  background: $bg-white;
+  border: 1px solid $border-primary;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px $shadow-dropdown;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 6px 8px;
+}
+
+.creator-toolbar__modes {
+  align-items: center;
+  background: $bg-green-subtle;
+  border-radius: 8px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+}
+
+.creator-mode-btn {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  position: relative;
+  white-space: nowrap;
+
+  &:hover {
+    background: $bg-green-light;
+    color: $text-primary;
+  }
+
+  &.creator-mode-btn--active {
+    background: $green-primary;
+    color: $text-on-primary;
+  }
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+  }
+}
+
+.creator-toolbar__actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.creator-toolbar__divider {
+  background: $border-primary;
+  display: inline-block;
+  height: 24px;
+  margin: 0 2px;
+  width: 1px;
+}
+
+.creator-action {
+  align-items: center;
+  background: transparent;
+  border: 1px solid $border-light;
+  border-radius: 8px;
+  color: $green-medium;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  position: relative;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: $bg-green-light;
+    border-color: $border-light;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+  }
+}
+
+.creator-action--ghost {
+  border-color: transparent;
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0;
+}
+
+.creator-action--secondary {
+  background: $bg-white;
+  color: $green-medium;
+}
+
+.creator-action--primary {
+  background: $green-bright;
+  border-color: $green-bright;
+  color: $text-on-primary;
+
+  &:hover:not(:disabled) {
+    background: $green-bright-hover;
+    border-color: $green-bright-hover;
+  }
+
+  &:disabled {
+    background: $border-chip;
+    border-color: $border-chip;
+  }
+}
+
+@media (max-width: 640px) {
+  .creator-toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .creator-mode-btn__label {
+    display: none;
+  }
+
+  .creator-mode-btn {
+    min-width: 38px;
+    justify-content: center;
+    padding: 0 8px;
+  }
+}

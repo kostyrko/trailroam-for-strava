@@ -1,0 +1,204 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+:host {
+  display: block;
+}
+
+.creator-panel {
+  background: $bg-white;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px $shadow-dropdown;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.creator-panel__header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.creator-panel__title {
+  color: $text-primary;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.creator-panel__subtitle {
+  color: $text-secondary;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.creator-stats {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.creator-stat {
+  @include insight-card;
+  padding: 10px 12px;
+}
+
+.creator-stat__label {
+  @include insight-card__label;
+}
+
+.creator-stat__value {
+  @include insight-card__value;
+  font-variant-numeric: tabular-nums;
+}
+
+.creator-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.creator-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.creator-label {
+  color: $green-medium;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.creator-input-wrap {
+  position: relative;
+}
+
+.creator-input {
+  border: 1px solid $border-primary;
+  border-radius: 10px;
+  box-sizing: border-box;
+  color: $text-primary;
+  font: inherit;
+  font-size: 0.875rem;
+  height: 42px;
+  line-height: 1.4;
+  padding: 0 60px 0 12px;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+  width: 100%;
+
+  &::placeholder {
+    color: $text-muted;
+  }
+
+  &:focus {
+    border-color: $green-primary;
+    box-shadow: 0 0 0 3px $focus-input-ring;
+    outline: 0;
+  }
+}
+
+.creator-input--error {
+  border-color: $text-danger;
+
+  &:focus {
+    border-color: $text-danger;
+    box-shadow: 0 0 0 3px $focus-error-ring;
+  }
+}
+
+.creator-chars {
+  color: $text-muted-lighter;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.creator-chars--warn {
+  color: $text-danger;
+}
+
+.creator-error {
+  color: $text-danger;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.creator-select-wrap {
+  align-items: center;
+  border: 1px solid $border-primary;
+  border-radius: 10px;
+  display: flex;
+  height: 42px;
+  padding: 0 10px;
+  position: relative;
+
+  &:focus-within {
+    border-color: $green-primary;
+    box-shadow: 0 0 0 3px $focus-input-ring;
+  }
+}
+
+.creator-select-emoji {
+  flex-shrink: 0;
+  font-size: 1rem;
+  line-height: 1;
+  margin-right: 6px;
+}
+
+.creator-select {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: $text-primary;
+  flex: 1;
+  font: inherit;
+  font-size: 0.875rem;
+  height: 100%;
+  outline: 0;
+  padding: 0;
+}
+
+.creator-select-arrow {
+  color: $text-muted-lighter;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+// type="date" input — keep the same chrome as text inputs and shrink the trigger glyph.
+.creator-input[type='date'] {
+  padding-right: 12px;
+}
+
+.creator-panel__footer {
+  margin-top: 4px;
+}
+
+.creator-submit {
+  @include btn-footer-primary;
+  background: $green-bright;
+  border-color: $green-bright;
+  color: $text-on-primary;
+
+  &:hover:not(:disabled) {
+    background: $green-bright-hover;
+    border-color: $green-bright-hover;
+  }
+
+  &:disabled {
+    background: $border-chip;
+    border-color: $border-chip;
+  }
+}

@@ -2,7 +2,7 @@ import { Component, inject, signal, viewChild, ElementRef, afterNextRender, effe
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { IconComponent } from './icon.component';
-import { formatSportType } from './activity-category';
+import { formatSportType, SPORT_TYPES } from './activity-category';
 import { formatDistance, formatDuration, formatDate } from './formatters';
 import { sportTypeEmojiFromString } from './activity-display';
 import { estimateMovingTime, type ParsedActivity } from './activity-parser.service';
@@ -22,13 +22,6 @@ export interface ImportActivityData {
   fileName: string;
   isDuplicate: boolean;
 }
-
-const SPORT_TYPES = [
-  'Walk', 'Hike', 'TrailRun', 'Run', 'Ride', 'GravelRide',
-  'MountainBikeRide', 'EBikeRide', 'Swim', 'Kayaking', 'Canoeing',
-  'StandUpPaddling', 'AlpineSki', 'BackcountrySki', 'NordicSki',
-  'Snowboard', 'Snowshoe', 'RockClimbing', 'Golf', 'Workout', 'Other',
-];
 
 @Component({
   selector: 'app-import-activity-dialog',

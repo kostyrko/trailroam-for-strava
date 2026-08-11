@@ -196,3 +196,15 @@ export function formatSportType(sportType: string): string {
 export function formatCategory(cat: string): string {
   return cat.toUpperCase();
 }
+
+/**
+ * Canonical list of sport types offered in pickers across the app (activity edit, activity import,
+ * planned-route creator). Kept here next to {@link formatSportType} and {@link mapSportTypeToCategory}
+ * so every UI that lets the user choose a sport draws from one source.
+ */
+export const SPORT_TYPES = [
+  'Walk', 'Hike', 'TrailRun', 'Run', 'Ride', 'GravelRide',
+  'MountainBikeRide', 'EBikeRide', 'Swim', 'Kayaking', 'Canoeing',
+  'StandUpPaddling', 'AlpineSki', 'BackcountrySki', 'NordicSki',
+  'Snowboard', 'Snowshoe', 'RockClimbing', 'Golf', 'Workout', 'Other',
+];

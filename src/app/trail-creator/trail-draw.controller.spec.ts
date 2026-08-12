@@ -27,24 +27,32 @@ const mockSetMode = vi.fn();
 const mockOn = vi.fn();
 const mockOff = vi.fn();
 const mockGetSnapshot = vi.fn().mockReturnValue([]);
+const mockUndo = vi.fn();
 const mockLineStringOptions = { pointerDistance: undefined as number | undefined };
+// Captures the config object passed to the TerraDraw constructor so the undoRedo option can be
+// asserted. Reset in beforeEach.
+const terraDrawConfigs: unknown[] = [];
 
 vi.mock('terra-draw', () => {
   return {
     TerraDraw: class {
-      constructor(_config: unknown) {}
+      constructor(config: unknown) {
+        terraDrawConfigs.push(config);
+      }
       start = () => mockStart();
       stop = () => mockStop();
       setMode = (mode: string) => mockSetMode(mode);
       on = (event: string, cb: unknown) => mockOn(event, cb);
       off = (event: string, cb: unknown) => mockOff(event, cb);
       getSnapshot = () => mockGetSnapshot();
+      undo = () => mockUndo();
     },
     TerraDrawLineStringMode: class {
       constructor(options?: { pointerDistance?: number }) {
         mockLineStringOptions.pointerDistance = options?.pointerDistance;
       }
     },
+    TerraDrawModeUndoRedo: class {},
   };
 });
 
@@ -70,7 +78,9 @@ describe('TrailDrawController', () => {
     mockOff.mockReset();
     mockGetSnapshot.mockReset();
     mockGetSnapshot.mockReturnValue([]);
+    mockUndo.mockReset();
     mockLineStringOptions.pointerDistance = undefined;
+    terraDrawConfigs.length = 0;
 
     TestBed.configureTestingModule({
       providers: [
@@ -105,10 +115,19 @@ describe('TrailDrawController', () => {
       expect(controller.isInitialised()).toBe(true);
       expect(mockOn).toHaveBeenCalledWith('change', expect.any(Function));
       expect(mockOn).toHaveBeenCalledWith('finish', expect.any(Function));
+      expect(mockOn).toHaveBeenCalledWith('history', expect.any(Function));
 
       // Calling again with the same map is a no-op (no re-registration of listeners).
       await controller.init(map);
-      expect(mockOn).toHaveBeenCalledTimes(2);
+      expect(mockOn).toHaveBeenCalledTimes(3);
+    });
+
+    it('enables mode-level undo so the controller can pop the last waypoint', async () => {
+      await controller.init(makeMockMap());
+
+      const config = terraDrawConfigs[0] as { undoRedo?: { modeLevel?: unknown } };
+      expect(config.undoRedo).toBeDefined();
+      expect(config.undoRedo!.modeLevel).toBeDefined();
     });
 
     it('tears down the previous instance when initialised against a different map', async () => {
@@ -235,6 +254,46 @@ describe('TrailDrawController', () => {
     });
   });
 
+  describe('undo()', () => {
+    it('calls draw.undo so Terra Draw pops the last action from its history', async () => {
+      await controller.init(makeMockMap());
+
+      controller.undo();
+      expect(mockUndo).toHaveBeenCalledTimes(1);
+    });
+
+    it('is a safe no-op when not initialised', () => {
+      expect(() => controller.undo()).not.toThrow();
+      expect(mockUndo).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('history → canUndo propagation', () => {
+    it('sets canUndo true when Terra Draw reports a non-empty undo stack', async () => {
+      await controller.init(makeMockMap());
+      expect(trailCreatorService.canUndo()).toBe(false);
+
+      const historyCb = mockOn.mock.calls.find((c) => c[0] === 'history')![1] as (
+        event: { undoSize: number; redoSize: number },
+      ) => void;
+      historyCb({ undoSize: 1, redoSize: 0 });
+
+      expect(trailCreatorService.canUndo()).toBe(true);
+    });
+
+    it('sets canUndo false when the undo stack empties (e.g. after undoing back to nothing)', async () => {
+      await controller.init(makeMockMap());
+      const historyCb = mockOn.mock.calls.find((c) => c[0] === 'history')![1] as (
+        event: { undoSize: number; redoSize: number },
+      ) => void;
+      historyCb({ undoSize: 2, redoSize: 0 });
+      expect(trailCreatorService.canUndo()).toBe(true);
+
+      historyCb({ undoSize: 0, redoSize: 2 });
+      expect(trailCreatorService.canUndo()).toBe(false);
+    });
+  });
+
   describe('stop()', () => {
     it('calls draw.stop', async () => {
       await controller.init(makeMockMap());
@@ -258,6 +317,7 @@ describe('TrailDrawController', () => {
       expect(mockStop).toHaveBeenCalled();
       expect(mockOff).toHaveBeenCalledWith('change', expect.any(Function));
       expect(mockOff).toHaveBeenCalledWith('finish', expect.any(Function));
+      expect(mockOff).toHaveBeenCalledWith('history', expect.any(Function));
       expect(controller.isInitialised()).toBe(false);
     });
 

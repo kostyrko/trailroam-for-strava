@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import JSZip from 'jszip';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { environment } from '../../environments/environment';
-import type { ActivityRecord, RouteGeometryRecord } from '../storage/storage.models';
+import type { ActivityRecord, PlannedRouteRecord, RouteGeometryRecord } from '../storage/storage.models';
 
 export function slugify(text: string): string {
   return (
@@ -223,5 +223,21 @@ export class GpxExportService {
     const filename = `${slugify(trailName)}-trail.gpx`;
     triggerDownload(gpx, filename);
     return { success: true };
+  }
+
+  /**
+   * Exports a planned route (drawn in the Trail Creator) as a single-segment GPX. Planned routes
+   * have no recorded elevation, so the resulting `<trkpt>` elements omit `<ele>`. The filename is
+   * derived from the route name. Reuses {@link buildTrailGpx} to stay consistent with trail export.
+   */
+  async exportPlannedRoute(route: PlannedRouteRecord): Promise<void> {
+    const gpx = buildTrailGpx(route.name, [
+      {
+        name: route.name,
+        startDate: route.createdAt,
+        coordinates: route.coordinates,
+      },
+    ]);
+    triggerDownload(gpx, `${slugify(route.name)}-planned.gpx`);
   }
 }

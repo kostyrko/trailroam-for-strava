@@ -1,26 +1,10 @@
 <div class="creator-toolbar" role="toolbar" aria-label="Trail Creator controls">
-  <div class="creator-toolbar__modes" role="group" aria-label="Drawing mode">
-    @for (m of modes; track m.mode) {
-      <button
-        class="creator-mode-btn"
-        [class.creator-mode-btn--active]="mode === m.mode"
-        type="button"
-        [attr.aria-pressed]="mode === m.mode"
-        [attr.data-tooltip]="m.tooltip"
-        (click)="modeSelected.emit(m.mode)"
-      >
-        <app-icon [name]="m.icon" [size]="16" strokeWidth="2"></app-icon>
-        <span class="creator-mode-btn__label">{{ m.label }}</span>
-      </button>
-    }
-  </div>
-
   <div class="creator-toolbar__actions">
     <button
       class="creator-action creator-action--ghost"
       type="button"
-      [disabled]="!isDirty"
-      data-tooltip="Undo last action"
+      [disabled]="!canUndo"
+      data-tooltip="Undo last waypoint"
       (click)="undo.emit()"
     >
       <app-icon name="rotate-ccw" [size]="16" strokeWidth="2"></app-icon>
@@ -44,16 +28,6 @@
     >
       <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
       Cancel
-    </button>
-    <button
-      class="creator-action creator-action--primary"
-      type="button"
-      [disabled]="!canSave"
-      [attr.data-tooltip]="canSave ? null : 'Draw at least 2 points to save'"
-      (click)="save.emit()"
-    >
-      <app-icon name="check-circle" [size]="16" strokeWidth="2"></app-icon>
-      Save
     </button>
   </div>
 </div>

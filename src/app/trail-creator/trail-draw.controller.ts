@@ -38,6 +38,7 @@ export class TrailDrawController {
   private map: MapLibreMap | null = null;
   private onChangeListener: ((ids: unknown[], type: string) => void) | null = null;
   private onFinishListener: ((id: unknown) => void) | null = null;
+  private onHistoryListener: ((event: { undoSize: number; redoSize: number }) => void) | null = null;
   private initialised = false;
 
   /**
@@ -49,7 +50,7 @@ export class TrailDrawController {
     if (this.initialised && this.map === map) return;
 
     try {
-      const { TerraDraw, TerraDrawLineStringMode } = await import('terra-draw');
+      const { TerraDraw, TerraDrawLineStringMode, TerraDrawModeUndoRedo } = await import('terra-draw');
       const { TerraDrawMapLibreGLAdapter } = await import('terra-draw-maplibre-gl-adapter');
 
       // If a previous instance exists against a different map, tear it down first.
@@ -66,18 +67,29 @@ export class TrailDrawController {
         void id;
         this.syncCoordinatesToService();
       };
+      const onHistory = (event: { undoSize: number; redoSize: number }): void => {
+        void event.redoSize;
+        // Mode-level history tracks waypoint additions; once one is on the stack, undo is available.
+        this.trailCreatorService.setCanUndo(event.undoSize > 0);
+      };
 
       const draw = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map }),
         modes: [new TerraDrawLineStringMode({ pointerDistance: LINE_STRING_FINISH_RADIUS_PX })],
+        // Mode-level undo lets us pop the last waypoint of the in-progress line. Keyboard shortcuts
+        // are deliberately left disabled — the host owns the keyboard (Esc cancels) and the toolbar
+        // owns the Undo button.
+        undoRedo: { modeLevel: new TerraDrawModeUndoRedo() },
       });
       draw.on('change', onChange);
       draw.on('finish', onFinish);
+      draw.on('history', onHistory);
 
       this.draw = draw;
       this.map = map;
       this.onChangeListener = onChange;
       this.onFinishListener = onFinish;
+      this.onHistoryListener = onHistory;
       this.initialised = true;
     } catch (err) {
       logger.error('TrailDrawController init failed:', err);
@@ -98,6 +110,20 @@ export class TrailDrawController {
       this.draw.setMode(mode);
     } catch (err) {
       logger.error('TrailDrawController start failed:', err);
+    }
+  }
+
+  /**
+   * Undoes the last drawing action (removes the last waypoint of the in-progress line). No-op when
+   * the undo stack is empty. Terra Draw fires a `change` event afterwards, which
+   * {@link syncCoordinatesToService} turns into an updated coordinate list.
+   */
+  undo(): void {
+    if (!this.draw) return;
+    try {
+      this.draw.undo();
+    } catch (err) {
+      logger.error('TrailDrawController undo failed:', err);
     }
   }
 
@@ -137,6 +163,7 @@ export class TrailDrawController {
       this.draw.stop();
       if (this.onChangeListener) this.draw.off('change', this.onChangeListener);
       if (this.onFinishListener) this.draw.off('finish', this.onFinishListener);
+      if (this.onHistoryListener) this.draw.off('history', this.onHistoryListener);
     } catch (err) {
       logger.error('TrailDrawController teardown error:', err);
     }
@@ -144,6 +171,7 @@ export class TrailDrawController {
     this.map = null;
     this.onChangeListener = null;
     this.onFinishListener = null;
+    this.onHistoryListener = null;
     this.initialised = false;
   }
 

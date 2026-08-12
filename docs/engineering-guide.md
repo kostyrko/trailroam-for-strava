@@ -12,6 +12,7 @@ The codebase should be easy to review, easy to test, and explicit about ownershi
 - local IndexedDB storage
 - sync orchestration and counters
 - map rendering
+- Trail Creator (planned-route drawing, state, and the Terra Draw controller) — `src/app/trail-creator/`
 - shared display formatting
 
 When adding or changing code, preserve these boundaries unless there is a clear reason to adjust them.
@@ -77,6 +78,11 @@ src/app/sync/
 
 src/app/storage/
   Dexie database, repositories, local backup/restore, and sync summaries.
+
+src/app/trail-creator/
+  Trail Creator session state, the Terra Draw draw controller, and the presentational
+  toolbar/panel/card components. Persistence goes through repositories; no Dexie or Terra Draw
+  imports leak into page components.
 
 src/app/shared/
   Truly shared UI, formatters, activity display helpers, and simple cross-feature services.

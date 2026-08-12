@@ -42,6 +42,7 @@ export class TrailCreatorService {
 
   private readonly _mode = signal<TrailCreatorMode>('idle');
   private readonly _coordinates = signal<[number, number][]>([]);
+  private readonly _canUndo = signal<boolean>(false);
 
   /** Current drawing mode. `'idle'` when the creator is not active. */
   readonly mode = this._mode.asReadonly();
@@ -61,10 +62,18 @@ export class TrailCreatorService {
   readonly isDirty = computed(() => this._coordinates().length > 0);
 
   /**
+   * Whether the draw controller can undo the last action (e.g. remove the last waypoint). Driven
+   * by Terra Draw's history stack via {@link setCanUndo}; the toolbar uses it to enable/disable
+   * the Undo button honestly — when false, undo is genuinely unavailable, not just hidden.
+   */
+  readonly canUndo = this._canUndo.asReadonly();
+
+  /**
    * Enters a drawing mode. Clears any prior in-progress geometry so the user starts fresh.
    */
   begin(mode: Exclude<TrailCreatorMode, 'idle'>): void {
     this._coordinates.set([]);
+    this._canUndo.set(false);
     this._mode.set(mode);
   }
 
@@ -74,6 +83,14 @@ export class TrailCreatorService {
    */
   setCoordinates(coordinates: [number, number][]): void {
     this._coordinates.set(coordinates);
+  }
+
+  /**
+   * Updates whether undo is available. Called by the draw controller from Terra Draw's history
+   * listener whenever the undo stack changes.
+   */
+  setCanUndo(canUndo: boolean): void {
+    this._canUndo.set(canUndo);
   }
 
   /**
@@ -91,6 +108,7 @@ export class TrailCreatorService {
   reset(): void {
     this._mode.set('idle');
     this._coordinates.set([]);
+    this._canUndo.set(false);
   }
 
   /**

@@ -7,6 +7,7 @@ import {
   inject,
   signal,
   DestroyRef,
+  Renderer2,
 } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -49,12 +50,7 @@ import {
 } from '../shared/formatters';
 import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
-import {
-  GpxExportService,
-  buildTrailGpx,
-  triggerDownload,
-  slugify,
-} from '../shared/gpx-export.service';
+import { GpxExportService } from '../shared/gpx-export.service';
 import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
 import { DraggableDirective } from '../shared/draggable.directive';
@@ -117,6 +113,7 @@ export class MapPage implements AfterViewInit {
   private readonly dialog = inject(MatDialog);
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly renderer = inject(Renderer2);
   protected readonly savedPlacesService = inject(SavedPlacesService);
   private readonly geocodingService = inject(GeocodingService);
   protected readonly trailsService = inject(TrailsService);
@@ -198,6 +195,9 @@ export class MapPage implements AfterViewInit {
    * the map, route click-selection is suppressed, and the draw controller is bound to the map.
    */
   protected readonly creatorMode = signal(false);
+
+  /** Cleanup for the window Esc listener installed while the creator is open; null when inactive. */
+  private creatorKeyCleanup: (() => void) | null = null;
 
   /** Cached planned routes from the last load — used for the selected-planned-route lookup. */
   private readonly plannedRoutesCache = signal<PlannedRouteRecord[]>([]);
@@ -1085,18 +1085,11 @@ export class MapPage implements AfterViewInit {
     await this.confirmAndDeletePlannedRoute(route.activityId, route.activity.name);
   }
 
-  /** GPX export of a planned route. Reuses buildTrailGpx with a single segment — T-215 will
-   *  extract this into a dedicated GpxExportService method. */
-  protected exportPlannedRouteGpx(route: PlannedRouteRecord): void {
+  /** GPX export of a planned route. Delegates to GpxExportService, which builds a single-segment
+   *  GPX from the route coordinates. */
+  protected async exportPlannedRouteGpx(route: PlannedRouteRecord): Promise<void> {
     try {
-      const gpx = buildTrailGpx(route.name, [
-        {
-          name: route.name,
-          startDate: route.createdAt,
-          coordinates: route.coordinates,
-        },
-      ]);
-      triggerDownload(gpx, `${slugify(route.name)}-planned.gpx`);
+      await this.gpxExportService.exportPlannedRoute(route);
     } catch {
       this.toastService.show('Could not export the GPX file. Please try again.');
     }
@@ -1113,14 +1106,8 @@ export class MapPage implements AfterViewInit {
   // TrailDrawController and persistence to TrailCreatorService. No Dexie or Terra Draw code
   // lives here — the controller and service own those concerns respectively.
 
-  /** The active drawing mode for the toolbar (`null` when idle), narrowed from the service's
-   *  `TrailCreatorMode` to the toolbar's `DrawMode | null` input type. */
-  protected readonly creatorDrawMode = computed<'linestring' | null>(() => {
-    const m = this.trailCreatorService.mode();
-    return m === 'idle' ? null : m;
-  });
-
-  /** Toggles the Trail Creator on. Initialises the draw controller against the live map. */
+  /** Toggles the Trail Creator on. Initialises the draw controller against the live map and
+   *  auto-starts point-to-point drawing — the only mode in v2.0.0. */
   protected async enterCreatorMode(): Promise<void> {
     const map = this.mapComponent?.getMapInstance();
     if (!map) {
@@ -1129,30 +1116,66 @@ export class MapPage implements AfterViewInit {
     }
     try {
       await this.trailDrawController.init(map);
+      this.trailCreatorService.begin('linestring');
+      this.trailDrawController.start('linestring');
       this.creatorMode.set(true);
+      this.registerCreatorKeyHandler();
     } catch {
       this.toastService.show('Could not start the Trail Creator. Please try again.');
     }
   }
 
+  /**
+   * Cancels the creator: if there is an in-progress route, ask for confirmation before discarding
+   * it; otherwise exit immediately. Drives both the toolbar Cancel button and the Esc shortcut.
+   */
+  protected async onCreatorCancel(): Promise<void> {
+    if (this.trailCreatorService.isDirty()) {
+      const confirmed = await this.confirmService.confirm({
+        title: 'Discard the route in progress?',
+        message: 'Your unsaved drawing will be lost.',
+        confirmLabel: 'Discard',
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+    this.exitCreatorMode();
+  }
+
   /** Exits creator mode: stops drawing, drops in-progress geometry, restores map behaviour. */
   protected exitCreatorMode(): void {
     this.trailDrawController.teardown();
+    this.unregisterCreatorKeyHandler();
     this.trailCreatorService.reset();
     this.creatorMode.set(false);
   }
 
-  /** User picked a drawing mode from the toolbar. */
-  protected onCreatorModeSelected(mode: 'linestring'): void {
-    this.trailCreatorService.begin(mode);
-    this.trailDrawController.start(mode);
+  /**
+   * Installs a window-level Esc listener that cancels the creator. Registered on enter and removed
+   * on exit so it is only active while the creator is open. `Escape` reaches the listener even when
+   * Terra Draw's own canvas has pointer focus.
+   */
+  private registerCreatorKeyHandler(): void {
+    if (this.creatorKeyCleanup) return;
+    const renderer = this.renderer;
+    const remove = renderer.listen('window', 'keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && this.creatorMode()) {
+        event.preventDefault();
+        void this.onCreatorCancel();
+      }
+    });
+    this.creatorKeyCleanup = remove;
   }
 
-  /** User clicked Undo. The MVP controller delegates to Terra Draw's history if available. */
+  private unregisterCreatorKeyHandler(): void {
+    this.creatorKeyCleanup?.();
+    this.creatorKeyCleanup = null;
+  }
+
+  /** User clicked Undo. Pops the last waypoint via Terra Draw's history; the change event then
+   *  refreshes the service coordinates and canUndo state. */
   protected onCreatorUndo(): void {
-    // Terra Draw history integration is a Tier-2 item. For MVP, undo falls back to a full clear
-    // of the in-progress geometry — flagged for follow-up.
-    this.trailCreatorService.clear();
+    this.trailDrawController.undo();
   }
 
   /** User clicked Clear. */

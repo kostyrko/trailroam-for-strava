@@ -177,7 +177,7 @@
       </div>
     }
     <div class="map-content-area" [class.map-content-area--with-panel]="detailPanelOpen()">
-      <div class="map-content-main">
+      <div class="map-content-main" [class.map-content-main--creator]="creatorMode()">
         <app-maplibre-map
           [fullscreenOverride]="mapFullscreen()"
           [savedPlaces]="savedPlaces()"
@@ -201,13 +201,11 @@
         @if (creatorMode()) {
           <div class="creator-toolbar-overlay" appDraggable>
             <app-trail-creator-toolbar
-              [mode]="creatorDrawMode()"
               [isDirty]="trailCreatorService.isDirty()"
-              [canSave]="trailCreatorService.canSave()"
-              (modeSelected)="onCreatorModeSelected($event)"
+              [canUndo]="trailCreatorService.canUndo()"
               (undo)="onCreatorUndo()"
               (clear)="onCreatorClear()"
-              (cancel)="exitCreatorMode()"
+              (cancel)="onCreatorCancel()"
             />
           </div>
           <div class="creator-panel-overlay">

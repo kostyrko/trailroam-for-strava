@@ -1,10 +1,12 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
-import type { DrawMode } from './trail-draw.controller';
 
 /**
- * Presentational toolbar for the Trail Creator. Renders the point-to-point drawing-mode toggle
- * plus the action buttons (Undo, Clear, Cancel, Save).
+ * Presentational toolbar for the Trail Creator. Renders the in-progress drawing actions:
+ * Undo, Clear, and Cancel.
+ *
+ * Drawing starts automatically when the creator opens (point-to-point is the only mode in
+ * v2.0.0), so there is no mode toggle here. Saving is owned by the side panel.
  *
  * All state flows in through inputs; every user action flows out as a dedicated output.
  * Owns no services, repositories, or controllers — see AGENTS.md "Angular Component Rules".
@@ -17,27 +19,13 @@ import type { DrawMode } from './trail-draw.controller';
   styleUrl: './trail-creator-toolbar.component.scss',
 })
 export class TrailCreatorToolbarComponent {
-  /** Currently active drawing mode, or `null` if no mode is active. */
-  @Input() mode: DrawMode | null = null;
-
   /** Whether the user has drawn anything that would be lost on clear/cancel. */
   @Input() isDirty = false;
 
-  /** Whether the current geometry is long enough to save (≥ 2 points). */
-  @Input() canSave = false;
+  /** Whether undo is available (Terra Draw has an action on its undo stack). */
+  @Input() canUndo = false;
 
-  @Output() modeSelected = new EventEmitter<DrawMode>();
   @Output() undo = new EventEmitter<void>();
   @Output() clear = new EventEmitter<void>();
   @Output() cancel = new EventEmitter<void>();
-  @Output() save = new EventEmitter<void>();
-
-  protected readonly modes: { mode: DrawMode; label: string; icon: string; tooltip: string }[] = [
-    {
-      mode: 'linestring',
-      label: 'Point-to-point',
-      icon: 'route',
-      tooltip: 'Click to add waypoints',
-    },
-  ];
 }

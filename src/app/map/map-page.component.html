@@ -238,18 +238,6 @@
             />
           }
         }
-
-        @defer (when selectedPlannedRoute()) {
-          @if (selectedPlannedRoute(); as plannedRoute) {
-            <app-planned-route-card
-              [route]="plannedRoute"
-              (close)="closePlannedRouteCard()"
-              (downloadGpx)="exportPlannedRouteGpx($event)"
-              (delete)="deletePlannedRoute($event)"
-              (edit)="onPlannedRouteEdit($event)"
-            />
-          }
-        }
       </div>
       <div
         class="detail-panel-wrapper"
@@ -293,7 +281,7 @@
                 [activity]="activity"
                 [route]="detailPanelRoute()"
                 [pushMode]="true"
-                [showInActivities]="true"
+                [showInActivities]="!selectedRouteIsPlanned()"
                 [expanded]="detailPanelExpanded()"
                 (panelExpand)="detailPanelExpanded.set($event)"
                 (close)="closeDetailPanel(); clearSelectedRoute()"

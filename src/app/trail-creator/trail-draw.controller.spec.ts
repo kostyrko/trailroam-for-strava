@@ -206,19 +206,50 @@ describe('TrailDrawController', () => {
       expect(trailCreatorService.coordinates()).toEqual([]);
     });
 
-    it('picks the most recent LineString when multiple exist', async () => {
+    it('merges multiple LineString segments into one continuous route in draw order', async () => {
       await controller.init(makeMockMap());
-      const first: [number, number][] = [[0, 0]];
-      const latest: [number, number][] = [
+      const first: [number, number][] = [
+        [0, 0],
         [1, 1],
-        [2, 2],
       ];
-      mockGetSnapshot.mockReturnValue([lineStringFeature(first), lineStringFeature(latest)]);
+      const second: [number, number][] = [
+        [2, 2],
+        [3, 3],
+      ];
+      mockGetSnapshot.mockReturnValue([lineStringFeature(first), lineStringFeature(second)]);
 
       const changeCb = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
       changeCb();
 
-      expect(trailCreatorService.coordinates()).toEqual(latest);
+      // Every drawn segment becomes part of the single route — not just the last one.
+      expect(trailCreatorService.coordinates()).toEqual([...first, ...second]);
+    });
+
+    it('strips the live cursor point only from the in-progress segment, keeping finished segments intact', async () => {
+      await controller.init(makeMockMap());
+      const finished: [number, number][] = [
+        [0, 0],
+        [1, 1],
+      ];
+      const inProgress: [number, number][] = [
+        [2, 2],
+        [3, 3],
+        [4, 4], // trailing "live" cursor point while this segment is being drawn
+      ];
+      mockGetSnapshot.mockReturnValue([
+        lineStringFeature(finished),
+        {
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: inProgress },
+          properties: { currentlyDrawing: true },
+        },
+      ]);
+
+      const changeCb = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      changeCb();
+
+      // Finished segment keeps all its points; only the in-progress segment drops its live point.
+      expect(trailCreatorService.coordinates()).toEqual([...finished, [2, 2], [3, 3]]);
     });
 
     it('also forwards on the finish event (not just change)', async () => {

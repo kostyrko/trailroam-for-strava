@@ -485,6 +485,15 @@ export class ActivityDetailPanelComponent {
     if (!a) {
       return;
     }
+    // Planned routes (drawn in the Trail Creator) have no `route_geometry` record, so they export
+    // straight from the coordinates already present on this panel (no elevation available).
+    if (a.activityStatus === 'planned') {
+      const coords = this.routeCoords();
+      if (coords && coords.length >= 2) {
+        this.gpxExportService.exportRouteGpx(a.name, a.startDate, coords);
+      }
+      return;
+    }
     this.gpxExportService.exportActivity(a).then((result) => {
       if (!result.success) {
         this.toastService.show(result.reason);

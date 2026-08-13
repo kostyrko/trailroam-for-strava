@@ -2,7 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import JSZip from 'jszip';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { environment } from '../../environments/environment';
-import type { ActivityRecord, PlannedRouteRecord, RouteGeometryRecord } from '../storage/storage.models';
+import type {
+  ActivityRecord,
+  PlannedRouteRecord,
+  RouteGeometryRecord,
+} from '../storage/storage.models';
 
 export function slugify(text: string): string {
   return (
@@ -81,7 +85,9 @@ export function buildGpx(activity: ActivityRecord, route: RouteGeometryRecord): 
   const hasElevation = !!route.elevations && route.elevations.length === route.coordinates.length;
   route.coordinates.forEach(([lng, lat], i) => {
     if (hasElevation) {
-      lines.push(`      <trkpt lat="${lat}" lon="${lng}"><ele>${route.elevations![i]}</ele></trkpt>`);
+      lines.push(
+        `      <trkpt lat="${lat}" lon="${lng}"><ele>${route.elevations![i]}</ele></trkpt>`,
+      );
     } else {
       lines.push(`      <trkpt lat="${lat}" lon="${lng}"></trkpt>`);
     }
@@ -239,5 +245,22 @@ export class GpxExportService {
       },
     ]);
     triggerDownload(gpx, `${slugify(route.name)}-planned.gpx`);
+  }
+
+  /**
+   * Exports an arbitrary single-segment coordinate list (e.g. a planned route shown through the
+   * standard activity panels, where no `route_geometry` record exists) as a GPX file. No elevation
+   * is available for such routes, so the `<trkpt>` elements omit `<ele>`.
+   */
+  exportRouteGpx(
+    name: string,
+    startDate: string | undefined,
+    coordinates: [number, number][],
+  ): void {
+    if (!coordinates || coordinates.length < 2) {
+      return;
+    }
+    const gpx = buildTrailGpx(name, [{ name, startDate, coordinates }]);
+    triggerDownload(gpx, `${slugify(name)}.gpx`);
   }
 }

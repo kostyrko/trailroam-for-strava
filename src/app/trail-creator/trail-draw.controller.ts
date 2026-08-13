@@ -219,32 +219,34 @@ export class TrailDrawController {
   }
 
   /**
-   * Reads the latest Terra Draw snapshot, finds the most recent LineString feature, and forwards
-   * its coordinates to {@link TrailCreatorService.setCoordinates}. Coordinates are already in
-   * `[lng, lat]` order (GeoJSON convention), matching the storage and service contract.
+   * Reads the latest Terra Draw snapshot and forwards the user's drawing to
+   * {@link TrailCreatorService.setCoordinates} as a single continuous route. Coordinates are already
+   * in `[lng, lat]` order (GeoJSON convention), matching the storage and service contract.
    *
-   * If no LineString exists yet (user hasn't started drawing) the service is given an empty array.
-   * Only LineString features are forwarded — the Trail Creator is a route planner, not an area tool.
+   * Every LineString the user has drawn is merged in draw order (Terra Draw maintains creation
+   * order), so the panel stats and the saved route reflect the whole route — not just the last
+   * segment. Only LineString features are forwarded; the Trail Creator is a route planner, not an
+   * area tool, so guidance points (closing/snapping/coordinate points) are ignored.
+   *
+   * While a LineString is still being drawn, Terra Draw keeps a provisional "live" coordinate
+   * (tracking the cursor) as the trailing vertex; it is removed when the line is finished. Dropping
+   * it here keeps the displayed point count and the saved route free of a spurious cursor point.
    */
   private syncCoordinatesToService(): void {
     if (!this.draw) return;
     try {
       const snapshot = this.draw.getSnapshot();
-      // Find the last LineString feature — Terra Draw maintains creation order, and the user only
-      // ever has one in-progress drawing at a time in this controller's configuration.
-      let coordinates: [number, number][] = [];
+      const coordinates: [number, number][] = [];
       for (const feature of snapshot) {
-        if (feature.geometry && feature.geometry.type === 'LineString') {
-          // Narrowed to LineString: coordinates is `Position[]`, which for a LineString is
-          // `[lng, lat]` per vertex. Cast through `unknown` because Terra Draw's `Position` type
-          // permits variable-arity tuples while GeoJSON LineString vertices are exactly 2-long.
-          const raw = feature.geometry.coordinates as unknown as [number, number][];
-          // While a LineString is still being drawn, Terra Draw keeps a provisional "live"
-          // coordinate (tracking the cursor) as the trailing vertex; it is removed when the line
-          // is finished. If the user saves without finishing, dropping it here keeps the
-          // displayed point count and the saved route free of a spurious cursor point.
-          coordinates =
-            feature.properties?.['currentlyDrawing'] && raw.length > 1 ? raw.slice(0, -1) : raw;
+        if (!feature.geometry || feature.geometry.type !== 'LineString') continue;
+        // Narrowed to LineString: coordinates is `Position[]`, which for a LineString is
+        // `[lng, lat]` per vertex. Cast through `unknown` because Terra Draw's `Position` type
+        // permits variable-arity tuples while GeoJSON LineString vertices are exactly 2-long.
+        const raw = feature.geometry.coordinates as unknown as [number, number][];
+        if (feature.properties?.['currentlyDrawing'] && raw.length > 1) {
+          coordinates.push(...raw.slice(0, -1));
+        } else {
+          coordinates.push(...raw);
         }
       }
       this.trailCreatorService.setCoordinates(coordinates.slice());

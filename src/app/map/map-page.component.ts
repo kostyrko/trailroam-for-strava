@@ -67,7 +67,6 @@ import { TrailsService } from '../storage/trails.service';
 import type { SidebarTrailItem } from './map-activity-panel.component';
 import { TrailDetailPanelComponent } from './trail-detail-panel.component';
 import { TrailCreatorPanelComponent } from '../trail-creator/trail-creator-panel.component';
-import { PlannedRouteCardComponent } from '../trail-creator/planned-route-card.component';
 import { DraggableDirective } from '../shared/draggable.directive';
 import { TrailCreatorService } from '../trail-creator/trail-creator.service';
 import { TrailDrawController } from '../trail-creator/trail-draw.controller';
@@ -99,7 +98,6 @@ const CREATOR_PANEL_DEFAULT_RIGHT = 76;
     MapAllPanelComponent,
     TrailDetailPanelComponent,
     TrailCreatorPanelComponent,
-    PlannedRouteCardComponent,
     DraggableDirective,
     IconComponent,
   ],
@@ -207,16 +205,13 @@ export class MapPage implements AfterViewInit {
   /** Cleanup for the window Esc listener installed while the creator is open; null when inactive. */
   private creatorKeyCleanup: (() => void) | null = null;
 
-  /** Cached planned routes from the last load — used for the selected-planned-route lookup. */
+  /** Cached planned routes from the last load — used for lookups such as GPX export. */
   private readonly plannedRoutesCache = signal<PlannedRouteRecord[]>([]);
-  /** Id of the planned route currently selected on the map, or `null`. */
-  private readonly selectedPlannedRouteId = signal<string | null>(null);
-  /** The selected planned route record, or `null`. */
-  protected readonly selectedPlannedRoute = computed<PlannedRouteRecord | null>(() => {
-    const id = this.selectedPlannedRouteId();
-    if (!id) return null;
-    return this.plannedRoutesCache().find((r) => r.id === id) ?? null;
-  });
+
+  /** True when the currently selected route is a planned route (drawn in the Trail Creator). */
+  protected readonly selectedRouteIsPlanned = computed(
+    () => this.selectedRoute()?.activityId.startsWith('planned:') ?? false,
+  );
   /** Id of the place currently focused on the map (for panel row highlight). */
   protected readonly selectedPlaceId = signal<string | null>(null);
   /** Id of the currently selected trail. */
@@ -538,10 +533,11 @@ export class MapPage implements AfterViewInit {
   >(() => {
     const geom = this.selectedRouteGeometry();
     const route = this.selectedRoute()?.route;
-    if (!geom || !route) {
+    const selected = this.selectedRoute();
+    if (!route || !selected) {
       return null;
     }
-    return {
+    const base = {
       activityId: route.activityId,
       providerActivityId: route.providerActivityId,
       simplifiedCoordinates: route.simplifiedCoordinates,
@@ -550,10 +546,21 @@ export class MapPage implements AfterViewInit {
       bounds: route.bounds,
       syncedAt: route.syncedAt,
       updatedAt: route.updatedAt,
-      coordinates: geom.coordinates,
-      elevations: geom.elevations,
-      cumulativeDistances: geom.cumulativeDistances,
     };
+    if (geom) {
+      return {
+        ...base,
+        coordinates: geom.coordinates,
+        elevations: geom.elevations,
+        cumulativeDistances: geom.cumulativeDistances,
+      };
+    }
+    // Planned routes have no `route_geometry` record; feed their own coordinates so the detail
+    // panel's mini-map still renders the route (no elevation is available for them).
+    if (selected.activityId.startsWith('planned:')) {
+      return { ...base, coordinates: selected.coordinates ?? [] };
+    }
+    return null;
   });
 
   protected readonly selectedRoute = computed<MapRouteFeature | null>(() => {
@@ -1032,16 +1039,6 @@ export class MapPage implements AfterViewInit {
     // Suppress route selection while the Trail Creator is active — clicks on the map (including
     // existing route lines) must not steal focus from the in-progress drawing.
     if (this.creatorMode()) return;
-    // Planned routes use a dedicated card (T-214); real activities use the activity card / detail
-    // panel path. The id prefix distinguishes them — see loadRoutes() where the prefix is set.
-    if (route.activityId.startsWith('planned:')) {
-      this.clearSelectedRoute();
-      this.selectedPlannedRouteId.set(route.activityId);
-      this.routeRendererService.selectRoute(route.activityId);
-      this.routeRendererService.fitToRoute(route.coordinates, route.route.bounds);
-      return;
-    }
-    this.selectedPlannedRouteId.set(null);
     this.selectedRouteGeometry.set(null);
     this.selectedMapRoute.set(route);
     if (this.selectedActivityId()) {
@@ -1051,15 +1048,9 @@ export class MapPage implements AfterViewInit {
     this.scheduleEmphasisUpdate();
   }
 
-  /** Closes the planned-route card. */
-  protected closePlannedRouteCard(): void {
-    this.selectedPlannedRouteId.set(null);
-    this.routeRendererService.deselectRoute();
-  }
-
   /**
-   * Confirms and deletes a planned route by id, closes its card if open, and refreshes the map.
-   * Shared by the planned-route card and the left-panel list.
+   * Confirms and deletes a planned route by id and refreshes the map. Shared by the left-panel list
+   * and the activity detail panel's delete action.
    */
   private async confirmAndDeletePlannedRoute(id: string, name: string): Promise<void> {
     const confirmed = await this.confirmService.confirm({
@@ -1074,18 +1065,14 @@ export class MapPage implements AfterViewInit {
     try {
       await this.repositories.plannedRoutes.delete(id);
       this.toastService.show(`"${name}" was deleted.`);
-      if (this.selectedPlannedRouteId() === id) {
-        this.closePlannedRouteCard();
+      // If the deleted route was selected, clear it so the map and panels reset.
+      if (this.selectedRoute()?.activityId === id) {
+        this.clearSelectedRoute();
       }
       this.dataRefresh.emitRefresh();
     } catch {
       this.toastService.show('Could not delete the planned route. Please try again.');
     }
-  }
-
-  /** Deletes the planned route from storage (after confirmation) and refreshes the map. */
-  protected async deletePlannedRoute(route: PlannedRouteRecord): Promise<void> {
-    await this.confirmAndDeletePlannedRoute(route.id, route.name);
   }
 
   /** Deletes a planned route from the left-panel list (after confirmation) and refreshes the map. */
@@ -1101,11 +1088,6 @@ export class MapPage implements AfterViewInit {
     } catch {
       this.toastService.show('Could not export the GPX file. Please try again.');
     }
-  }
-
-  /** v2.1 stub: editing planned routes is roadmap. */
-  protected onPlannedRouteEdit(_route: PlannedRouteRecord): void {
-    this.toastService.show('Editing planned routes is coming soon.');
   }
 
   // ── Trail Creator ─────────────────────────────────────────────────────────
@@ -1185,10 +1167,14 @@ export class MapPage implements AfterViewInit {
       }
       // Enter finishes the in-progress route (the panel's "press Enter to finish" hint). Terra Draw's
       // own keyboard handling is bound to the map canvas, which never has focus in this app, so the
-      // host routes the key to the draw controller instead. Interactive controls (inputs, buttons,
-      // selects, links) are excluded so their native Enter behaviour — e.g. submitting the route
-      // name — is preserved.
-      if (event.key === 'Enter' && !this.isEditableOrInteractiveTarget(event.target)) {
+      // host routes the key to the draw controller instead.
+      //
+      // Single-line text inputs (the route-name field) are deliberately NOT excluded: their own
+      // (keydown.enter) submit handler fires independently and wins when a name is typed, while an
+      // empty field falls through here so Enter still finishes the drawing. Controls with a native
+      // Enter behaviour we must preserve (button/link activation, select opening, multiline text)
+      // are excluded so keyboard accessibility is unaffected.
+      if (event.key === 'Enter' && !this.isNativeEnterControl(event.target)) {
         if (this.trailDrawController.finish()) {
           event.preventDefault();
         }
@@ -1197,16 +1183,15 @@ export class MapPage implements AfterViewInit {
     this.creatorKeyCleanup = remove;
   }
 
-  /** Whether an Enter keydown targets an interactive control whose native behaviour must win. */
-  private isEditableOrInteractiveTarget(target: EventTarget | null): boolean {
+  /** Whether an Enter keydown targets a control whose native Enter behaviour must win. */
+  private isNativeEnterControl(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
     const tag = target.tagName;
     return (
-      tag === 'INPUT' ||
-      tag === 'TEXTAREA' ||
-      tag === 'SELECT' ||
       tag === 'BUTTON' ||
       tag === 'A' ||
+      tag === 'SELECT' ||
+      tag === 'TEXTAREA' ||
       target.isContentEditable
     );
   }
@@ -1320,6 +1305,17 @@ export class MapPage implements AfterViewInit {
   }
 
   protected async downloadDetailGpx(route: MapRouteFeature): Promise<void> {
+    // Planned routes have no `route_geometry` record, so they export straight from the coordinates
+    // stored on the planned route itself.
+    if (route.activityId.startsWith('planned:')) {
+      const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
+      if (planned) {
+        await this.exportPlannedRouteGpx(planned);
+      } else {
+        this.toastService.show('Could not export the planned route GPX.');
+      }
+      return;
+    }
     const result = await this.gpxExportService.exportActivity(route.activity);
     if (!result.success) {
       this.toastService.show(result.reason);
@@ -1385,6 +1381,8 @@ export class MapPage implements AfterViewInit {
   }
 
   protected onPanelSelectRoute(route: MapRouteFeature): void {
+    // Planned routes behave like any other route here: they open the standard activity card /
+    // detail panel (Strava actions hidden, GPX export handled from their stored coordinates).
     // When a sidebar activity is selected while a trail is open (and NOT in drill-down mode),
     // close the trail panel so only the activity detail is shown standalone.
     if (this.selectedTrailId() && !this.trailDrillDownActive()) {

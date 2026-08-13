@@ -41,7 +41,7 @@
           }
           @if (a.provider === 'strava') {
             <span class="panel-detail-source">⚡ Strava (Synced)</span>
-          } @else {
+          } @else if (a.activityStatus !== 'planned') {
             <span class="panel-detail-source panel-detail-source--imported">⬆ Imported</span>
           }
           <div class="panel-menu-wrapper">
@@ -55,18 +55,22 @@
             </button>
             @if (menuOpen()) {
               <ul class="panel-menu-dropdown" role="menu" (click)="$event.stopPropagation()">
-                <li role="none">
-                  <button class="panel-menu-item" role="menuitem" (click)="openInStrava($event)">
-                    <app-icon name="external-link" [size]="16" strokeWidth="2"></app-icon>
-                    Strava
-                  </button>
-                </li>
-                <li role="none">
-                  <button class="panel-menu-item" role="menuitem" (click)="editActivity($event)">
-                    <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
-                    Edit
-                  </button>
-                </li>
+                @if (a.provider === 'strava') {
+                  <li role="none">
+                    <button class="panel-menu-item" role="menuitem" (click)="openInStrava($event)">
+                      <app-icon name="external-link" [size]="16" strokeWidth="2"></app-icon>
+                      Strava
+                    </button>
+                  </li>
+                }
+                @if (a.activityStatus !== 'planned') {
+                  <li role="none">
+                    <button class="panel-menu-item" role="menuitem" (click)="editActivity($event)">
+                      <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
+                      Edit
+                    </button>
+                  </li>
+                }
                 <li role="none">
                   <button
                     class="panel-menu-item panel-menu-item--danger"

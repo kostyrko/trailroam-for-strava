@@ -4,15 +4,17 @@
       <h2 class="card-title" [title]="route().name">{{ route().name }}</h2>
     </div>
     <div class="card-header-right">
-      <button
-        class="card-icon-btn"
-        type="button"
-        (click)="onRename()"
-        aria-label="Edit activity name"
-        title="Edit name"
-      >
-        <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
-      </button>
+      @if (route().activity.activityStatus !== 'planned') {
+        <button
+          class="card-icon-btn"
+          type="button"
+          (click)="onRename()"
+          aria-label="Edit activity name"
+          title="Edit name"
+        >
+          <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
+        </button>
+      }
       <button
         class="card-icon-btn"
         type="button"
@@ -98,17 +100,19 @@
               Download GPX
             </button>
           </li>
-          <li role="none">
-            <button class="card-dropdown-item" role="menuitem" (click)="onOpenStrava($event)">
-              <app-icon
-                name="external-link"
-                [size]="16"
-                strokeWidth="2"
-                [class]="'dd-icon'"
-              ></app-icon>
-              Open in Strava
-            </button>
-          </li>
+          @if (route().activity.provider === 'strava') {
+            <li role="none">
+              <button class="card-dropdown-item" role="menuitem" (click)="onOpenStrava($event)">
+                <app-icon
+                  name="external-link"
+                  [size]="16"
+                  strokeWidth="2"
+                  [class]="'dd-icon'"
+                ></app-icon>
+                Open in Strava
+              </button>
+            </li>
+          }
         </ul>
       }
     </div>

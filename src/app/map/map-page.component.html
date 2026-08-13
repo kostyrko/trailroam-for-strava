@@ -198,25 +198,30 @@
           (createRouteRequested)="enterCreatorMode()"
         />
 
-        @if (creatorMode()) {
-          <div class="creator-toolbar-overlay" appDraggable>
-            <app-trail-creator-toolbar
-              [isDirty]="trailCreatorService.isDirty()"
-              [canUndo]="trailCreatorService.canUndo()"
-              (undo)="onCreatorUndo()"
-              (clear)="onCreatorClear()"
-              (cancel)="onCreatorCancel()"
-            />
-          </div>
-          <div class="creator-panel-overlay">
+        @defer (when creatorMode()) {
+          @if (creatorMode()) {
+            <!-- Floating, draggable creator panel. `appDraggable` positions it absolutely inside the
+                 map container, restricts dragging to the header, clamps it to the map area, persists
+                 its position, and disables map panning while a drag is in progress. -->
             <app-trail-creator-panel
+              appDraggable
+              dragHandle=".creator-panel__header"
+              dragStorageKey="trailroam.trailCreator.panelPosition"
+              [dragDefaultTop]="CREATOR_PANEL_DEFAULT_TOP"
+              [dragDefaultRight]="CREATOR_PANEL_DEFAULT_RIGHT"
+              (dragStarted)="onCreatorPanelDragStarted()"
+              (dragEnded)="onCreatorPanelDragEnded()"
               [distanceMeters]="trailCreatorService.distanceMeters()"
               [pointCount]="trailCreatorService.pointCount()"
               [isDirty]="trailCreatorService.isDirty()"
               [canSave]="trailCreatorService.canSave()"
+              [canUndo]="trailCreatorService.canUndo()"
+              (undo)="onCreatorUndo()"
+              (clear)="onCreatorClear()"
+              (cancel)="onCreatorCancel()"
               (saveRequested)="onCreatorSave($event)"
             />
-          </div>
+          }
         }
 
         @if (selectedRoute(); as route) {
@@ -234,14 +239,16 @@
           }
         }
 
-        @if (selectedPlannedRoute(); as plannedRoute) {
-          <app-planned-route-card
-            [route]="plannedRoute"
-            (close)="closePlannedRouteCard()"
-            (downloadGpx)="exportPlannedRouteGpx($event)"
-            (delete)="deletePlannedRoute($event)"
-            (edit)="onPlannedRouteEdit($event)"
-          />
+        @defer (when selectedPlannedRoute()) {
+          @if (selectedPlannedRoute(); as plannedRoute) {
+            <app-planned-route-card
+              [route]="plannedRoute"
+              (close)="closePlannedRouteCard()"
+              (downloadGpx)="exportPlannedRouteGpx($event)"
+              (delete)="deletePlannedRoute($event)"
+              (edit)="onPlannedRouteEdit($event)"
+            />
+          }
         }
       </div>
       <div

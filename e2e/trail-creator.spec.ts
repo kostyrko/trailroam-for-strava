@@ -84,17 +84,18 @@ test.describe('Trail Creator flow', () => {
     await page.waitForURL('**/map');
     await expect(page.locator('.map-page-layout')).toBeVisible({ timeout: 15000 });
 
-    // Enter creator mode: the pencil button is hidden once active, and the toolbar + panel mount.
-    // A fresh database shows a full-map "empty state" overlay that intercepts pointer events; a
-    // user dismisses it first, so do the same here before clicking the pencil toggle.
+    // Enter creator mode: the pencil button is hidden once active, and the single creator panel
+    // mounts. A fresh database shows a full-map "empty state" overlay that intercepts pointer
+    // events; a user dismisses it first, so do the same here before clicking the pencil toggle.
     const dismissEmpty = page.getByRole('button', { name: 'Close empty state notice' });
     if (await dismissEmpty.count() > 0) {
       await dismissEmpty.click();
     }
     await page.getByRole('button', { name: 'Create a planned route' }).click();
-    await expect(page.locator('app-trail-creator-toolbar')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('app-trail-creator-panel')).toBeVisible({ timeout: 5000 });
-    // Empty-state copy before any waypoint is drawn.
+    // The panel is lazy-loaded via @defer (when creatorMode()), so its chunk fetches on first
+    // entry. Wait for content inside the panel — not just the host element — to confirm the chunk
+    // loaded and rendered. Drawing-mode indicator + empty-state copy before any waypoint is drawn.
+    await expect(page.getByText(/polyline \(point-to-point\)/i)).toBeVisible({ timeout: 10000 });
     await expect(page.getByText(/start drawing on the map/i)).toBeVisible({ timeout: 5000 });
 
     // Draw a small route: click twice on the map canvas to place two waypoints. Terra Draw reacts
@@ -114,9 +115,9 @@ test.describe('Trail Creator flow', () => {
     await page.locator('#creator-name').fill('E2E Test Loop');
     await page.getByRole('button', { name: 'Save planned route' }).click();
 
-    // On save the creator exits and the route renders on the map. The toolbar/panel unmount and
-    // the pencil button reappears, signalling creator mode has ended cleanly.
-    await expect(page.locator('app-trail-creator-toolbar')).toBeHidden({ timeout: 10000 });
+    // On save the creator exits and the route renders on the map. The panel unmounts and the
+    // pencil button reappears, signalling creator mode has ended cleanly.
+    await expect(page.locator('app-trail-creator-panel')).toBeHidden({ timeout: 10000 });
     await expect(page.getByRole('button', { name: 'Create a planned route' })).toBeVisible({
       timeout: 5000,
     });

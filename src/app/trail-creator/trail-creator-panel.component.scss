@@ -1,10 +1,39 @@
 @use 'variables' as *;
 @use 'mixins' as *;
 
+// The panel is a floating, draggable window. The `appDraggable` directive (applied by the host,
+// MapPage) positions it absolutely inside the map container, clamps it to that container and
+// persists its position. Base z-index (45) keeps it above map layers but below the fixed right
+// toolbar / filter overlays, preserving the pre-existing stacking order.
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  // Shrink on very narrow containers so the floating window still fits fully in view.
+  max-width: 100%;
+  position: absolute;
+  width: 320px;
+  z-index: 45;
 }
 
+// Collapsed: shrink the floating window to just the compact pill so it hugs the route instead of
+// leaving an invisible 320px box. The pill has no header, so `appDraggable`'s handle selector
+// matches nothing and the pill is not draggable — it only expands on click.
+:host(.trail-creator-collapsed) {
+  width: auto;
+}
+
+// While dragging the directive raises the panel above every map overlay ("bring to front") and
+// prevents text selection so the gesture feels like a native floating window.
+:host(.draggable--dragging) {
+  cursor: grabbing;
+  user-select: none;
+  z-index: 1000;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Shell
+// ─────────────────────────────────────────────────────────────────────
 .creator-panel {
   background: $bg-white;
   border-radius: 10px;
@@ -12,13 +41,74 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  // Keep the panel inside the map container when its content is taller than the viewport: the
+  // body scrolls internally instead of overflowing into the browser chrome.
+  min-height: 0;
+  overflow-y: auto;
   padding: 16px;
+
+  // Collapsed state: render only the compact pill. Padding collapses so the pill
+  // sits tight against the panel's own edge; align it to the right edge so it hugs
+  // the map's right side rather than stretching across the panel width.
+  &--collapsed {
+    align-items: flex-end;
+    gap: 0;
+    padding: 6px;
+  }
 }
 
+// ─────────────────────────────────────────────────────────────────────
+// Compact distance pill — the collapsed form of the panel.
+// ─────────────────────────────────────────────────────────────────────
+.creator-pill {
+  align-items: center;
+  background: $bg-green-subtle;
+  border: 1px solid $border-primary;
+  border-radius: 999px;
+  color: $green-medium;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+
+  &:hover {
+    background: $bg-green-light;
+  }
+
+  @include focus-green;
+}
+
+.creator-pill__value {
+  color: $text-primary;
+  font-variant-numeric: tabular-nums;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Header
+// ─────────────────────────────────────────────────────────────────────
+// The header doubles as the floating window's drag handle: grab cursor + `touch-action: none`
+// so touch drags start instead of scrolling. `appDraggable` only starts drags from here.
 .creator-panel__header {
+  align-items: flex-start;
+  cursor: grab;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  gap: 8px;
+  justify-content: space-between;
+  touch-action: none;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+:host(.draggable--dragging) .creator-panel__header {
+  cursor: grabbing;
 }
 
 .creator-panel__title {
@@ -29,13 +119,100 @@
   margin: 0;
 }
 
-.creator-panel__subtitle {
+.creator-panel__header-actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+}
+
+// Ghost icon button — 32px visual, but the hit area satisfies the 44px touch minimum via padding.
+.creator-icon-btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
   color: $text-secondary;
-  font-size: 0.8125rem;
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+  width: 44px;
+
+  &:hover {
+    background: $bg-green-light;
+    color: $text-primary;
+  }
+
+  @include focus-green;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Empty / onboarding state
+// ─────────────────────────────────────────────────────────────────────
+.creator-empty {
+  @include insight-card;
+  align-items: flex-start;
+  background: $bg-green-subtle;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.creator-empty__icon {
+  align-items: center;
+  background: $bg-white;
+  border: 1px solid $border-primary;
+  border-radius: 999px;
+  color: $green-primary;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+.creator-empty__instruction {
+  color: $text-primary;
+  font-size: 0.875rem;
+  font-weight: 600;
   line-height: 1.4;
   margin: 0;
 }
 
+.creator-empty__tips {
+  color: $text-secondary;
+  font-size: 0.8125rem;
+
+  & > summary {
+    color: $green-medium;
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
+    padding: 2px 0;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: '▸\00a0';
+    }
+  }
+
+  &[open] > summary::before {
+    content: '▾\00a0';
+  }
+
+  ul {
+    line-height: 1.5;
+    margin: 6px 0 0;
+    padding-left: 16px;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Live stats dashboard
+// ─────────────────────────────────────────────────────────────────────
 .creator-stats {
   display: grid;
   gap: 8px;
@@ -56,10 +233,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+// ─────────────────────────────────────────────────────────────────────
+// Contextual actions row (Undo / Clear) — shown only while drawing.
+// ─────────────────────────────────────────────────────────────────────
+.creator-context-actions {
+  display: flex;
+  gap: 6px;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Form (revealed when ready to save)
+// ─────────────────────────────────────────────────────────────────────
 .creator-form {
+  border-top: 1px solid $border-table;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.creator-form__heading {
+  @include section-title;
+  margin: 0;
+}
+
+.creator-field-row {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
 }
 
 .creator-field {
@@ -111,6 +312,11 @@
     border-color: $text-danger;
     box-shadow: 0 0 0 3px $focus-error-ring;
   }
+}
+
+// type="date" input — keep the same chrome as text inputs and shrink the trigger glyph.
+.creator-input--date {
+  padding-right: 12px;
 }
 
 .creator-chars {
@@ -177,13 +383,83 @@
   pointer-events: none;
 }
 
-// type="date" input — keep the same chrome as text inputs and shrink the trigger glyph.
-.creator-input[type='date'] {
-  padding-right: 12px;
+// ─────────────────────────────────────────────────────────────────────
+// Footer: secondary Cancel (left) + dominant Save (right).
+// ─────────────────────────────────────────────────────────────────────
+.creator-panel__footer {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 4px;
 }
 
-.creator-panel__footer {
-  margin-top: 4px;
+.creator-submit-wrap {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.creator-submit-help {
+  color: $text-secondary;
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  margin: 0;
+  text-align: right;
+}
+
+// Action buttons — shared base. Three tiers: ghost (contextual), secondary (Cancel),
+// primary (Save, via .creator-submit below).
+.creator-action {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: $green-medium;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  position: relative;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: $bg-green-light;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+
+  @include focus-green;
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+  }
+}
+
+.creator-action--ghost {
+  // Match the footer's touch-friendly minimum by giving icon+label buttons enough vertical room.
+  min-height: 34px;
+  padding: 0 10px;
+}
+
+.creator-action--secondary {
+  background: $bg-white;
+  border-color: $border-light;
+  color: $green-medium;
+
+  &:hover:not(:disabled) {
+    background: $bg-green-light;
+    border-color: $border-light;
+  }
 }
 
 .creator-submit {
@@ -191,6 +467,7 @@
   background: $green-bright;
   border-color: $green-bright;
   color: $text-on-primary;
+  width: auto;
 
   &:hover:not(:disabled) {
     background: $green-bright-hover;
@@ -200,5 +477,15 @@
   &:disabled {
     background: $border-chip;
     border-color: $border-chip;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Mobile: panel is anchored as a bottom-aligned card. The form rows collapse
+// to a single column on very narrow widths so the date input stays usable.
+// ─────────────────────────────────────────────────────────────────────
+@media (max-width: 480px) {
+  .creator-field-row {
+    grid-template-columns: 1fr;
   }
 }

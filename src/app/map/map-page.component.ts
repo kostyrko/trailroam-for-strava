@@ -53,7 +53,6 @@ import { DataRefreshService } from '../shared/data-refresh.service';
 import { GpxExportService } from '../shared/gpx-export.service';
 import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
-import { DraggableDirective } from '../shared/draggable.directive';
 import { ActivityCardComponent } from './activity-card.component';
 import { ActivityDetailPanelComponent } from '../activities/activity-detail-panel.component';
 import { MapActivityPanelComponent } from './map-activity-panel.component';
@@ -67,9 +66,9 @@ import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { TrailsService } from '../storage/trails.service';
 import type { SidebarTrailItem } from './map-activity-panel.component';
 import { TrailDetailPanelComponent } from './trail-detail-panel.component';
-import { TrailCreatorToolbarComponent } from '../trail-creator/trail-creator-toolbar.component';
 import { TrailCreatorPanelComponent } from '../trail-creator/trail-creator-panel.component';
 import { PlannedRouteCardComponent } from '../trail-creator/planned-route-card.component';
+import { DraggableDirective } from '../shared/draggable.directive';
 import { TrailCreatorService } from '../trail-creator/trail-creator.service';
 import { TrailDrawController } from '../trail-creator/trail-draw.controller';
 import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
@@ -78,6 +77,13 @@ import { logger } from '../shared/logger';
 
 const ROUTES_WARN_THRESHOLD = 1_000;
 const POINTS_WARN_THRESHOLD = 1_000_000;
+
+/** Default top offset (px) for the floating Trail Creator panel inside the map container. */
+const CREATOR_PANEL_DEFAULT_TOP = 24;
+/** Default right offset (px) for the floating Trail Creator panel. Kept left of the 48px-wide
+ *  vertical action toolbar (which sits 12px from the right edge) with a comfortable gap, so the
+ *  panel never covers the map controls it used to hide. */
+const CREATOR_PANEL_DEFAULT_RIGHT = 76;
 
 @Component({
   selector: 'app-map-page',
@@ -92,11 +98,10 @@ const POINTS_WARN_THRESHOLD = 1_000_000;
     MapPlacesPanelComponent,
     MapAllPanelComponent,
     TrailDetailPanelComponent,
-    TrailCreatorToolbarComponent,
     TrailCreatorPanelComponent,
     PlannedRouteCardComponent,
-    IconComponent,
     DraggableDirective,
+    IconComponent,
   ],
   templateUrl: './map-page.component.html',
   styleUrl: './map-page.component.scss',
@@ -121,6 +126,9 @@ export class MapPage implements AfterViewInit {
   private readonly trailDrawController = inject(TrailDrawController);
 
   protected readonly CATEGORY_COLORS = CATEGORY_COLORS;
+  /** Default placement for the floating Trail Creator panel (see constants above). */
+  protected readonly CREATOR_PANEL_DEFAULT_TOP = CREATOR_PANEL_DEFAULT_TOP;
+  protected readonly CREATOR_PANEL_DEFAULT_RIGHT = CREATOR_PANEL_DEFAULT_RIGHT;
 
   @ViewChild(MapLibreMapComponent)
   private readonly mapComponent!: MapLibreMapComponent;
@@ -1148,6 +1156,16 @@ export class MapPage implements AfterViewInit {
     this.unregisterCreatorKeyHandler();
     this.trailCreatorService.reset();
     this.creatorMode.set(false);
+  }
+
+  /** Dragging the floating creator panel must not pan the map underneath it. */
+  protected onCreatorPanelDragStarted(): void {
+    this.mapComponent?.getMapInstance()?.dragPan.disable();
+  }
+
+  /** Re-enable map panning once the panel drag gesture finishes. */
+  protected onCreatorPanelDragEnded(): void {
+    this.mapComponent?.getMapInstance()?.dragPan.enable();
   }
 
   /**

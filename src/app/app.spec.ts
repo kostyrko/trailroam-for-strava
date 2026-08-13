@@ -294,11 +294,11 @@ describe('MapPage', () => {
     },
   ];
 
-  function configureMapPage(
+  async function configureMapPage(
     queryParams: Record<string, string> = {},
     activities = mockActivities,
     activityRoutes = mockRoutes,
-  ): void {
+  ): Promise<void> {
     onMapEvent = vi.fn();
     renderRoutes = vi.fn();
     selectRoute = vi.fn();
@@ -393,10 +393,14 @@ describe('MapPage', () => {
         },
       ],
     });
+
+    // MapPage uses @defer to lazy-load the Trail Creator panel and planned-route card, which makes
+    // its metadata async-resolvable. Compile before createComponent so the deferred deps resolve.
+    await TestBed.compileComponents();
   }
 
   it('should render map shell when no basemap error', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -407,7 +411,7 @@ describe('MapPage', () => {
   });
 
   it('should set mapReady after ngAfterViewInit', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -419,7 +423,7 @@ describe('MapPage', () => {
   });
 
   it('should update to basemap error state when showBasemapError is called', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -433,7 +437,7 @@ describe('MapPage', () => {
   });
 
   it('should select route and set selectedActivityId', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -476,7 +480,7 @@ describe('MapPage', () => {
   });
 
   it('should clear selected route on clearSelectedActivity', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();

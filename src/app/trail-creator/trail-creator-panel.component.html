@@ -1,85 +1,199 @@
-<div class="creator-panel" role="region" aria-label="Planned route details">
-  <header class="creator-panel__header">
-    <h3 class="creator-panel__title">New planned route</h3>
-    <p class="creator-panel__subtitle">
-      {{ isDirty ? 'Draw on the map, then name and save your route.' : 'Start drawing on the map to see stats here.' }}
-    </p>
-  </header>
-
-  <section class="creator-stats" aria-live="polite">
-    <div class="creator-stat">
-      <span class="creator-stat__label">Distance</span>
-      <span class="creator-stat__value">{{ formatDistance(distanceMeters) }}</span>
-    </div>
-    <div class="creator-stat">
-      <span class="creator-stat__label">Points</span>
-      <span class="creator-stat__value">{{ pointCount }}</span>
-    </div>
-  </section>
-
-  <section class="creator-form">
-    <div class="creator-field">
-      <label class="creator-label" for="creator-name">Route name</label>
-      <div class="creator-input-wrap">
-        <input
-          id="creator-name"
-          class="creator-input"
-          [class.creator-input--error]="!!error()"
-          [ngModel]="name()"
-          (input)="onNameInput($event)"
-          (keydown.enter)="onSubmit()"
-          [maxlength]="MAX_NAME_LENGTH"
-          placeholder="Morning Loop"
-          autocomplete="off"
-        />
-        <span class="creator-chars" [class.creator-chars--warn]="name().length >= MAX_NAME_LENGTH">
-          {{ name().length }}/{{ MAX_NAME_LENGTH }}
-        </span>
-      </div>
-      @if (error(); as msg) {
-        <p class="creator-error" role="alert">{{ msg }}</p>
-      }
-    </div>
-
-    <div class="creator-field">
-      <label class="creator-label" for="creator-sport">Sport type</label>
-      <div class="creator-select-wrap">
-        <span class="creator-select-emoji">{{ sportTypeEmojiFromString(sportType()) }}</span>
-        <select
-          id="creator-sport"
-          class="creator-select"
-          [ngModel]="sportType()"
-          (ngModelChange)="sportType.set($event)"
-        >
-          @for (st of SPORT_TYPES; track st) {
-            <option [value]="st">{{ formatSportType(st) }}</option>
-          }
-        </select>
-        <app-icon name="chevron-down" [size]="14" strokeWidth="2" [class]="'creator-select-arrow'"></app-icon>
-      </div>
-    </div>
-
-    <div class="creator-field">
-      <label class="creator-label" for="creator-date">Planned date</label>
-      <input
-        id="creator-date"
-        class="creator-input"
-        type="date"
-        [ngModel]="date()"
-        (ngModelChange)="date.set($event)"
-      />
-    </div>
-  </section>
-
-  <footer class="creator-panel__footer">
+<section
+  class="creator-panel"
+  [class.creator-panel--collapsed]="collapsed()"
+  role="region"
+  aria-label="Create route panel"
+>
+  @if (collapsed()) {
+    <!-- ── Collapsed: compact distance pill. Maximizes map visibility while drawing. ── -->
     <button
-      class="creator-submit"
+      class="creator-pill"
       type="button"
-      [disabled]="!canSubmit"
-      (click)="onSubmit()"
+      (click)="expand()"
+      aria-label="Expand route panel. Current distance."
     >
-      <app-icon name="check-circle" [size]="16" strokeWidth="2"></app-icon>
-      Save planned route
+      <app-icon name="route" [size]="14" strokeWidth="2"></app-icon>
+      <span class="creator-pill__value">{{ formatDistance(distanceMeters) }}</span>
+      <app-icon name="chevron-down" [size]="14" strokeWidth="2"></app-icon>
     </button>
-  </footer>
-</div>
+  } @else {
+    <header class="creator-panel__header">
+      <h3 class="creator-panel__title">Create Route</h3>
+      <div class="creator-panel__header-actions">
+        <button
+          class="creator-icon-btn"
+          type="button"
+          (click)="cancel.emit()"
+          aria-label="Cancel and close route creator"
+        >
+          <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+        </button>
+      </div>
+    </header>
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- STATE 1 — EMPTY: compact onboarding. No form, no zeroed stats.   -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    @if (isEmpty) {
+      <div class="creator-empty" role="note">
+        <span class="creator-empty__icon" aria-hidden="true">
+          <app-icon name="route" [size]="20" strokeWidth="2"></app-icon>
+        </span>
+        <p class="creator-empty__instruction">Click on the map to start drawing your route.</p>
+        <details class="creator-empty__tips">
+          <summary>How to draw</summary>
+          <ul>
+            <li>Click to add waypoints.</li>
+            <li>Double-click or press Enter to finish.</li>
+            <li>Press Esc to cancel.</li>
+          </ul>
+        </details>
+      </div>
+    }
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- STATE 2 — DRAWING: live stats + contextual undo/clear.           -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    @if (isDrawing) {
+      <section class="creator-stats" aria-live="polite" aria-label="Live route statistics">
+        <div class="creator-stat">
+          <span class="creator-stat__label">Distance</span>
+          <span class="creator-stat__value">{{ formatDistance(distanceMeters) }}</span>
+        </div>
+        <div class="creator-stat">
+          <span class="creator-stat__label">Waypoints</span>
+          <span class="creator-stat__value">{{ pointCount }}</span>
+        </div>
+      </section>
+
+      <div class="creator-context-actions">
+        <button
+          class="creator-action creator-action--ghost"
+          type="button"
+          [disabled]="!canUndo"
+          data-tooltip="Undo last waypoint"
+          aria-label="Undo last waypoint"
+          (click)="undo.emit()"
+        >
+          <app-icon name="rotate-ccw" [size]="16" strokeWidth="2"></app-icon>
+          <span class="creator-action__label">Undo</span>
+        </button>
+        <button
+          class="creator-action creator-action--ghost"
+          type="button"
+          [disabled]="!isDirty"
+          data-tooltip="Clear drawing"
+          aria-label="Clear drawing"
+          (click)="clear.emit()"
+        >
+          <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
+          <span class="creator-action__label">Clear</span>
+        </button>
+      </div>
+    }
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- STATE 3 — READY TO SAVE: form reveals. Progressive disclosure.   -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    @if (isReadyToSave) {
+      <section class="creator-form" aria-label="Route details">
+        <h4 class="creator-form__heading">Route details</h4>
+
+        <div class="creator-field">
+          <label class="creator-label" for="creator-name">Route name</label>
+          <div class="creator-input-wrap">
+            <input
+              #nameInput
+              id="creator-name"
+              class="creator-input"
+              [class.creator-input--error]="!!error()"
+              [ngModel]="name()"
+              (input)="onNameInput($event)"
+              (keydown.enter)="onSubmit()"
+              [maxlength]="MAX_NAME_LENGTH"
+              placeholder="Morning Loop"
+              autocomplete="off"
+            />
+            <span
+              class="creator-chars"
+              [class.creator-chars--warn]="name().length >= MAX_NAME_LENGTH"
+            >
+              {{ name().length }}/{{ MAX_NAME_LENGTH }}
+            </span>
+          </div>
+          @if (error(); as msg) {
+            <p class="creator-error" role="alert">{{ msg }}</p>
+          }
+        </div>
+
+        <div class="creator-field-row">
+          <div class="creator-field">
+            <label class="creator-label" for="creator-sport">Sport type</label>
+            <div class="creator-select-wrap">
+              <span class="creator-select-emoji" aria-hidden="true">{{
+                sportTypeEmojiFromString(sportType())
+              }}</span>
+              <select
+                id="creator-sport"
+                class="creator-select"
+                [ngModel]="sportType()"
+                (ngModelChange)="sportType.set($event)"
+                aria-label="Sport type"
+              >
+                @for (st of SPORT_TYPES; track st) {
+                  <option [value]="st">{{ formatSportType(st) }}</option>
+                }
+              </select>
+              <app-icon
+                name="chevron-down"
+                [size]="14"
+                strokeWidth="2"
+                [class]="'creator-select-arrow'"
+              ></app-icon>
+            </div>
+          </div>
+
+          <div class="creator-field">
+            <label class="creator-label" for="creator-date">Planned date</label>
+            <input
+              id="creator-date"
+              class="creator-input creator-input--date"
+              type="date"
+              [ngModel]="date()"
+              (ngModelChange)="date.set($event)"
+            />
+          </div>
+        </div>
+      </section>
+    }
+
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- FOOTER — secondary Cancel (left) + dominant Save (right).        -->
+    <!-- Disabled-state helper sits directly under Save when relevant.    -->
+    <!-- Hidden while no route has been drawn (empty state): there is     -->
+    <!-- nothing to save, and the header Cancel still closes the creator. -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    @if (!isEmpty) {
+      <footer class="creator-panel__footer">
+        <button
+          class="creator-action creator-action--secondary"
+          type="button"
+          (click)="cancel.emit()"
+        >
+          <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+          Cancel
+        </button>
+
+        <div class="creator-submit-wrap">
+          @if (saveDisabledReason; as reason) {
+            <p class="creator-submit-help">{{ reason }}</p>
+          }
+          <button class="creator-submit" type="button" [disabled]="!canSubmit" (click)="onSubmit()">
+            <app-icon name="check-circle" [size]="16" strokeWidth="2"></app-icon>
+            Save Route
+          </button>
+        </div>
+      </footer>
+    }
+  }
+</section>

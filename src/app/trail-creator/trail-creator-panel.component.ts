@@ -1,10 +1,18 @@
-import { Component, Input, Output, EventEmitter, signal } from '@angular/core';
+import {
+  Component,
+  HostBinding,
+  Input,
+  Output,
+  EventEmitter,
+  signal,
+  computed,
+  ViewChild,
+  ElementRef,
+  AfterViewChecked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IconComponent } from '../shared/icon.component';
-import {
-  formatSportType,
-  SPORT_TYPES,
-} from '../shared/activity-category';
+import { formatSportType, SPORT_TYPES } from '../shared/activity-category';
 import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { formatDistance, formatDateInput } from '../shared/formatters';
 
@@ -18,12 +26,14 @@ export interface TrailCreatorPanelResult {
 const MAX_NAME_LENGTH = 50;
 
 /**
- * Presentational Trail Creator side panel. Shows live route stats (distance, point count) and
- * the save form (name, sport type, planned date). All state flows in through inputs; the form
- * result flows out via {@link saveRequested} when the user confirms.
+ * Presentational Trail Creator side panel. Reorganizes the creator session into three progressive
+ * states — empty (onboarding), drawing (live stats + contextual undo/clear), ready-to-save (form +
+ * primary Save) — so information appears in the order the user needs it. The panel can also collapse
+ * to a compact distance pill to keep the map visible while drawing.
  *
- * Owns only local UI-only state (name input, sport select, date, error message) — no services,
- * repositories, or controllers. See AGENTS.md "Angular Component Rules".
+ * All session state flows in through inputs; every user action flows out via a dedicated output.
+ * Owns only local UI-only state (name input, sport select, date, error message, auto-compact state)
+ * — no services, repositories, or controllers. See AGENTS.md "Angular Component Rules".
  */
 @Component({
   selector: 'app-trail-creator-panel',
@@ -32,7 +42,7 @@ const MAX_NAME_LENGTH = 50;
   templateUrl: './trail-creator-panel.component.html',
   styleUrl: './trail-creator-panel.component.scss',
 })
-export class TrailCreatorPanelComponent {
+export class TrailCreatorPanelComponent implements AfterViewChecked {
   /** Live route distance in metres. */
   @Input() distanceMeters = 0;
 
@@ -45,11 +55,30 @@ export class TrailCreatorPanelComponent {
   /** Whether the current geometry is long enough to save (≥ 2 points). */
   @Input() canSave = false;
 
+  /** Whether undo is available (Terra Draw has an action on its undo stack). */
+  @Input() canUndo = false;
+
+  /**
+   * Whether the host wants the panel to auto-collapse to the compact pill while the user is
+   * actively drawing (dirty but not yet savable). Defaults to `false` so behavior is unchanged
+   * unless the host opts in.
+   */
+  @Input() autoCompactWhileDrawing = false;
+
   /**
    * Emitted when the user clicks the panel's Save button and the form is valid. The host is
    * responsible for calling TrailCreatorService.save with the result.
    */
   @Output() saveRequested = new EventEmitter<TrailCreatorPanelResult>();
+
+  /** Undo the last waypoint. */
+  @Output() undo = new EventEmitter<void>();
+  /** Clear the in-progress drawing. */
+  @Output() clear = new EventEmitter<void>();
+  /** Cancel the creator (the host decides whether to confirm-when-dirty). */
+  @Output() cancel = new EventEmitter<void>();
+
+  @ViewChild('nameInput') nameInput?: ElementRef<HTMLInputElement>;
 
   protected readonly MAX_NAME_LENGTH = MAX_NAME_LENGTH;
   protected readonly SPORT_TYPES = SPORT_TYPES;
@@ -64,10 +93,52 @@ export class TrailCreatorPanelComponent {
   protected readonly date = signal<string>(formatDateInput(new Date().toISOString()) ?? '');
   protected readonly error = signal<string | null>(null);
 
+  /** Tracks whether auto-compact is currently forcing the pill. */
+  protected readonly autoCollapsed = signal<boolean>(false);
+
+  /** True when the panel should render as the compact distance pill (auto-compact only). */
+  protected readonly collapsed = computed<boolean>(() => this.autoCollapsed());
+
+  /**
+   * Exposes the collapsed state on the host element so `:host` styles can shrink the floating
+   * draggable window to just the compact pill. The `appDraggable` directive (applied by the host)
+   * positions this element; without a header the panel is not draggable.
+   */
+  @HostBinding('class.trail-creator-collapsed')
+  protected get hostCollapsed(): boolean {
+    return this.collapsed();
+  }
+
+  /** The panel transitions through three progressive states. */
+  protected get isEmpty(): boolean {
+    return !this.isDirty;
+  }
+
+  /** Drawing: dirty but either still under the savable threshold, or savable but the form hasn't
+   *  revealed yet — the stats and undo/clear live here. */
+  protected get isDrawing(): boolean {
+    return this.isDirty;
+  }
+
+  /** Ready to save: geometry is long enough; the form + Save action reveal. */
+  protected get isReadyToSave(): boolean {
+    return this.canSave;
+  }
+
   /** Whether the form is valid AND the geometry is savable. Plain getter — `canSave` is an
    *  `@Input` (not a signal), so a `computed()` would not re-evaluate when it changes. */
   protected get canSubmit(): boolean {
     return this.canSave && this.name().trim().length > 0;
+  }
+
+  /**
+   * Plain-text reason shown beneath a disabled Save button. Returns `null` when Save is enabled
+   * (no helper needed). Keeps users oriented: "never leave them wondering why it's disabled."
+   */
+  protected get saveDisabledReason(): string | null {
+    if (this.canSubmit) return null;
+    if (!this.canSave) return 'Draw a route to enable saving.';
+    return 'Add a name to save.';
   }
 
   protected onNameInput(event: Event): void {
@@ -91,5 +162,28 @@ export class TrailCreatorPanelComponent {
       sportType: this.sportType(),
       date: this.date(),
     });
+  }
+
+  /** Expand on demand — used by the collapsed pill's click handler and keyboard activation. */
+  protected expand(): void {
+    this.autoCollapsed.set(false);
+  }
+
+  ngAfterViewChecked(): void {
+    // Re-evaluate auto-compact against the current drawing state. When the host opts in and the
+    // user is actively drawing (dirty, not yet savable), collapse to the pill; relax once savable
+    // so the form can be filled in.
+    const shouldAutoCompact = this.autoCompactWhileDrawing && this.isDirty && !this.canSave;
+    if (shouldAutoCompact !== this.autoCollapsed()) {
+      this.autoCollapsed.set(shouldAutoCompact);
+    }
+    // Focus the name input once when the ready-to-save form reveals, so the user can type
+    // immediately without an extra tab/click.
+    if (this.isReadyToSave && this.nameInput && !this.nameInput.nativeElement.value) {
+      const el = this.nameInput.nativeElement;
+      if (document.activeElement !== el) {
+        el.focus({ preventScroll: true });
+      }
+    }
   }
 }

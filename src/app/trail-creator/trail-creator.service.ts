@@ -7,6 +7,19 @@ import { DataRefreshService } from '../shared/data-refresh.service';
 import { mapSportTypeToCategory } from '../shared/activity-category';
 import { calculateBounds } from '../strava/route-coordinate-utils';
 import { computeRouteDistanceMeters } from '../shared/formatters/route-distance';
+import { ElevationService } from '../shared/elevation.service';
+
+/** Total positive elevation gain (metres) across a per-waypoint elevation profile. */
+function computeElevationGainMeters(elevations: number[]): number {
+  let gain = 0;
+  for (let i = 1; i < elevations.length; i++) {
+    const delta = elevations[i] - elevations[i - 1];
+    if (delta > 0) {
+      gain += delta;
+    }
+  }
+  return Math.round(gain);
+}
 
 /**
  * Drawing mode the user is currently in within the Trail Creator.
@@ -39,6 +52,7 @@ export interface SavePlannedRouteInput {
 export class TrailCreatorService {
   private readonly repositories = inject(TRAILROAM_REPOSITORIES);
   private readonly dataRefresh = inject(DataRefreshService);
+  private readonly elevationService = inject(ElevationService);
 
   private readonly _mode = signal<TrailCreatorMode>('idle');
   private readonly _coordinates = signal<[number, number][]>([]);
@@ -124,6 +138,10 @@ export class TrailCreatorService {
 
     const coordinates = this._coordinates();
     const now = new Date().toISOString();
+    // Elevation is best-effort: if the lookup fails (offline / provider down) the route still
+    // saves without an elevation profile rather than blocking the user's save.
+    const elevations = await this.elevationService.getElevations(coordinates);
+    const hasElevations = elevations.length === coordinates.length && coordinates.length > 0;
     const record: PlannedRouteRecord = {
       id: `planned:${generateId()}`,
       name: trimmedName,
@@ -132,6 +150,8 @@ export class TrailCreatorService {
       activityCategory: mapSportTypeToCategory(input.sportType),
       distanceMeters: this.distanceMeters(),
       pointCount: coordinates.length,
+      elevations: hasElevations ? elevations : undefined,
+      elevationGainMeters: hasElevations ? computeElevationGainMeters(elevations) : undefined,
       bounds: calculateBounds(coordinates) as RouteBounds | undefined,
       createdAt: now,
       updatedAt: now,

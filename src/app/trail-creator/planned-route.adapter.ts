@@ -16,6 +16,8 @@ export function plannedRouteToActivityRecord(planned: PlannedRouteRecord): Activ
     activityCategory: planned.activityCategory,
     startDate: planned.createdAt,
     distanceMeters: planned.distanceMeters,
+    // Present only when the route was saved with elevation support.
+    totalElevationGainMeters: planned.elevationGainMeters,
     activityStatus: 'planned',
     hasRoute: true,
     routeSyncStatus: 'route_synced',

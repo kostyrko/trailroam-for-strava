@@ -162,7 +162,16 @@ function validatePlannedRouteRecord(value: unknown): value is PlannedRouteRecord
   if (!isNumber(value['pointCount'])) return false;
   if (!isString(value['createdAt'])) return false;
   if (!isString(value['updatedAt'])) return false;
+  // Optional elevation fields (present only on routes saved with elevation support).
+  if (value['elevations'] !== undefined && !isNumberArray(value['elevations'])) return false;
+  if (value['elevationGainMeters'] !== undefined && !isNumber(value['elevationGainMeters'])) {
+    return false;
+  }
   return true;
+}
+
+function isNumberArray(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((v) => isNumber(v));
 }
 
 @Injectable({

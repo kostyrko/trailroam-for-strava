@@ -232,9 +232,10 @@ export class GpxExportService {
   }
 
   /**
-   * Exports a planned route (drawn in the Trail Creator) as a single-segment GPX. Planned routes
-   * have no recorded elevation, so the resulting `<trkpt>` elements omit `<ele>`. The filename is
-   * derived from the route name. Reuses {@link buildTrailGpx} to stay consistent with trail export.
+   * Exports a planned route (drawn in the Trail Creator) as a single-segment GPX. Includes `<ele>`
+   * per waypoint when the route has an elevation profile; otherwise the `<trkpt>` elements omit
+   * it. The filename is derived from the route name. Reuses {@link buildTrailGpx} to stay
+   * consistent with trail export.
    */
   async exportPlannedRoute(route: PlannedRouteRecord): Promise<void> {
     const gpx = buildTrailGpx(route.name, [
@@ -242,6 +243,7 @@ export class GpxExportService {
         name: route.name,
         startDate: route.createdAt,
         coordinates: route.coordinates,
+        elevations: route.elevations,
       },
     ]);
     triggerDownload(gpx, `${slugify(route.name)}-planned.gpx`);
@@ -249,18 +251,20 @@ export class GpxExportService {
 
   /**
    * Exports an arbitrary single-segment coordinate list (e.g. a planned route shown through the
-   * standard activity panels, where no `route_geometry` record exists) as a GPX file. No elevation
-   * is available for such routes, so the `<trkpt>` elements omit `<ele>`.
+   * standard activity panels, where no `route_geometry` record exists) as a GPX file. Includes
+   * `<ele>` per waypoint when {@link elevations} is provided and length-matches; otherwise the
+   * `<trkpt>` elements omit it.
    */
   exportRouteGpx(
     name: string,
     startDate: string | undefined,
     coordinates: [number, number][],
+    elevations?: number[],
   ): void {
     if (!coordinates || coordinates.length < 2) {
       return;
     }
-    const gpx = buildTrailGpx(name, [{ name, startDate, coordinates }]);
+    const gpx = buildTrailGpx(name, [{ name, startDate, coordinates, elevations }]);
     triggerDownload(gpx, `${slugify(name)}.gpx`);
   }
 }

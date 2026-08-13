@@ -225,6 +225,14 @@ export interface PlannedRouteRecord {
   pointCount: number;
   /** Optional bounding box of {@link coordinates}. */
   bounds?: RouteBounds;
+  /**
+   * Optional terrain elevation in metres for each point in {@link coordinates} (1:1 with the array).
+   * Fetched once from a DEM provider at save time; absent when the fetch failed or the route was
+   * saved before elevation support. Mirrors {@link RouteGeometryRecord.elevations}.
+   */
+  elevations?: number[];
+  /** Optional total positive elevation gain in metres, derived from {@link elevations}. */
+  elevationGainMeters?: number;
   /** ISO 8601 UTC timestamp. */
   createdAt: string;
   /** ISO 8601 UTC timestamp. */

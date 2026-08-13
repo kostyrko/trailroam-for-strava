@@ -48,6 +48,7 @@ import {
   formatDateShort,
   fmtDate,
 } from '../shared/formatters';
+import { computeCumulativeDistancesMeters } from '../shared/formatters/route-distance';
 import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { GpxExportService } from '../shared/gpx-export.service';
@@ -1232,6 +1233,13 @@ export class MapPage implements AfterViewInit {
   }
 
   private fetchFullGeometryForRoute(route: MapRouteFeature): void {
+    // Planned routes have no `route_geometry` record — build a synthetic geometry from the stored
+    // coordinates + elevation profile so the activity card and detail panel render the chart via
+    // the same path as real activities. Records saved without elevation simply show no chart.
+    if (route.activityId.startsWith('planned:')) {
+      this.setPlannedRouteGeometry(route);
+      return;
+    }
     if (route.fullGeometryId) {
       this.repositories.routeGeometry.get(route.fullGeometryId).then((geom) => {
         if (geom) {
@@ -1258,6 +1266,30 @@ export class MapPage implements AfterViewInit {
     } else {
       this.selectedRouteGeometry.set(null);
     }
+  }
+
+  /**
+   * Builds a synthetic {@link RouteGeometryRecord} for a planned route from its stored coordinates
+   * and (optional) elevation profile, so the shared activity card / detail-panel rendering paths
+   * display the route and elevation chart without any planned-route-specific component.
+   */
+  private setPlannedRouteGeometry(route: MapRouteFeature): void {
+    const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
+    if (!planned || !planned.coordinates || planned.coordinates.length < 2) {
+      this.selectedRouteGeometry.set(null);
+      return;
+    }
+    const elevations =
+      planned.elevations?.length === planned.coordinates.length ? planned.elevations : undefined;
+    this.selectedRouteGeometry.set({
+      activityId: planned.id,
+      providerActivityId: planned.id,
+      coordinates: planned.coordinates,
+      elevations,
+      cumulativeDistances: computeCumulativeDistancesMeters(planned.coordinates),
+      syncedAt: planned.createdAt,
+      updatedAt: planned.updatedAt,
+    });
   }
 
   protected clearSelectedRoute(): void {

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { TrailCreatorService } from './trail-creator.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from '../shared/data-refresh.service';
+import { ElevationService } from '../shared/elevation.service';
 import type { PlannedRouteRecord } from '../storage/storage.models';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,13 +28,16 @@ describe('TrailCreatorService', () => {
   let service: TrailCreatorService;
   let plannedRoutesApi: ReturnType<typeof createMockPlannedRoutesApi>;
   let emitRefresh: ReturnType<typeof vi.fn>;
+  let getElevations: ReturnType<typeof vi.fn>;
 
   function setup(): void {
     plannedRoutesApi = createMockPlannedRoutesApi();
     emitRefresh = vi.fn();
+    getElevations = vi.fn().mockResolvedValue([]);
     TestBed.configureTestingModule({
       providers: [
         TrailCreatorService,
+        { provide: ElevationService, useValue: { getElevations } },
         {
           provide: TRAILROAM_REPOSITORIES,
           useValue: {
@@ -266,6 +270,45 @@ describe('TrailCreatorService', () => {
         service.save({ name: 'Loop', sportType: 'Ride', date: '2026-01-01' }),
       ).rejects.toThrow('IDB write failed');
       expect(emitRefresh).not.toHaveBeenCalled();
+    });
+
+    it('stores elevations and the elevation gain when the lookup succeeds', async () => {
+      getElevations.mockResolvedValue([100, 120, 110, 130]);
+      service.setCoordinates([
+        [19.9, 50.05],
+        [19.91, 50.06],
+        [19.92, 50.04],
+        [19.93, 50.07],
+      ]);
+
+      const result = await service.save({
+        name: 'Hill Loop',
+        sportType: 'Ride',
+        date: '2026-01-01',
+      });
+
+      expect(getElevations).toHaveBeenCalledTimes(1);
+      expect(result!.elevations).toEqual([100, 120, 110, 130]);
+      // Gain: +20 (120-100), 110-120 is a loss, +20 (130-110) = 40.
+      expect(result!.elevationGainMeters).toBe(40);
+    });
+
+    it('saves without elevations when the lookup returns an incomplete result', async () => {
+      getElevations.mockResolvedValue([100]); // wrong length for 3 coordinates
+      service.setCoordinates([
+        [19.9, 50.05],
+        [19.91, 50.06],
+        [19.92, 50.04],
+      ]);
+
+      const result = await service.save({
+        name: 'Loop',
+        sportType: 'Ride',
+        date: '2026-01-01',
+      });
+
+      expect(result!.elevations).toBeUndefined();
+      expect(result!.elevationGainMeters).toBeUndefined();
     });
   });
 });

@@ -486,11 +486,11 @@ export class ActivityDetailPanelComponent {
       return;
     }
     // Planned routes (drawn in the Trail Creator) have no `route_geometry` record, so they export
-    // straight from the coordinates already present on this panel (no elevation available).
+    // straight from the coordinates already present on this panel (elevation included when stored).
     if (a.activityStatus === 'planned') {
       const coords = this.routeCoords();
       if (coords && coords.length >= 2) {
-        this.gpxExportService.exportRouteGpx(a.name, a.startDate, coords);
+        this.gpxExportService.exportRouteGpx(a.name, a.startDate, coords, this.routeElevations());
       }
       return;
     }

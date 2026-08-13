@@ -1177,12 +1177,38 @@ export class MapPage implements AfterViewInit {
     if (this.creatorKeyCleanup) return;
     const renderer = this.renderer;
     const remove = renderer.listen('window', 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && this.creatorMode()) {
+      if (!this.creatorMode()) return;
+      if (event.key === 'Escape') {
         event.preventDefault();
         void this.onCreatorCancel();
+        return;
+      }
+      // Enter finishes the in-progress route (the panel's "press Enter to finish" hint). Terra Draw's
+      // own keyboard handling is bound to the map canvas, which never has focus in this app, so the
+      // host routes the key to the draw controller instead. Interactive controls (inputs, buttons,
+      // selects, links) are excluded so their native Enter behaviour — e.g. submitting the route
+      // name — is preserved.
+      if (event.key === 'Enter' && !this.isEditableOrInteractiveTarget(event.target)) {
+        if (this.trailDrawController.finish()) {
+          event.preventDefault();
+        }
       }
     });
     this.creatorKeyCleanup = remove;
+  }
+
+  /** Whether an Enter keydown targets an interactive control whose native behaviour must win. */
+  private isEditableOrInteractiveTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      tag === 'BUTTON' ||
+      tag === 'A' ||
+      target.isContentEditable
+    );
   }
 
   private unregisterCreatorKeyHandler(): void {

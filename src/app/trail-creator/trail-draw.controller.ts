@@ -35,10 +35,13 @@ export class TrailDrawController {
   private readonly trailCreatorService = inject(TrailCreatorService);
 
   private draw: import('terra-draw').TerraDraw | null = null;
+  /** The LineString mode instance, kept so the host can finish the current line programmatically. */
+  private lineStringMode: import('terra-draw').TerraDrawLineStringMode | null = null;
   private map: MapLibreMap | null = null;
   private onChangeListener: ((ids: unknown[], type: string) => void) | null = null;
   private onFinishListener: ((id: unknown) => void) | null = null;
-  private onHistoryListener: ((event: { undoSize: number; redoSize: number }) => void) | null = null;
+  private onHistoryListener: ((event: { undoSize: number; redoSize: number }) => void) | null =
+    null;
   private initialised = false;
 
   /**
@@ -50,7 +53,8 @@ export class TrailDrawController {
     if (this.initialised && this.map === map) return;
 
     try {
-      const { TerraDraw, TerraDrawLineStringMode, TerraDrawModeUndoRedo } = await import('terra-draw');
+      const { TerraDraw, TerraDrawLineStringMode, TerraDrawModeUndoRedo } =
+        await import('terra-draw');
       const { TerraDrawMapLibreGLAdapter } = await import('terra-draw-maplibre-gl-adapter');
 
       // If a previous instance exists against a different map, tear it down first.
@@ -73,12 +77,23 @@ export class TrailDrawController {
         this.trailCreatorService.setCanUndo(event.undoSize > 0);
       };
 
+      const lineStringMode = new TerraDrawLineStringMode({
+        pointerDistance: LINE_STRING_FINISH_RADIUS_PX,
+        // Enter is wired as the finish key so {@link finish} can close the current line the same way
+        // Terra Draw would on its own keyboard handling. The map canvas never has focus in this app,
+        // so Terra Draw's canvas-bound key events never fire — the host owns the keyboard and calls
+        // {@link finish} from its window listener. Escape is left null so Terra Draw never swallows
+        // it; MapPage owns cancel-the-creator via its own listener.
+        keyEvents: { finish: 'Enter', cancel: null },
+      });
+      this.lineStringMode = lineStringMode;
+
       const draw = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map }),
-        modes: [new TerraDrawLineStringMode({ pointerDistance: LINE_STRING_FINISH_RADIUS_PX })],
+        modes: [lineStringMode],
         // Mode-level undo lets us pop the last waypoint of the in-progress line. Keyboard shortcuts
-        // are deliberately left disabled — the host owns the keyboard (Esc cancels) and the toolbar
-        // owns the Undo button.
+        // are deliberately left disabled — the host owns the keyboard (Esc cancels, Enter finishes)
+        // and the toolbar owns the Undo button.
         undoRedo: { modeLevel: new TerraDrawModeUndoRedo() },
       });
       draw.on('change', onChange);
@@ -128,6 +143,33 @@ export class TrailDrawController {
   }
 
   /**
+   * Finishes the in-progress LineString — the programmatic equivalent of double-click or pressing
+   * Enter in Terra Draw — so the route can be saved. Returns `true` when a line was actually
+   * finished, `false` when nothing is being drawn (safe to call unconditionally).
+   *
+   * The host calls this from its own window-level keyboard handling, because Terra Draw's keyboard
+   * events are bound to the map canvas, which never has focus in this app.
+   */
+  finish(): boolean {
+    if (!this.draw || !this.lineStringMode) return false;
+    try {
+      const snapshot = this.draw.getSnapshot();
+      const hasInProgressLine = snapshot.some(
+        (feature) =>
+          feature.geometry?.type === 'LineString' && feature.properties?.['currentlyDrawing'],
+      );
+      if (!hasInProgressLine) return false;
+      // Drive the mode through the same path Terra Draw uses for its Enter shortcut: the finish
+      // key closes the current line, which fires the 'finish'/'change' events that sync the route.
+      this.lineStringMode.onKeyUp({ key: 'Enter', heldKeys: [], preventDefault: () => {} });
+      return true;
+    } catch (err) {
+      logger.error('TrailDrawController finish failed:', err);
+      return false;
+    }
+  }
+
+  /**
    * Stops drawing but keeps the Terra Draw instance alive for a later {@link start}. Called when
    * the user switches drawing modes without fully exiting the creator.
    */
@@ -168,6 +210,7 @@ export class TrailDrawController {
       logger.error('TrailDrawController teardown error:', err);
     }
     this.draw = null;
+    this.lineStringMode = null;
     this.map = null;
     this.onChangeListener = null;
     this.onFinishListener = null;

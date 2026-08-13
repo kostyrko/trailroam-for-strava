@@ -28,7 +28,11 @@ const mockOn = vi.fn();
 const mockOff = vi.fn();
 const mockGetSnapshot = vi.fn().mockReturnValue([]);
 const mockUndo = vi.fn();
-const mockLineStringOptions = { pointerDistance: undefined as number | undefined };
+const mockLineStringOnKeyUp = vi.fn();
+const mockLineStringOptions = {
+  pointerDistance: undefined as number | undefined,
+  keyEvents: undefined as { finish?: string; cancel?: string | null } | undefined,
+};
 // Captures the config object passed to the TerraDraw constructor so the undoRedo option can be
 // asserted. Reset in beforeEach.
 const terraDrawConfigs: unknown[] = [];
@@ -48,9 +52,14 @@ vi.mock('terra-draw', () => {
       undo = () => mockUndo();
     },
     TerraDrawLineStringMode: class {
-      constructor(options?: { pointerDistance?: number }) {
+      constructor(options?: {
+        pointerDistance?: number;
+        keyEvents?: { finish?: string; cancel?: string | null };
+      }) {
         mockLineStringOptions.pointerDistance = options?.pointerDistance;
+        mockLineStringOptions.keyEvents = options?.keyEvents;
       }
+      onKeyUp = (event: unknown) => mockLineStringOnKeyUp(event);
     },
     TerraDrawModeUndoRedo: class {},
   };
@@ -79,7 +88,9 @@ describe('TrailDrawController', () => {
     mockGetSnapshot.mockReset();
     mockGetSnapshot.mockReturnValue([]);
     mockUndo.mockReset();
+    mockLineStringOnKeyUp.mockReset();
     mockLineStringOptions.pointerDistance = undefined;
+    mockLineStringOptions.keyEvents = undefined;
     terraDrawConfigs.length = 0;
 
     TestBed.configureTestingModule({
@@ -151,6 +162,15 @@ describe('TrailDrawController', () => {
       // waypoints placed a few metres apart (e.g. every 5 m) no longer end the drawing.
       expect(mockLineStringOptions.pointerDistance).not.toBeUndefined();
       expect(mockLineStringOptions.pointerDistance!).toBeLessThan(10);
+    });
+
+    it('wires Enter as the LineString finish key while leaving Escape to the host', async () => {
+      await controller.init(makeMockMap());
+
+      // The host owns the keyboard (the map canvas never has focus, so Terra Draw's canvas-bound key
+      // events never fire). The controller must recognise Enter so finish() can close the current
+      // line, and must NOT claim Escape — MapPage handles cancel-the-creator itself.
+      expect(mockLineStringOptions.keyEvents).toEqual({ finish: 'Enter', cancel: null });
     });
   });
 
@@ -268,14 +288,68 @@ describe('TrailDrawController', () => {
     });
   });
 
+  describe('finish()', () => {
+    it('finishes the in-progress LineString when one is being drawn', async () => {
+      await controller.init(makeMockMap());
+
+      // A LineString still being drawn carries properties.currentlyDrawing === true.
+      mockGetSnapshot.mockReturnValue([
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [1, 1],
+              [2, 2],
+            ],
+          },
+          properties: { currentlyDrawing: true },
+        },
+      ]);
+
+      const finished = controller.finish();
+      expect(finished).toBe(true);
+      // The mode is driven through Terra Draw's own Enter-key path so it closes the line and fires
+      // the 'finish'/'change' events that sync the route.
+      expect(mockLineStringOnKeyUp).toHaveBeenCalledWith(expect.objectContaining({ key: 'Enter' }));
+    });
+
+    it('is a safe no-op when no line is being drawn', async () => {
+      await controller.init(makeMockMap());
+      // A closed/completed LineString is no longer marked currentlyDrawing.
+      mockGetSnapshot.mockReturnValue([
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [1, 1],
+              [2, 2],
+            ],
+          },
+          properties: {},
+        },
+      ]);
+
+      expect(controller.finish()).toBe(false);
+      expect(mockLineStringOnKeyUp).not.toHaveBeenCalled();
+    });
+
+    it('is a safe no-op when not initialised', () => {
+      expect(controller.finish()).toBe(false);
+      expect(mockLineStringOnKeyUp).not.toHaveBeenCalled();
+    });
+  });
+
   describe('history → canUndo propagation', () => {
     it('sets canUndo true when Terra Draw reports a non-empty undo stack', async () => {
       await controller.init(makeMockMap());
       expect(trailCreatorService.canUndo()).toBe(false);
 
-      const historyCb = mockOn.mock.calls.find((c) => c[0] === 'history')![1] as (
-        event: { undoSize: number; redoSize: number },
-      ) => void;
+      const historyCb = mockOn.mock.calls.find((c) => c[0] === 'history')![1] as (event: {
+        undoSize: number;
+        redoSize: number;
+      }) => void;
       historyCb({ undoSize: 1, redoSize: 0 });
 
       expect(trailCreatorService.canUndo()).toBe(true);
@@ -283,9 +357,10 @@ describe('TrailDrawController', () => {
 
     it('sets canUndo false when the undo stack empties (e.g. after undoing back to nothing)', async () => {
       await controller.init(makeMockMap());
-      const historyCb = mockOn.mock.calls.find((c) => c[0] === 'history')![1] as (
-        event: { undoSize: number; redoSize: number },
-      ) => void;
+      const historyCb = mockOn.mock.calls.find((c) => c[0] === 'history')![1] as (event: {
+        undoSize: number;
+        redoSize: number;
+      }) => void;
       historyCb({ undoSize: 2, redoSize: 0 });
       expect(trailCreatorService.canUndo()).toBe(true);
 

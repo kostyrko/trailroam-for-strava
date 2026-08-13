@@ -6,14 +6,31 @@ import { type RouteGeometryRecord } from '../storage/storage.models';
 import { formatSportType } from '../shared/activity-category';
 
 const SPORT_TYPE_EMOJI: Record<string, string> = {
-  Ride: '🚴', GravelRide: '🚴', MountainBikeRide: '🚵', EBikeRide: '🚴', EMountainBikeRide: '🚵', VirtualRide: '🚴',
-  Run: '🏃', TrailRun: '🏃', VirtualRun: '🏃',
-  Walk: '🚶', Hike: '🥾',
+  Ride: '🚴',
+  GravelRide: '🚴',
+  MountainBikeRide: '🚵',
+  EBikeRide: '🚴',
+  EMountainBikeRide: '🚵',
+  VirtualRide: '🚴',
+  Run: '🏃',
+  TrailRun: '🏃',
+  VirtualRun: '🏃',
+  Walk: '🚶',
+  Hike: '🥾',
   Swim: '🏊',
-  Kayaking: '🛶', Canoeing: '🛶', StandUpPaddling: '🛶', Rowing: '🛶',
-  AlpineSki: '⛷️', BackcountrySki: '⛷️', NordicSki: '⛷️', Snowboard: '🏂', Snowshoe: '🥾',
-  RockClimbing: '🧗', Golf: '🏌️',
-  Other: '🏋️', Workout: '🏋️',
+  Kayaking: '🛶',
+  Canoeing: '🛶',
+  StandUpPaddling: '🛶',
+  Rowing: '🛶',
+  AlpineSki: '⛷️',
+  BackcountrySki: '⛷️',
+  NordicSki: '⛷️',
+  Snowboard: '🏂',
+  Snowshoe: '🥾',
+  RockClimbing: '🧗',
+  Golf: '🏌️',
+  Other: '🏋️',
+  Workout: '🏋️',
 };
 
 function sportTypeEmoji(sportType: string): string {
@@ -35,6 +52,8 @@ export class ActivityCardComponent {
   readonly downloadGpx = output<MapRouteFeature>();
   readonly openStrava = output<MapRouteFeature>();
   readonly rename = output<MapRouteFeature>();
+  /** Emitted for planned routes so the host can open the node editor. */
+  readonly editRoute = output<MapRouteFeature>();
   readonly elevationHover = output<{ lng: number; lat: number } | null>();
 
   protected readonly menuOpen = signal(false);
@@ -43,7 +62,9 @@ export class ActivityCardComponent {
 
   constructor() {
     globalThis.addEventListener('click', this.closeMenuOnOutsideClick);
-    this.destroyRef.onDestroy(() => globalThis.removeEventListener('click', this.closeMenuOnOutsideClick));
+    this.destroyRef.onDestroy(() =>
+      globalThis.removeEventListener('click', this.closeMenuOnOutsideClick),
+    );
   }
 
   private readonly closeMenuOnOutsideClick = (e: MouseEvent): void => {
@@ -62,20 +83,28 @@ export class ActivityCardComponent {
   }
 
   protected formatDistance(meters: number | undefined): string {
-    if (meters === undefined || meters === 0) { return '—'; }
+    if (meters === undefined || meters === 0) {
+      return '—';
+    }
     return `${(meters / 1000).toFixed(2)} km`;
   }
 
   protected formatDuration(seconds: number | undefined): string {
-    if (seconds === undefined || seconds === 0) { return '—'; }
+    if (seconds === undefined || seconds === 0) {
+      return '—';
+    }
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
-    if (h > 0) { return `${h}h ${m}m`; }
+    if (h > 0) {
+      return `${h}h ${m}m`;
+    }
     return `${m}m`;
   }
 
   protected formatElevation(meters: number | undefined): string {
-    if (meters === undefined || meters === 0) { return '—'; }
+    if (meters === undefined || meters === 0) {
+      return '—';
+    }
     return `${meters.toFixed(0)} m`;
   }
 
@@ -94,6 +123,12 @@ export class ActivityCardComponent {
     event.stopPropagation();
     this.menuOpen.set(false);
     this.openStrava.emit(this.route());
+  }
+
+  protected onEditRoute(event: MouseEvent): void {
+    event.stopPropagation();
+    this.menuOpen.set(false);
+    this.editRoute.emit(this.route());
   }
 
   protected onRename(): void {

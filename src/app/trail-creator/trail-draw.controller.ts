@@ -15,6 +15,44 @@ import { TrailCreatorService, type TrailCreatorMode } from './trail-creator.serv
 const LINE_STRING_FINISH_RADIUS_PX = 6;
 
 /**
+ * Click/pointer distance (px) for picking features and nodes in Select mode. Generous enough to
+ * make small nodes easy to grab when editing a route.
+ */
+const SELECT_POINTER_DISTANCE_PX = 12;
+
+/** Rounds a coordinate to the given number of decimal places (defaults to 6, ~0.1 m). */
+function roundToPrecision(value: number, decimals = 6): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
+
+/**
+ * Squared planar distance (in degree units) from a point to a line segment. Used only to pick the
+ * nearest segment of a local polyline when inserting a node, so a cheap planar approximation is
+ * fine — adjacent segments span tiny areas where planar error is negligible.
+ */
+function pointToSegmentDistanceSq(
+  px: number,
+  py: number,
+  a: [number, number],
+  b: [number, number],
+): number {
+  const [ax, ay] = a;
+  const [bx, by] = b;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lengthSq = dx * dx + dy * dy;
+  if (lengthSq === 0) {
+    return (px - ax) ** 2 + (py - ay) ** 2;
+  }
+  let t = ((px - ax) * dx + (py - ay) * dy) / lengthSq;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  return (px - cx) ** 2 + (py - cy) ** 2;
+}
+
+/**
  * Drawing modes exposed to the user. These map 1:1 to the Terra Draw modes the controller
  * initialises; `'idle'` means the controller is not currently drawing.
  */
@@ -37,6 +75,12 @@ export class TrailDrawController {
   private draw: import('terra-draw').TerraDraw | null = null;
   /** The LineString mode instance, kept so the host can finish the current line programmatically. */
   private lineStringMode: import('terra-draw').TerraDrawLineStringMode | null = null;
+  /** The Select mode instance, used to edit an existing planned route's nodes. */
+  private selectMode: import('terra-draw').TerraDrawSelectMode | null = null;
+  /** Id of the LineString feature loaded for editing, or `null` when not editing. */
+  private editingFeatureId: string | number | null = null;
+  /** MapLibre 'dblclick' listener attached while editing (inserts a node on the route). */
+  private editDblClickListener: ((event: unknown) => void) | null = null;
   private map: MapLibreMap | null = null;
   private onChangeListener: ((ids: unknown[], type: string) => void) | null = null;
   private onFinishListener: ((id: unknown) => void) | null = null;
@@ -53,7 +97,7 @@ export class TrailDrawController {
     if (this.initialised && this.map === map) return;
 
     try {
-      const { TerraDraw, TerraDrawLineStringMode, TerraDrawModeUndoRedo } =
+      const { TerraDraw, TerraDrawLineStringMode, TerraDrawSelectMode, TerraDrawModeUndoRedo } =
         await import('terra-draw');
       const { TerraDrawMapLibreGLAdapter } = await import('terra-draw-maplibre-gl-adapter');
 
@@ -88,9 +132,27 @@ export class TrailDrawController {
       });
       this.lineStringMode = lineStringMode;
 
+      const selectMode = new TerraDrawSelectMode({
+        pointerDistance: SELECT_POINTER_DISTANCE_PX,
+        // Editing a planned route: nodes are visible once the feature is selected, draggable to
+        // reposition, deletable, and each segment exposes a midpoint handle that becomes a real
+        // node when clicked. Double-click-to-insert is wired separately via the map (see
+        // {@link attachEditDoubleClickListener}). Escape is left null so Terra Draw never swallows
+        // it — MapPage owns cancel-the-creator.
+        flags: {
+          linestring: {
+            feature: {
+              coordinates: { draggable: true, midpoints: true, deletable: true },
+            },
+          },
+        },
+        keyEvents: { deselect: null, delete: null, rotate: null, scale: null },
+      });
+      this.selectMode = selectMode;
+
       const draw = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map }),
-        modes: [lineStringMode],
+        modes: [lineStringMode, selectMode],
         // Mode-level undo lets us pop the last waypoint of the in-progress line. Keyboard shortcuts
         // are deliberately left disabled — the host owns the keyboard (Esc cancels, Enter finishes)
         // and the toolbar owns the Undo button.
@@ -169,6 +231,120 @@ export class TrailDrawController {
     }
   }
 
+  // ── Editing existing routes ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Enters edit mode for a planned route: loads its LineString into the store, switches to Select
+   * mode and selects the feature so its nodes are visible. Nodes can then be dragged, and a
+   * double-click on the route (or a midpoint handle) inserts a new node. Every change fires the
+   * 'change' event which {@link syncCoordinatesToService} forwards to the service in real time.
+   */
+  startEdit(coordinates: [number, number][]): void {
+    if (!this.draw || !this.selectMode) {
+      logger.error('TrailDrawController.startEdit called before init');
+      return;
+    }
+    try {
+      this.draw.start();
+      this.draw.clear();
+      this.draw.addFeatures([
+        {
+          type: 'Feature',
+          properties: { mode: 'linestring' },
+          geometry: { type: 'LineString', coordinates },
+        },
+      ]);
+      const snapshot = this.draw.getSnapshot();
+      const line = snapshot.find((f) => f.geometry?.type === 'LineString');
+      this.editingFeatureId = line?.id ?? null;
+      this.draw.setMode('select');
+      if (this.editingFeatureId !== null) {
+        this.draw.selectFeature(this.editingFeatureId);
+      }
+      this.attachEditDoubleClickListener();
+    } catch (err) {
+      logger.error('TrailDrawController startEdit failed:', err);
+    }
+  }
+
+  /** Current coordinates of the LineString being edited, or `null` when not in edit mode. */
+  getEditedCoordinates(): [number, number][] | null {
+    if (!this.draw) return null;
+    const snapshot = this.draw.getSnapshot();
+    const line = snapshot.find((f) => f.geometry?.type === 'LineString');
+    if (!line || line.geometry.type !== 'LineString') return null;
+    return line.geometry.coordinates as unknown as [number, number][];
+  }
+
+  /**
+   * Inserts a new node into the edited route at the point nearest the given lng/lat (used by the
+   * map's double-click handler). The node is placed at the click point on the closest segment.
+   */
+  insertNodeAt(lng: number, lat: number): void {
+    if (!this.draw || this.editingFeatureId === null) return;
+    try {
+      const coords = this.getEditedCoordinates();
+      if (!coords || coords.length < 2) return;
+      let bestIndex = 0;
+      let bestDistance = Infinity;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const d = pointToSegmentDistanceSq(lng, lat, coords[i], coords[i + 1]);
+        if (d < bestDistance) {
+          bestDistance = d;
+          bestIndex = i;
+        }
+      }
+      // Round to 6 decimal places (~0.1 m): MapLibre's dblclick lng/lat carries more precision than
+      // Terra Draw's feature validation accepts ("coordinates with excessive precision").
+      const next: [number, number][] = [
+        ...coords.slice(0, bestIndex + 1),
+        [roundToPrecision(lng), roundToPrecision(lat)],
+        ...coords.slice(bestIndex + 1),
+      ];
+      this.draw.updateFeatureGeometry(this.editingFeatureId, {
+        type: 'LineString',
+        coordinates: next,
+      });
+    } catch (err) {
+      logger.error('TrailDrawController insertNodeAt failed:', err);
+    }
+  }
+
+  /** Leaves edit mode: detaches the double-click listener and drops the loaded feature. */
+  stopEdit(): void {
+    this.detachEditDoubleClickListener();
+    this.editingFeatureId = null;
+    if (this.draw) {
+      try {
+        this.draw.clear();
+      } catch (err) {
+        logger.error('TrailDrawController stopEdit failed:', err);
+      }
+    }
+  }
+
+  /** Double-clicking the map while editing inserts a node at the cursor (except on zoom control). */
+  private attachEditDoubleClickListener(): void {
+    if (!this.map || this.editDblClickListener) return;
+    // While editing, a double-click means "add a node", not "zoom in".
+    this.map.doubleClickZoom?.disable();
+    this.editDblClickListener = (event) => {
+      const e = event as { lngLat?: { lng: number; lat: number } };
+      if (e.lngLat) {
+        this.insertNodeAt(e.lngLat.lng, e.lngLat.lat);
+      }
+    };
+    this.map.on('dblclick', this.editDblClickListener);
+  }
+
+  private detachEditDoubleClickListener(): void {
+    if (this.map && this.editDblClickListener) {
+      this.map.off('dblclick', this.editDblClickListener);
+      this.map.doubleClickZoom?.enable();
+    }
+    this.editDblClickListener = null;
+  }
+
   /**
    * Stops drawing but keeps the Terra Draw instance alive for a later {@link start}. Called when
    * the user switches drawing modes without fully exiting the creator.
@@ -196,6 +372,8 @@ export class TrailDrawController {
   }
 
   private doTeardown(): void {
+    this.detachEditDoubleClickListener();
+    this.editingFeatureId = null;
     if (!this.draw) {
       this.initialised = false;
       this.map = null;
@@ -211,6 +389,7 @@ export class TrailDrawController {
     }
     this.draw = null;
     this.lineStringMode = null;
+    this.selectMode = null;
     this.map = null;
     this.onChangeListener = null;
     this.onFinishListener = null;

@@ -57,11 +57,18 @@ export class TrailCreatorService {
   private readonly _mode = signal<TrailCreatorMode>('idle');
   private readonly _coordinates = signal<[number, number][]>([]);
   private readonly _canUndo = signal<boolean>(false);
+  /** The planned route currently being edited, or `null` when creating a new route. */
+  private readonly _editingRoute = signal<PlannedRouteRecord | null>(null);
 
   /** Current drawing mode. `'idle'` when the creator is not active. */
   readonly mode = this._mode.asReadonly();
   /** In-progress polyline as `[lng, lat]` pairs. Empty when idle or after a reset. */
   readonly coordinates = this._coordinates.asReadonly();
+
+  /** True while the creator is editing an existing planned route (vs. creating a new one). */
+  readonly isEditing = computed(() => this._editingRoute() !== null);
+  /** The planned route currently being edited, or `null`. */
+  readonly editingRoute = this._editingRoute.asReadonly();
 
   /** Total in-progress length in metres. 0 when fewer than two points have been drawn. */
   readonly distanceMeters = computed(() => computeRouteDistanceMeters(this._coordinates()));
@@ -89,6 +96,19 @@ export class TrailCreatorService {
     this._coordinates.set([]);
     this._canUndo.set(false);
     this._mode.set(mode);
+    this._editingRoute.set(null);
+  }
+
+  /**
+   * Starts editing an existing planned route: seeds the session with the route's coordinates and
+   * marks the session as an edit so {@link save} updates the existing record (keeping its id and
+   * creation date) instead of creating a new one.
+   */
+  beginEdit(route: PlannedRouteRecord): void {
+    this._coordinates.set(route.coordinates);
+    this._canUndo.set(false);
+    this._mode.set('linestring');
+    this._editingRoute.set(route);
   }
 
   /**
@@ -123,6 +143,7 @@ export class TrailCreatorService {
     this._mode.set('idle');
     this._coordinates.set([]);
     this._canUndo.set(false);
+    this._editingRoute.set(null);
   }
 
   /**
@@ -138,12 +159,15 @@ export class TrailCreatorService {
 
     const coordinates = this._coordinates();
     const now = new Date().toISOString();
+    // When editing an existing route, keep its id and creation date so the update overwrites the
+    // same record; otherwise create a brand-new one.
+    const editing = this._editingRoute();
     // Elevation is best-effort: if the lookup fails (offline / provider down) the route still
     // saves without an elevation profile rather than blocking the user's save.
     const elevations = await this.elevationService.getElevations(coordinates);
     const hasElevations = elevations.length === coordinates.length && coordinates.length > 0;
     const record: PlannedRouteRecord = {
-      id: `planned:${generateId()}`,
+      id: editing?.id ?? `planned:${generateId()}`,
       name: trimmedName,
       coordinates,
       sportType: input.sportType,
@@ -153,7 +177,7 @@ export class TrailCreatorService {
       elevations: hasElevations ? elevations : undefined,
       elevationGainMeters: hasElevations ? computeElevationGainMeters(elevations) : undefined,
       bounds: calculateBounds(coordinates) as RouteBounds | undefined,
-      createdAt: now,
+      createdAt: editing?.createdAt ?? now,
       updatedAt: now,
     };
 

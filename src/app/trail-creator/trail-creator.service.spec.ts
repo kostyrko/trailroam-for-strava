@@ -311,4 +311,67 @@ describe('TrailCreatorService', () => {
       expect(result!.elevationGainMeters).toBeUndefined();
     });
   });
+
+  describe('edit mode', () => {
+    beforeEach(setup);
+
+    function makeRoute(): PlannedRouteRecord {
+      return {
+        id: 'planned:1',
+        name: 'Loop',
+        coordinates: [
+          [19.9, 50.05],
+          [19.91, 50.06],
+        ],
+        sportType: 'Ride',
+        activityCategory: 'ride',
+        distanceMeters: 100,
+        pointCount: 2,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+    }
+
+    it('beginEdit seeds the coordinates and marks the session as editing', () => {
+      const route = makeRoute();
+      service.beginEdit(route);
+
+      expect(service.isEditing()).toBe(true);
+      expect(service.editingRoute()).toEqual(route);
+      expect(service.coordinates()).toEqual(route.coordinates);
+    });
+
+    it('save updates the existing record, keeping its id and creation date', async () => {
+      getElevations.mockResolvedValue([100, 120, 110]);
+      service.beginEdit(makeRoute());
+      service.setCoordinates([
+        [19.9, 50.05],
+        [19.91, 50.06],
+        [19.92, 50.04],
+      ]);
+
+      const result = await service.save({
+        name: 'Loop v2',
+        sportType: 'Run',
+        date: '2026-01-02',
+      });
+
+      expect(result!.id).toBe('planned:1');
+      expect(result!.createdAt).toBe('2026-01-01T00:00:00.000Z');
+      expect(result!.name).toBe('Loop v2');
+      expect(result!.sportType).toBe('Run');
+      expect(result!.coordinates).toHaveLength(3);
+      expect(result!.updatedAt).not.toBe('2026-01-01T00:00:00.000Z');
+      // The record is persisted via the same put() and the session resets (edit state cleared).
+      expect(plannedRoutesApi.put).toHaveBeenCalledOnce();
+      expect(service.isEditing()).toBe(false);
+      expect(service.mode()).toBe('idle');
+    });
+
+    it('reset clears the editing state', () => {
+      service.beginEdit(makeRoute());
+      service.reset();
+      expect(service.isEditing()).toBe(false);
+    });
+  });
 });

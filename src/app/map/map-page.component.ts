@@ -1091,6 +1091,17 @@ export class MapPage implements AfterViewInit {
     }
   }
 
+  /** User clicked "Edit route" on the activity card: opens the node editor for that route. */
+  protected onEditPlannedRoute(route: MapRouteFeature): void {
+    const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
+    if (!planned) {
+      this.toastService.show('Could not find the planned route to edit.');
+      return;
+    }
+    this.clearSelectedRoute();
+    void this.enterEditMode(planned);
+  }
+
   // ── Trail Creator ─────────────────────────────────────────────────────────
   //
   // MapPage is the orchestrator: it owns the creatorMode signal, delegates drawing to
@@ -1139,6 +1150,29 @@ export class MapPage implements AfterViewInit {
     this.unregisterCreatorKeyHandler();
     this.trailCreatorService.reset();
     this.creatorMode.set(false);
+  }
+
+  /**
+   * Opens the node editor for an existing planned route: loads its LineString into Terra Draw's
+   * Select mode so nodes are visible and draggable, and double-clicking the route inserts a node.
+   * The edited coordinates stream into {@link TrailCreatorService} in real time and are persisted
+   * when the user saves from the panel.
+   */
+  protected async enterEditMode(route: PlannedRouteRecord): Promise<void> {
+    const map = this.mapComponent?.getMapInstance();
+    if (!map) {
+      this.toastService.show('Map is not ready yet — try again in a moment.');
+      return;
+    }
+    try {
+      await this.trailDrawController.init(map);
+      this.trailCreatorService.beginEdit(route);
+      this.trailDrawController.startEdit(route.coordinates);
+      this.creatorMode.set(true);
+      this.registerCreatorKeyHandler();
+    } catch {
+      this.toastService.show('Could not open the route editor. Please try again.');
+    }
   }
 
   /** Dragging the floating creator panel must not pan the map underneath it. */
@@ -1219,10 +1253,14 @@ export class MapPage implements AfterViewInit {
     sportType: string;
     date: string;
   }): Promise<void> {
+    // Read this before save(), which resets the editing state on success.
+    const wasEditing = this.trailCreatorService.isEditing();
     try {
       const saved = await this.trailCreatorService.save(input);
       if (saved) {
-        this.toastService.show(`"${saved.name}" was saved.`);
+        this.toastService.show(
+          wasEditing ? `"${saved.name}" was updated.` : `"${saved.name}" was saved.`,
+        );
         this.exitCreatorMode();
       } else {
         this.toastService.show('Draw at least 2 points before saving.');

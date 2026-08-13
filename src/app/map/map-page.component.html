@@ -216,6 +216,9 @@
               [isDirty]="trailCreatorService.isDirty()"
               [canSave]="trailCreatorService.canSave()"
               [canUndo]="trailCreatorService.canUndo()"
+              [editing]="trailCreatorService.isEditing()"
+              [initialName]="trailCreatorService.editingRoute()?.name ?? ''"
+              [initialSportType]="trailCreatorService.editingRoute()?.sportType ?? ''"
               (undo)="onCreatorUndo()"
               (clear)="onCreatorClear()"
               (cancel)="onCreatorCancel()"
@@ -234,6 +237,7 @@
               (downloadGpx)="downloadDetailGpx($event)"
               (openStrava)="openOnStravaFromCard($event)"
               (rename)="onRenameActivity($event)"
+              (editRoute)="onEditPlannedRoute($event)"
               (elevationHover)="onElevationHover($event)"
             />
           }

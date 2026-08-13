@@ -18,7 +18,9 @@
     </button>
   } @else {
     <header class="creator-panel__header">
-      <h3 class="creator-panel__title">Create Route</h3>
+      <h3 class="creator-panel__title">
+        {{ editing() ? 'Edit Route' : 'Create Route' }}
+      </h3>
       <div class="creator-panel__header-actions">
         <button
           class="creator-icon-btn"
@@ -190,7 +192,7 @@
           }
           <button class="creator-submit" type="button" [disabled]="!canSubmit" (click)="onSubmit()">
             <app-icon name="check-circle" [size]="16" strokeWidth="2"></app-icon>
-            Save Route
+            {{ editing() ? 'Save Changes' : 'Save Route' }}
           </button>
         </div>
       </footer>

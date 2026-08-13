@@ -6,6 +6,8 @@ import {
   EventEmitter,
   signal,
   computed,
+  effect,
+  input,
   ViewChild,
   ElementRef,
   AfterViewChecked,
@@ -64,6 +66,13 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
    * unless the host opts in.
    */
   @Input() autoCompactWhileDrawing = false;
+
+  /** True while editing an existing planned route (vs. creating a new one). */
+  readonly editing = input(false);
+  /** Initial route name for edit mode — seeds the name field. */
+  readonly initialName = input('');
+  /** Initial sport type for edit mode — seeds the sport select. */
+  readonly initialSportType = input('');
 
   /**
    * Emitted when the user clicks the panel's Save button and the form is valid. The host is
@@ -167,6 +176,17 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   /** Expand on demand — used by the collapsed pill's click handler and keyboard activation. */
   protected expand(): void {
     this.autoCollapsed.set(false);
+  }
+
+  constructor() {
+    // Seed the form from the edited route (edit mode). Runs once on mount when the inputs arrive;
+    // afterwards the signals follow the user's own edits.
+    effect(() => {
+      const name = this.initialName();
+      if (name) this.name.set(name);
+      const sport = this.initialSportType();
+      if (sport) this.sportType.set(sport);
+    });
   }
 
   ngAfterViewChecked(): void {

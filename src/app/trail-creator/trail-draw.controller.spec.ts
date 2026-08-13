@@ -28,6 +28,10 @@ const mockOn = vi.fn();
 const mockOff = vi.fn();
 const mockGetSnapshot = vi.fn().mockReturnValue([]);
 const mockUndo = vi.fn();
+const mockClear = vi.fn();
+const mockAddFeatures = vi.fn();
+const mockSelectFeature = vi.fn();
+const mockUpdateFeatureGeometry = vi.fn();
 const mockLineStringOnKeyUp = vi.fn();
 const mockLineStringOptions = {
   pointerDistance: undefined as number | undefined,
@@ -50,6 +54,11 @@ vi.mock('terra-draw', () => {
       off = (event: string, cb: unknown) => mockOff(event, cb);
       getSnapshot = () => mockGetSnapshot();
       undo = () => mockUndo();
+      clear = () => mockClear();
+      addFeatures = (features: unknown) => mockAddFeatures(features);
+      selectFeature = (id: unknown) => mockSelectFeature(id);
+      updateFeatureGeometry = (id: unknown, geometry: unknown) =>
+        mockUpdateFeatureGeometry(id, geometry);
     },
     TerraDrawLineStringMode: class {
       constructor(options?: {
@@ -60,6 +69,11 @@ vi.mock('terra-draw', () => {
         mockLineStringOptions.keyEvents = options?.keyEvents;
       }
       onKeyUp = (event: unknown) => mockLineStringOnKeyUp(event);
+    },
+    TerraDrawSelectMode: class {
+      constructor(options?: unknown) {
+        void options;
+      }
     },
     TerraDrawModeUndoRedo: class {},
   };
@@ -72,7 +86,11 @@ vi.mock('terra-draw-maplibre-gl-adapter', () => ({
 }));
 
 function makeMockMap(): MapLibreMap {
-  return {} as MapLibreMap;
+  return {
+    on: vi.fn(),
+    off: vi.fn(),
+    doubleClickZoom: { enable: vi.fn(), disable: vi.fn() },
+  } as unknown as MapLibreMap;
 }
 
 describe('TrailDrawController', () => {
@@ -88,6 +106,10 @@ describe('TrailDrawController', () => {
     mockGetSnapshot.mockReset();
     mockGetSnapshot.mockReturnValue([]);
     mockUndo.mockReset();
+    mockClear.mockReset();
+    mockAddFeatures.mockReset();
+    mockSelectFeature.mockReset();
+    mockUpdateFeatureGeometry.mockReset();
     mockLineStringOnKeyUp.mockReset();
     mockLineStringOptions.pointerDistance = undefined;
     mockLineStringOptions.keyEvents = undefined;
@@ -369,6 +391,122 @@ describe('TrailDrawController', () => {
     it('is a safe no-op when not initialised', () => {
       expect(controller.finish()).toBe(false);
       expect(mockLineStringOnKeyUp).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('edit()', () => {
+    function snapshotLineString(id: string, coordinates: [number, number][]) {
+      return [
+        {
+          id,
+          type: 'Feature' as const,
+          geometry: { type: 'LineString' as const, coordinates },
+          properties: { mode: 'linestring' },
+        },
+      ];
+    }
+
+    it('loads the route into Select mode and selects it so its nodes are visible', async () => {
+      await controller.init(makeMockMap());
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [1, 1],
+        ]),
+      );
+
+      controller.startEdit([
+        [0, 0],
+        [1, 1],
+      ]);
+
+      expect(mockClear).toHaveBeenCalled();
+      expect(mockAddFeatures).toHaveBeenCalledWith([
+        expect.objectContaining({
+          type: 'Feature',
+          geometry: expect.objectContaining({ type: 'LineString' }),
+        }),
+      ]);
+      expect(mockSetMode).toHaveBeenCalledWith('select');
+      expect(mockSelectFeature).toHaveBeenCalledWith('feat-1');
+    });
+
+    it('returns the coordinates of the LineString being edited', async () => {
+      await controller.init(makeMockMap());
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 1],
+        [2, 2],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+
+      controller.startEdit(coords);
+      expect(controller.getEditedCoordinates()).toEqual(coords);
+    });
+
+    it('inserts a node on the nearest segment of the edited route (double-click)', async () => {
+      await controller.init(makeMockMap());
+      const coords: [number, number][] = [
+        [0, 0],
+        [10, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+      controller.startEdit(coords);
+
+      controller.insertNodeAt(5, 1);
+
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [5, 1],
+          [10, 0],
+        ],
+      });
+    });
+
+    it('rounds the inserted node so Terra Draw validation accepts it (no excessive precision)', async () => {
+      await controller.init(makeMockMap());
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [10, 0],
+        ]),
+      );
+      controller.startEdit([
+        [0, 0],
+        [10, 0],
+      ]);
+
+      // MapLibre's dblclick lng/lat carries far more precision than Terra Draw accepts.
+      controller.insertNodeAt(5.123456789, 1.987654321);
+
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [5.123457, 1.987654],
+          [10, 0],
+        ],
+      });
+    });
+
+    it('stopEdit clears the loaded feature', async () => {
+      await controller.init(makeMockMap());
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [1, 1],
+        ]),
+      );
+      controller.startEdit([
+        [0, 0],
+        [1, 1],
+      ]);
+      mockClear.mockClear();
+
+      controller.stopEdit();
+      expect(mockClear).toHaveBeenCalled();
     });
   });
 

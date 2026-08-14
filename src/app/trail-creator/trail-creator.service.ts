@@ -129,10 +129,12 @@ export class TrailCreatorService {
 
   /**
    * Drops all in-progress geometry but keeps the current drawing mode active, so the user can
-   * start drawing again without re-entering the mode.
+   * start drawing again without re-entering the mode. Undo is disabled because the in-progress
+   * history is discarded along with the geometry.
    */
   clear(): void {
     this._coordinates.set([]);
+    this._canUndo.set(false);
   }
 
   /**

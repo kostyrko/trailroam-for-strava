@@ -57,6 +57,8 @@ export class ActivityDetailPanelComponent {
   private readonly routeSyncService = inject(RouteSyncService);
 
   readonly activity = input<ActivityRecord | null>(null);
+  /** When true, the menu shows an "Edit route" action for planned routes (wired by the map page). */
+  readonly allowEditRoute = input(false);
   readonly route = input<
     | (ActivityRouteRecord & {
         coordinates: [number, number][];
@@ -75,6 +77,8 @@ export class ActivityDetailPanelComponent {
   readonly panelExpand = output<boolean>();
   /** Emitted when the user clicks "Back to Trail". */
   readonly backToTrail = output<void>();
+  /** Emitted when the user clicks "Edit route" on a planned route (only when `allowEditRoute`). */
+  readonly editRoute = output<void>();
 
   protected readonly routeLoading = signal(false);
   protected readonly speedLegend = signal(false);
@@ -564,6 +568,12 @@ export class ActivityDetailPanelComponent {
       await this.repositories.activityRoutes.delete(a.id);
     }
     this.dataRefresh.emitRefresh();
+  }
+
+  protected requestEditRoute(event: MouseEvent): void {
+    event.stopPropagation();
+    this.menuOpen.set(false);
+    this.editRoute.emit();
   }
 
   protected async editActivity(event: MouseEvent): Promise<void> {

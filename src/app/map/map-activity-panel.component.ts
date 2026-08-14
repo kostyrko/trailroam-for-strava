@@ -56,6 +56,8 @@ export class MapActivityPanelComponent {
   @Output() sourceFilterChange = new EventEmitter<Set<'strava' | 'imported' | 'planned'>>();
   /** Emitted when the user deletes a planned route from the list. */
   @Output() deleteRoute = new EventEmitter<MapRouteFeature>();
+  /** Emitted when the user chooses "Edit route" for a planned route from the list. */
+  @Output() editRoute = new EventEmitter<MapRouteFeature>();
 
   protected readonly searchQuery = signal('');
   protected readonly visibleOnMap = signal(false);
@@ -220,6 +222,13 @@ export class MapActivityPanelComponent {
     event.stopPropagation();
     this.menuOpenFor.set(null);
     this.deleteRoute.emit(route);
+  }
+
+  protected editActivity(event: MouseEvent, route: MapRouteFeature): void {
+    // Stop the click from bubbling to the row's select handler.
+    event.stopPropagation();
+    this.menuOpenFor.set(null);
+    this.editRoute.emit(route);
   }
 
   protected hoverActivity(route: MapRouteFeature): void {

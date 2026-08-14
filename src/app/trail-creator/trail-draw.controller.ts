@@ -195,12 +195,62 @@ export class TrailDrawController {
    * the undo stack is empty. Terra Draw fires a `change` event afterwards, which
    * {@link syncCoordinatesToService} turns into an updated coordinate list.
    */
+  /**
+   * Removes the last node (waypoint) of the in-progress route, one node per click.
+   *
+   * While a line is still being drawn, Terra Draw's mode-level undo handles the in-progress line
+   * (its closing point stays consistent). Once the line is finished Terra Draw clears its mode
+   * history, so this falls back to dropping the final coordinate directly from the stored feature —
+   * which keeps undo working even after the route is ready to save.
+   */
   undo(): void {
     if (!this.draw) return;
     try {
-      this.draw.undo();
+      const snapshot = this.draw.getSnapshot();
+      const line = snapshot.find((f) => f.geometry?.type === 'LineString');
+      if (!line || line.geometry.type !== 'LineString') return;
+      // An in-progress line carries a live cursor coordinate; delegate to Terra Draw's own undo,
+      // which removes the last committed waypoint and keeps the drawing state consistent.
+      if (line.properties?.['currentlyDrawing']) {
+        this.draw.undo();
+        return;
+      }
+      // Finished line: mode-level history is gone, so drop the final node directly.
+      if (line.id === undefined) return;
+      const coords = line.geometry.coordinates as unknown as [number, number][];
+      if (coords.length < 2) return;
+      const next = coords.slice(0, -1);
+      if (next.length < 2) {
+        // A LineString needs at least two points; undoing down to a single point clears the route.
+        this.draw.clear();
+      } else {
+        this.draw.updateFeatureGeometry(line.id, { type: 'LineString', coordinates: next });
+      }
     } catch (err) {
       logger.error('TrailDrawController undo failed:', err);
+    }
+  }
+
+  /**
+   * Removes all drawn geometry from the map (clears the Terra Draw store) and returns to drawing
+   * mode so the user can start fresh. Terra Draw fires a 'change' event afterwards, which
+   * {@link syncCoordinatesToService} forwards to the service — so the panel stats and point count
+   * reset along with the visible track. Also leaves edit mode (detaching the node-insert listener
+   * and dropping the edited feature id) so a cleared route can be redrawn cleanly. The host clears
+   * the service state separately.
+   */
+  clear(): void {
+    if (!this.draw) {
+      logger.error('TrailDrawController.clear called before init');
+      return;
+    }
+    try {
+      this.detachEditDoubleClickListener();
+      this.editingFeatureId = null;
+      this.draw.clear();
+      this.draw.setMode('linestring');
+    } catch (err) {
+      logger.error('TrailDrawController clear failed:', err);
     }
   }
 

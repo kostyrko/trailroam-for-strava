@@ -62,6 +62,7 @@
           (downloadPanelGpx)="onDownloadPanelGpx($event)"
           (sourceFilterChange)="onSourceFilterChange($event)"
           (deleteRoute)="onDeletePlannedRouteFromPanel($event)"
+          (editRoute)="onEditPlannedRoute($event)"
         />
       } @else if (leftPanelView() === 'places') {
         <app-map-places-panel
@@ -272,10 +273,12 @@
                   [activity]="activity"
                   [route]="detailPanelRoute()"
                   [pushMode]="false"
+                  [allowEditRoute]="true"
                   [showInActivities]="true"
                   [backLabel]="trailBackLabel()"
                   [expanded]="detailPanelExpanded()"
                   (backToTrail)="onBackToTrail()"
+                  (editRoute)="onEditDetailPanelRoute()"
                   (panelExpand)="detailPanelExpanded.set($event)"
                   (close)="onCloseDrillDown()"
                 />
@@ -285,8 +288,10 @@
                 [activity]="activity"
                 [route]="detailPanelRoute()"
                 [pushMode]="true"
+                [allowEditRoute]="true"
                 [showInActivities]="!selectedRouteIsPlanned()"
                 [expanded]="detailPanelExpanded()"
+                (editRoute)="onEditDetailPanelRoute()"
                 (panelExpand)="detailPanelExpanded.set($event)"
                 (close)="closeDetailPanel(); clearSelectedRoute()"
               />

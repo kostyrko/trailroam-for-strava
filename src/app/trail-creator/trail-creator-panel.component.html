@@ -72,9 +72,9 @@
         <button
           class="creator-action creator-action--ghost"
           type="button"
-          [disabled]="!canUndo"
-          data-tooltip="Undo last waypoint"
-          aria-label="Undo last waypoint"
+          [disabled]="!isDirty"
+          data-tooltip="Undo last node"
+          aria-label="Undo last node"
           (click)="undo.emit()"
         >
           <app-icon name="rotate-ccw" [size]="16" strokeWidth="2"></app-icon>
@@ -128,43 +128,41 @@
           }
         </div>
 
-        <div class="creator-field-row">
-          <div class="creator-field">
-            <label class="creator-label" for="creator-sport">Sport type</label>
-            <div class="creator-select-wrap">
-              <span class="creator-select-emoji" aria-hidden="true">{{
-                sportTypeEmojiFromString(sportType())
-              }}</span>
-              <select
-                id="creator-sport"
-                class="creator-select"
-                [ngModel]="sportType()"
-                (ngModelChange)="sportType.set($event)"
-                aria-label="Sport type"
-              >
-                @for (st of SPORT_TYPES; track st) {
-                  <option [value]="st">{{ formatSportType(st) }}</option>
-                }
-              </select>
-              <app-icon
-                name="chevron-down"
-                [size]="14"
-                strokeWidth="2"
-                [class]="'creator-select-arrow'"
-              ></app-icon>
-            </div>
+        <div class="creator-field">
+          <label class="creator-label" for="creator-sport">Sport type</label>
+          <div class="creator-select-wrap">
+            <span class="creator-select-emoji" aria-hidden="true">{{
+              sportTypeEmojiFromString(sportType())
+            }}</span>
+            <select
+              id="creator-sport"
+              class="creator-select"
+              [ngModel]="sportType()"
+              (ngModelChange)="sportType.set($event)"
+              aria-label="Sport type"
+            >
+              @for (st of SPORT_TYPES; track st) {
+                <option [value]="st">{{ formatSportType(st) }}</option>
+              }
+            </select>
+            <app-icon
+              name="chevron-down"
+              [size]="14"
+              strokeWidth="2"
+              [class]="'creator-select-arrow'"
+            ></app-icon>
           </div>
+        </div>
 
-          <div class="creator-field">
-            <label class="creator-label" for="creator-date">Planned date</label>
-            <input
-              id="creator-date"
-              class="creator-input creator-input--date"
-              type="date"
-              [ngModel]="date()"
-              (ngModelChange)="date.set($event)"
-            />
-          </div>
+        <div class="creator-field">
+          <label class="creator-label" for="creator-date">Planned date</label>
+          <input
+            id="creator-date"
+            class="creator-input creator-input--date"
+            type="date"
+            [ngModel]="date()"
+            (ngModelChange)="date.set($event)"
+          />
         </div>
       </section>
     }

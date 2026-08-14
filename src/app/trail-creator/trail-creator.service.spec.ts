@@ -1,3 +1,4 @@
+
 import { TestBed } from '@angular/core/testing';
 import { TrailCreatorService } from './trail-creator.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
@@ -131,6 +132,20 @@ describe('TrailCreatorService', () => {
 
       expect(service.coordinates()).toEqual([]);
       expect(service.mode()).toBe('linestring');
+    });
+
+    it('disables undo when clearing, since the in-progress history is discarded', () => {
+      service.begin('linestring');
+      service.setCoordinates([
+        [19.9, 50.05],
+        [19.91, 50.06],
+      ]);
+      service.setCanUndo(true);
+      expect(service.canUndo()).toBe(true);
+
+      service.clear();
+
+      expect(service.canUndo()).toBe(false);
     });
   });
 

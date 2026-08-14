@@ -108,14 +108,14 @@ describe('TrailCreatorPanelComponent', () => {
   });
 
   describe('undo & clear disable logic', () => {
-    it('disables undo when canUndo is false', () => {
-      setInputAndRender({ isDirty: true, canUndo: false });
+    it('disables undo when nothing is drawn (not dirty)', () => {
+      setInputAndRender({ isDirty: false });
 
-      expect(actionButton('undo').disabled).toBe(true);
+      expect(fixture.nativeElement.querySelector('.creator-context-actions')).toBeNull();
     });
 
-    it('enables undo when canUndo is true', () => {
-      setInputAndRender({ isDirty: true, canUndo: true });
+    it('enables undo whenever the drawing is dirty, so all nodes can be removed in one click', () => {
+      setInputAndRender({ isDirty: true, canUndo: false });
 
       expect(actionButton('undo').disabled).toBe(false);
     });

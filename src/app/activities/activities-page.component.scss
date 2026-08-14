@@ -844,6 +844,10 @@ app-logbook-nav {
   color: $text-source-imported;
 }
 
+.source-badge--created {
+  color: $text-status-planned;
+}
+
 .status-badge {
   align-items: center;
   border-radius: 4px;

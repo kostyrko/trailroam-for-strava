@@ -1099,7 +1099,18 @@ export class MapPage implements AfterViewInit {
       return;
     }
     this.clearSelectedRoute();
+    // Close the right-side detail panel (and any trail selection) so the editor has the full map.
+    this.closeDetailPanel();
+    this.clearSelectedTrail();
     void this.enterEditMode(planned);
+  }
+
+  /** User clicked "Edit route" in the activity detail panel menu: opens the node editor. */
+  protected onEditDetailPanelRoute(): void {
+    const route = this.selectedRoute();
+    if (route) {
+      this.onEditPlannedRoute(route);
+    }
   }
 
   // ── Trail Creator ─────────────────────────────────────────────────────────
@@ -1236,14 +1247,15 @@ export class MapPage implements AfterViewInit {
     this.creatorKeyCleanup = null;
   }
 
-  /** User clicked Undo. Pops the last waypoint via Terra Draw's history; the change event then
-   *  refreshes the service coordinates and canUndo state. */
+  /** User clicked Undo. Removes the last node of the in-progress route (one per click); the
+   *  controller's change event refreshes the service coordinates and canUndo state. */
   protected onCreatorUndo(): void {
     this.trailDrawController.undo();
   }
 
-  /** User clicked Clear. */
+  /** User clicked Clear: removes the drawn track from the map and resets the service state. */
   protected onCreatorClear(): void {
+    this.trailDrawController.clear();
     this.trailCreatorService.clear();
   }
 

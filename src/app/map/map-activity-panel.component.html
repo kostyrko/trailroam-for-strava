@@ -177,9 +177,15 @@
                 <div class="panel-item-name-row">
                   <span class="panel-item-name">{{ item.route.activity.name }}</span>
                   @if (item.route.activity.provider !== 'strava') {
-                    <span class="panel-source-mark panel-source-mark--imported" title="Imported"
-                      >&#11014;</span
-                    >
+                    @if (item.route.activity.id.startsWith('planned:')) {
+                      <span class="panel-source-mark panel-source-mark--created" title="Created"
+                        >&#9998;</span
+                      >
+                    } @else {
+                      <span class="panel-source-mark panel-source-mark--imported" title="Imported"
+                        >&#11014;</span
+                      >
+                    }
                   }
                   @let st = item.route.activity.activityStatus ?? 'completed';
                   @if (item.route.activity.provider === 'strava' && st === 'completed') {
@@ -224,6 +230,16 @@
                   (detach)="closeMenu()"
                 >
                   <ul class="panel-item-dropdown" role="menu">
+                    <li role="none">
+                      <button
+                        class="panel-item-dropdown-item"
+                        role="menuitem"
+                        (click)="editActivity($event, item.route)"
+                      >
+                        <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
+                        Edit route
+                      </button>
+                    </li>
                     <li role="none">
                       <button
                         class="panel-item-dropdown-item panel-item-dropdown-item--danger"

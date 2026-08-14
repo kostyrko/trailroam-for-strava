@@ -94,9 +94,15 @@
               <div class="panel-item-name-row">
                 <span class="panel-item-name">{{ row.route.activity.name }}</span>
                 @if (row.route.activity.provider !== 'strava') {
-                  <span class="panel-source-mark panel-source-mark--imported" title="Imported"
-                    >&#11014;</span
-                  >
+                  @if (row.route.activity.id.startsWith('planned:')) {
+                    <span class="panel-source-mark panel-source-mark--created" title="Created"
+                      >&#9998;</span
+                    >
+                  } @else {
+                    <span class="panel-source-mark panel-source-mark--imported" title="Imported"
+                      >&#11014;</span
+                    >
+                  }
                 }
               </div>
               <div class="panel-item-meta">

@@ -497,11 +497,13 @@ export class ActivitiesPageComponent {
   ): boolean {
     if (srcFilter.size > 0) {
       const isStrava = a.provider === 'strava';
+      const isCreated = a.id.startsWith('planned:');
       const isPlanned = a.activityStatus === 'planned';
       const matchesAny =
         (srcFilter.has('strava') && isStrava) ||
         (srcFilter.has('imported-completed') && !isStrava && !isPlanned) ||
-        (srcFilter.has('imported-planned') && isPlanned);
+        (srcFilter.has('imported-planned') && !isStrava && isPlanned && !isCreated) ||
+        (srcFilter.has('created') && !isStrava && isCreated);
       if (!matchesAny) return false;
     }
     if (sportFilter) {
@@ -797,7 +799,7 @@ export class ActivitiesPageComponent {
   protected readonly nameSearch = this.filtersService.nameSearch;
   protected readonly datePresetLabel = this.filtersService.datePresetLabel;
   protected readonly sourceFilter = signal<
-    Set<'strava' | 'imported-completed' | 'imported-planned'>
+    Set<'strava' | 'imported-completed' | 'imported-planned' | 'created'>
   >(new Set());
   protected readonly sourceFilterExpanded = signal(
     localStorage.getItem('trailroam_activities_source_filter_expanded') !== 'false',
@@ -820,7 +822,9 @@ export class ActivitiesPageComponent {
     );
   }
 
-  protected toggleSourceFilter(value: 'strava' | 'imported-completed' | 'imported-planned'): void {
+  protected toggleSourceFilter(
+    value: 'strava' | 'imported-completed' | 'imported-planned' | 'created',
+  ): void {
     const s = this.sourceFilter();
     const next = new Set(s);
     if (next.has(value)) next.delete(value);
@@ -902,11 +906,13 @@ export class ActivitiesPageComponent {
     const filtered = items.filter((a) => {
       if (srcFilter.size > 0) {
         const isStrava = a.provider === 'strava';
+        const isCreated = a.id.startsWith('planned:');
         const isPlanned = a.activityStatus === 'planned';
         const matchesAny =
           (srcFilter.has('strava') && isStrava) ||
           (srcFilter.has('imported-completed') && !isStrava && !isPlanned) ||
-          (srcFilter.has('imported-planned') && isPlanned);
+          (srcFilter.has('imported-planned') && !isStrava && isPlanned && !isCreated) ||
+          (srcFilter.has('created') && !isStrava && isCreated);
         if (!matchesAny) return false;
       }
       if (sportFilter) {
@@ -960,17 +966,19 @@ export class ActivitiesPageComponent {
 
   protected readonly sourceFilterCounts = computed(() => {
     const items = this.activities();
-    if (!items) return { all: 0, strava: 0, importedCompleted: 0, importedPlanned: 0 };
+    if (!items) return { all: 0, strava: 0, importedCompleted: 0, importedPlanned: 0, created: 0 };
     const all = items.length;
     let strava = 0;
     let importedCompleted = 0;
     let importedPlanned = 0;
+    let created = 0;
     for (const a of items) {
       if (a.provider === 'strava') strava++;
+      else if (a.id.startsWith('planned:')) created++;
       else if (a.activityStatus === 'planned') importedPlanned++;
       else importedCompleted++;
     }
-    return { all, strava, importedCompleted, importedPlanned };
+    return { all, strava, importedCompleted, importedPlanned, created };
   });
 
   protected readonly selectionCount = computed(() => this.selectedIds().size);

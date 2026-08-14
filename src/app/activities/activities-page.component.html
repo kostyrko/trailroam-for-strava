@@ -94,6 +94,7 @@
           [stravaCount]="sourceFilterCounts().strava"
           [importedCompletedCount]="sourceFilterCounts().importedCompleted"
           [importedPlannedCount]="sourceFilterCounts().importedPlanned"
+          [createdCount]="sourceFilterCounts().created"
           (toggleExpanded)="toggleSourceFilterExpanded()"
           (selectAll)="resetSourceFilter()"
           (sourceFilterChange)="sourceFilter.set($event)"
@@ -415,6 +416,12 @@
                         <td class="cell-source">
                           @if (child.provider === 'strava') {
                             <span class="source-badge source-badge--strava">⚡ Strava</span>
+                          } @else if (child.id.startsWith('planned:')) {
+                            <span class="source-badge source-badge--created">✎ Created</span>
+                          } @else if ((child.activityStatus ?? 'completed') === 'planned') {
+                            <span class="source-badge source-badge--imported"
+                              >⬆ Imported (Planned)</span
+                            >
                           } @else {
                             <span class="source-badge source-badge--imported">⬆ Imported</span>
                           }
@@ -631,6 +638,12 @@
                     <td class="cell-source">
                       @if (group.activity.provider === 'strava') {
                         <span class="source-badge source-badge--strava">⚡ Strava</span>
+                      } @else if (group.activity.id.startsWith('planned:')) {
+                        <span class="source-badge source-badge--created">✎ Created</span>
+                      } @else if ((group.activity.activityStatus ?? 'completed') === 'planned') {
+                        <span class="source-badge source-badge--imported"
+                          >⬆ Imported (Planned)</span
+                        >
                       } @else {
                         <span class="source-badge source-badge--imported">⬆ Imported</span>
                       }

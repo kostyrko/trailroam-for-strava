@@ -271,7 +271,8 @@
   }
 }
 
-// Imported-activity source mark shown next to the name in activity rows.
+// Source mark shown next to the name in activity rows: imported (uploaded files / GPX) or
+// created locally in the Trail Creator.
 .panel-source-mark {
   flex-shrink: 0;
   font-size: 0.6875rem;
@@ -279,6 +280,10 @@
 
   &--imported {
     color: $text-source-imported;
+  }
+
+  &--created {
+    color: $text-status-planned;
   }
 }
 

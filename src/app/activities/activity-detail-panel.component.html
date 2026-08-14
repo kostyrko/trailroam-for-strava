@@ -71,6 +71,18 @@
                     </button>
                   </li>
                 }
+                @if (a.activityStatus === 'planned' && allowEditRoute()) {
+                  <li role="none">
+                    <button
+                      class="panel-menu-item"
+                      role="menuitem"
+                      (click)="requestEditRoute($event)"
+                    >
+                      <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
+                      Edit route
+                    </button>
+                  </li>
+                }
                 <li role="none">
                   <button
                     class="panel-menu-item panel-menu-item--danger"

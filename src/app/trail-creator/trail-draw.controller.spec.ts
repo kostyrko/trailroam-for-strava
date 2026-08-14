@@ -328,16 +328,97 @@ describe('TrailDrawController', () => {
   });
 
   describe('undo()', () => {
-    it('calls draw.undo so Terra Draw pops the last action from its history', async () => {
+    it('delegates to Terra Draw while a line is being drawn (last waypoint)', async () => {
       await controller.init(makeMockMap());
+      mockGetSnapshot.mockReturnValue([
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [1, 1],
+            ],
+          },
+          properties: { currentlyDrawing: true },
+        },
+      ]);
 
       controller.undo();
       expect(mockUndo).toHaveBeenCalledTimes(1);
+      expect(mockUpdateFeatureGeometry).not.toHaveBeenCalled();
+    });
+
+    it('drops the last coordinate of a finished line so undo works after drawing ends', async () => {
+      await controller.init(makeMockMap());
+      mockGetSnapshot.mockReturnValue([
+        {
+          id: 'line-1',
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [1, 1],
+              [2, 2],
+            ],
+          },
+          properties: {},
+        },
+      ]);
+
+      controller.undo();
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('line-1', {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [1, 1],
+        ],
+      });
+      expect(mockUndo).not.toHaveBeenCalled();
+    });
+
+    it('clears the line when undoing a finished line down to a single point', async () => {
+      await controller.init(makeMockMap());
+      mockGetSnapshot.mockReturnValue([
+        {
+          id: 'line-1',
+          type: 'Feature',
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [1, 1],
+            ],
+          },
+          properties: {},
+        },
+      ]);
+
+      controller.undo();
+      expect(mockClear).toHaveBeenCalledTimes(1);
+      expect(mockUpdateFeatureGeometry).not.toHaveBeenCalled();
     });
 
     it('is a safe no-op when not initialised', () => {
       expect(() => controller.undo()).not.toThrow();
       expect(mockUndo).not.toHaveBeenCalled();
+      expect(mockUpdateFeatureGeometry).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('clear()', () => {
+    it('clears the Terra Draw store and returns to linestring drawing mode', async () => {
+      await controller.init(makeMockMap());
+
+      controller.clear();
+      expect(mockClear).toHaveBeenCalledTimes(1);
+      expect(mockSetMode).toHaveBeenCalledWith('linestring');
+    });
+
+    it('is a safe no-op when not initialised', () => {
+      expect(() => controller.clear()).not.toThrow();
+      expect(mockClear).not.toHaveBeenCalled();
     });
   });
 

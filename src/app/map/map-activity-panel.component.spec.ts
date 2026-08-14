@@ -107,6 +107,28 @@ describe('MapActivityPanelComponent', () => {
     expect(selectSpy).not.toHaveBeenCalled();
   });
 
+  it('emits editRoute with the route when Edit route is chosen from the menu', () => {
+    const editSpy = vi.spyOn(component.editRoute, 'emit');
+    const selectSpy = vi.spyOn(component.selectRoute, 'emit');
+    render([plannedRoute()]);
+
+    const trigger = fixture.debugElement.query(By.css('.panel-item-menu-trigger'))
+      .nativeElement as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    const overlayContainer = TestBed.inject(OverlayContainer);
+    const container = overlayContainer.getContainerElement();
+    const editItem = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      /edit route/i.test(b.textContent ?? ''),
+    )!;
+    editItem.click();
+
+    expect(editSpy).toHaveBeenCalledOnce();
+    expect((editSpy.mock.calls[0][0] as MapRouteFeature).activityId).toBe('planned:abc');
+    expect(selectSpy).not.toHaveBeenCalled();
+  });
+
   it('shows the date for normal activities (no actions menu)', () => {
     render([stravaRoute()]);
 

@@ -616,7 +616,7 @@ describe('TrailDrawController', () => {
 
     it('exposes only zoom-appropriate anchors, not every vertex, of the edited route', async () => {
       // L-shaped route, 10 m spacing: at 100 px/degree (~1113 m per 100 px → ~11 m/px) the
-      // 12 px tolerance (~134 m) keeps only start, corner and end.
+      // 6 px tolerance (~67 m) keeps only start, corner and end.
       const { map } = makeProjectedMockMap();
       const coords: [number, number][] = [];
       for (let i = 0; i <= 100; i++) {

@@ -31,18 +31,7 @@ const SELECT_POINTER_DISTANCE_PX = 12;
  * from the full geometry on zoom: zooming in reveals more anchors (progressive disclosure, as
  * gpx.studio does), zooming out reduces the line to its major corners.
  */
-const EDIT_ANCHOR_MIN_SPACING_PX = 12;
-
-/**
- * TEMPORARY debug logging for the "cannot move some nodes" investigation — flip to false (or
- * remove the editDebug call sites) once diagnosed. Prefix is greppable: [TrailEditDebug].
- */
-const EDIT_DEBUG_LOGGING = true;
-const editDebug = (...args: unknown[]): void => {
-  if (EDIT_DEBUG_LOGGING) {
-    console.log('[TrailEditDebug]', ...args);
-  }
-};
+const EDIT_ANCHOR_MIN_SPACING_PX = 6;
 
 /** Rounds a coordinate to the given number of decimal places (defaults to 6, ~0.1 m). */
 function roundToPrecision(value: number, decimals = 6): number {
@@ -220,8 +209,6 @@ export class TrailDrawController {
   private editDblClickListener: ((event: unknown) => void) | null = null;
   /** MapLibre 'zoomend' listener attached while editing (recomputes the anchor set). */
   private editZoomListener: (() => void) | null = null;
-  /** TEMPORARY 'mousedown' diagnostic attached while editing — remove after diagnosis. */
-  private editDebugMouseListener: ((event: unknown) => void) | null = null;
   private map: MapLibreMap | null = null;
   private onChangeListener: ((ids: unknown[], type: string) => void) | null = null;
   private onFinishListener: ((id: unknown) => void) | null = null;
@@ -248,11 +235,12 @@ export class TrailDrawController {
       }
 
       const onChange = (ids: unknown[], type: string): void => {
-        editDebug('terra-draw change event', { type, ids: ids?.length });
+        void ids;
+        void type;
         this.syncCoordinatesToService();
       };
       const onFinish = (id: unknown): void => {
-        editDebug('terra-draw finish event (drag/insert completed)', { id });
+        void id;
         this.syncCoordinatesToService();
       };
       const onHistory = (event: { undoSize: number; redoSize: number }): void => {
@@ -466,12 +454,6 @@ export class TrailDrawController {
       this.editFullCoordinates = coordinates.slice();
       this.editAnchorIndices = this.computeAnchorIndices();
       const anchors = this.editAnchorIndices.map((i) => this.editFullCoordinates![i]);
-      editDebug('startEdit', {
-        fullPoints: this.editFullCoordinates.length,
-        anchorsShown: anchors.length,
-        zoom: this.currentZoomForDebug(),
-        toleranceMeters: this.anchorToleranceMeters()?.toFixed(2) ?? 'n/a (all points shown)',
-      });
       this.draw.addFeatures([
         {
           type: 'Feature',
@@ -589,11 +571,6 @@ export class TrailDrawController {
         [roundToPrecision(lng), roundToPrecision(lat)],
         ...coords.slice(bestIndex + 1),
       ];
-      editDebug('insertNodeAt: inserting node', {
-        atSegment: bestIndex,
-        displayPointsBefore: coords.length,
-        displayPointsAfter: next.length,
-      });
       this.draw.updateFeatureGeometry(this.editingFeatureId, {
         type: 'LineString',
         coordinates: next,
@@ -644,12 +621,8 @@ export class TrailDrawController {
   /** Registers the 'zoomend' listener that re-derives the anchor set when the zoom changes. */
   private attachEditZoomListener(): void {
     if (!this.map || this.editZoomListener) return;
-    this.editZoomListener = () => {
-      editDebug('map zoomend');
-      this.reanchorEditedRoute();
-    };
+    this.editZoomListener = () => this.reanchorEditedRoute();
     this.map.on('zoomend', this.editZoomListener);
-    this.attachEditDebugMouseListener();
   }
 
   private detachEditZoomListener(): void {
@@ -657,52 +630,6 @@ export class TrailDrawController {
       this.map.off('zoomend', this.editZoomListener);
     }
     this.editZoomListener = null;
-    this.detachEditDebugMouseListener();
-  }
-
-  /**
-   * TEMPORARY mousedown diagnostic: reports how far the grab point is from the nearest real node
-   * of the display line. If a node "cannot be moved" and this log says the nearest node was
-   * farther than the pick radius, the visible handle is not a live coordinate (stale handle /
-   * midpoint). If it says the node was within the radius but no 'change'/'finish' events follow,
-   * Terra Draw never engaged the drag.
-   */
-  private attachEditDebugMouseListener(): void {
-    if (!this.map || this.editDebugMouseListener) return;
-    this.editDebugMouseListener = (event) => {
-      try {
-        const e = event as { point?: { x: number; y: number } };
-        const display = this.getEditedCoordinates();
-        if (!e.point || !display || !this.map) return;
-        let bestDistance = Infinity;
-        let bestIndex = -1;
-        for (let i = 0; i < display.length; i++) {
-          const p = this.map.project({ lng: display[i][0], lat: display[i][1] });
-          const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
-          if (d < bestDistance) {
-            bestDistance = d;
-            bestIndex = i;
-          }
-        }
-        editDebug(
-          `mousedown at (${e.point.x.toFixed(0)}, ${e.point.y.toFixed(0)}): nearest node ` +
-            `#${bestIndex}/${display.length - 1} is ${bestDistance.toFixed(1)}px away — ` +
-            (bestDistance <= SELECT_POINTER_DISTANCE_PX
-              ? 'within pick radius, drag should engage'
-              : `OUTSIDE pick radius (${SELECT_POINTER_DISTANCE_PX}px), drag will NOT engage`),
-        );
-      } catch {
-        // Diagnostic only — never surface.
-      }
-    };
-    this.map.on('mousedown', this.editDebugMouseListener);
-  }
-
-  private detachEditDebugMouseListener(): void {
-    if (this.map && this.editDebugMouseListener) {
-      this.map.off('mousedown', this.editDebugMouseListener);
-    }
-    this.editDebugMouseListener = null;
   }
 
   /**
@@ -715,17 +642,10 @@ export class TrailDrawController {
     const indices = this.computeAnchorIndices();
     const current = this.editAnchorIndices;
     if (current && indices.length === current.length && indices.every((v, i) => v === current[i])) {
-      editDebug('re-anchor: anchor set unchanged at this zoom — skipping geometry swap');
       return;
     }
     this.editAnchorIndices = indices;
     const anchors = indices.map((i) => this.editFullCoordinates![i]);
-    editDebug('re-anchor: swapping display geometry', {
-      anchorsBefore: current?.length ?? 0,
-      anchorsAfter: anchors.length,
-      zoom: this.currentZoomForDebug(),
-      toleranceMeters: this.anchorToleranceMeters()?.toFixed(2) ?? 'n/a',
-    });
     try {
       this.draw.updateFeatureGeometry(this.editingFeatureId, {
         type: 'LineString',
@@ -733,17 +653,6 @@ export class TrailDrawController {
       });
     } catch (err) {
       logger.error('TrailDrawController re-anchor failed:', err);
-      editDebug('re-anchor FAILED', err);
-    }
-  }
-
-  /** Debug helper: current map zoom, or 'n/a' when the map does not expose it. */
-  private currentZoomForDebug(): string {
-    try {
-      const zoom = this.map?.getZoom?.();
-      return typeof zoom === 'number' ? zoom.toFixed(2) : 'n/a';
-    } catch {
-      return 'n/a';
     }
   }
 
@@ -858,29 +767,12 @@ export class TrailDrawController {
       display,
     );
     if (merged) {
-      const kind =
-        display.length === this.editAnchorIndices!.length
-          ? 'drag'
-          : display.length > this.editAnchorIndices!.length
-            ? 'insert'
-            : 'delete';
-      editDebug('merge: applied edit to full geometry', {
-        kind,
-        displayPoints: display.length,
-        anchors: this.editAnchorIndices!.length,
-        fullPointsBefore: this.editFullCoordinates!.length,
-        fullPointsAfter: merged.full.length,
-      });
       this.editFullCoordinates = merged.full;
       this.editAnchorIndices = merged.anchorIndices;
     } else {
       // Unexpected structural delta (e.g. a bulk operation Terra Draw applied at once): keep the
       // editor consistent by adopting the visible line as the new full geometry.
       logger.warn('TrailDrawController anchor merge fell back to the visible line');
-      editDebug('merge FAILED (unexpected count delta) — adopting visible line', {
-        displayPoints: display.length,
-        anchors: this.editAnchorIndices!.length,
-      });
       this.editFullCoordinates = display.slice();
       this.editAnchorIndices = display.map((_, i) => i);
     }

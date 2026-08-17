@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { logger } from '../shared/logger';
+import { haversineMeters } from '../shared/formatters/geo-distance';
+import { selectAnchorIndices } from '../strava/route-coordinate-utils';
 import { TrailCreatorService, type TrailCreatorMode } from './trail-creator.service';
 
 /**
@@ -19,6 +21,28 @@ const LINE_STRING_FINISH_RADIUS_PX = 6;
  * make small nodes easy to grab when editing a route.
  */
 const SELECT_POINTER_DISTANCE_PX = 12;
+
+/**
+ * Minimum on-screen spacing (px) between anchor handles while editing a route, used twice:
+ * as the Douglas–Peucker tolerance (in metres at the current zoom) that picks corners, and as
+ * a hard spacing floor afterwards. The floor matters because the tolerance only bounds each
+ * point's deviation from the chord — without it, a deep zoom-in drives the tolerance below GPS
+ * jitter and every recorded point becomes an anchor again. The displayed anchors are recomputed
+ * from the full geometry on zoom: zooming in reveals more anchors (progressive disclosure, as
+ * gpx.studio does), zooming out reduces the line to its major corners.
+ */
+const EDIT_ANCHOR_MIN_SPACING_PX = 12;
+
+/**
+ * TEMPORARY debug logging for the "cannot move some nodes" investigation — flip to false (or
+ * remove the editDebug call sites) once diagnosed. Prefix is greppable: [TrailEditDebug].
+ */
+const EDIT_DEBUG_LOGGING = true;
+const editDebug = (...args: unknown[]): void => {
+  if (EDIT_DEBUG_LOGGING) {
+    console.log('[TrailEditDebug]', ...args);
+  }
+};
 
 /** Rounds a coordinate to the given number of decimal places (defaults to 6, ~0.1 m). */
 function roundToPrecision(value: number, decimals = 6): number {
@@ -58,6 +82,112 @@ function pointToSegmentDistanceSq(
  */
 export type DrawMode = Exclude<TrailCreatorMode, 'idle'>;
 
+/** Outcome of merging the anchor-only display line back into the full edited geometry. */
+export interface AnchorMergeResult {
+  /** Updated full geometry (hidden points preserved between anchors). */
+  full: [number, number][];
+  /** Updated anchor indices into {@link full}. */
+  anchorIndices: number[];
+}
+
+/** Points closer than this (degrees) count as unchanged when aligning display anchors. */
+const ANCHOR_SAME_POINT_EPSILON = 1e-7;
+
+/**
+ * Merges the display line Terra Draw edited (only anchor vertices are in the feature) back into
+ * the full geometry. Same length means pure position updates (drags); one extra display point is
+ * an insert (midpoint handle or double-click) spliced in after the previous anchor; one fewer is
+ * a deleted anchor removed from the full geometry. Any other count delta returns `null` — the
+ * caller then adopts the display line as the new full geometry.
+ */
+export function mergeAnchorCoordinates(
+  full: [number, number][],
+  anchorIndices: number[],
+  display: [number, number][],
+): AnchorMergeResult | null {
+  const samePoint = (a: [number, number], b: [number, number]): boolean =>
+    Math.abs(a[0] - b[0]) < ANCHOR_SAME_POINT_EPSILON &&
+    Math.abs(a[1] - b[1]) < ANCHOR_SAME_POINT_EPSILON;
+  // First index where the display line no longer aligns with the anchor sequence.
+  const breakIndex = (): number => {
+    const limit = Math.min(display.length, anchorIndices.length);
+    for (let j = 0; j < limit; j++) {
+      if (!samePoint(display[j], full[anchorIndices[j]])) {
+        return j;
+      }
+    }
+    return limit;
+  };
+
+  if (display.length === anchorIndices.length) {
+    const nextFull = full.slice();
+    for (let j = 0; j < anchorIndices.length; j++) {
+      nextFull[anchorIndices[j]] = display[j];
+    }
+    return { full: nextFull, anchorIndices: anchorIndices.slice() };
+  }
+
+  if (display.length === anchorIndices.length + 1) {
+    const at = breakIndex();
+    // The new point sits between anchors at-1 and at; splice it right after the previous anchor
+    // (at index 0 when it precedes the first anchor, which in practice never happens).
+    const insertAt = at === 0 ? 0 : anchorIndices[at - 1] + 1;
+    const nextFull = full.slice();
+    nextFull.splice(insertAt, 0, display[at]);
+    const nextIndices = anchorIndices
+      .slice(0, at)
+      .concat([insertAt], anchorIndices.slice(at).map((i) => i + 1));
+    return { full: nextFull, anchorIndices: nextIndices };
+  }
+
+  if (display.length === anchorIndices.length - 1) {
+    const at = breakIndex();
+    const nextFull = full.slice();
+    nextFull.splice(anchorIndices[at], 1);
+    const nextIndices = anchorIndices
+      .slice(0, at)
+      .concat(anchorIndices.slice(at + 1).map((i) => i - 1));
+    return { full: nextFull, anchorIndices: nextIndices };
+  }
+
+  return null;
+}
+
+/**
+ * Greedily drops anchors that sit closer than {@link minSpacingPx} (screen space) to the last
+ * kept anchor, sweeping in route order. The first and last anchors are always kept — the endpoint
+ * even when it ends up close to its neighbour, because dropping it would detach the route's end.
+ * Douglas–Peucker only bounds each point's deviation from the chord, so without this floor a deep
+ * zoom-in (tolerance below GPS jitter) would promote every recorded point to an anchor.
+ */
+export function enforceAnchorScreenSpacing(
+  full: [number, number][],
+  indices: number[],
+  project: (coord: [number, number]) => { x: number; y: number },
+  minSpacingPx: number,
+): number[] {
+  if (indices.length < 3 || minSpacingPx <= 0) {
+    return indices.slice();
+  }
+  const minSpacingSq = minSpacingPx * minSpacingPx;
+  const kept: number[] = [indices[0]];
+  let last = project(full[indices[0]]);
+  for (let j = 1; j < indices.length - 1; j++) {
+    const point = project(full[indices[j]]);
+    const dx = point.x - last.x;
+    const dy = point.y - last.y;
+    if (dx * dx + dy * dy >= minSpacingSq) {
+      kept.push(indices[j]);
+      last = point;
+    }
+  }
+  const finalIndex = indices[indices.length - 1];
+  if (kept[kept.length - 1] !== finalIndex) {
+    kept.push(finalIndex);
+  }
+  return kept;
+}
+
 /**
  * Bridges Terra Draw against the shared MapLibre map instance and forwards drawn geometry to
  * {@link TrailCreatorService}. Owns the Terra Draw lifecycle only — no persistence, no UI. The
@@ -79,8 +209,19 @@ export class TrailDrawController {
   private selectMode: import('terra-draw').TerraDrawSelectMode | null = null;
   /** Id of the LineString feature loaded for editing, or `null` when not editing. */
   private editingFeatureId: string | number | null = null;
+  /**
+   * Full geometry of the route being edited — the source of truth the anchor display is derived
+   * from and that edits are merged back into. Hidden (non-anchor) points survive between anchors.
+   */
+  private editFullCoordinates: [number, number][] | null = null;
+  /** Indices into {@link editFullCoordinates} currently exposed as draggable anchors. */
+  private editAnchorIndices: number[] | null = null;
   /** MapLibre 'dblclick' listener attached while editing (inserts a node on the route). */
   private editDblClickListener: ((event: unknown) => void) | null = null;
+  /** MapLibre 'zoomend' listener attached while editing (recomputes the anchor set). */
+  private editZoomListener: (() => void) | null = null;
+  /** TEMPORARY 'mousedown' diagnostic attached while editing — remove after diagnosis. */
+  private editDebugMouseListener: ((event: unknown) => void) | null = null;
   private map: MapLibreMap | null = null;
   private onChangeListener: ((ids: unknown[], type: string) => void) | null = null;
   private onFinishListener: ((id: unknown) => void) | null = null;
@@ -107,12 +248,11 @@ export class TrailDrawController {
       }
 
       const onChange = (ids: unknown[], type: string): void => {
-        void ids;
-        void type;
+        editDebug('terra-draw change event', { type, ids: ids?.length });
         this.syncCoordinatesToService();
       };
       const onFinish = (id: unknown): void => {
-        void id;
+        editDebug('terra-draw finish event (drag/insert completed)', { id });
         this.syncCoordinatesToService();
       };
       const onHistory = (event: { undoSize: number; redoSize: number }): void => {
@@ -135,18 +275,39 @@ export class TrailDrawController {
       const selectMode = new TerraDrawSelectMode({
         pointerDistance: SELECT_POINTER_DISTANCE_PX,
         // Editing a planned route: nodes are visible once the feature is selected, draggable to
-        // reposition, deletable, and each segment exposes a midpoint handle that becomes a real
-        // node when clicked. Double-click-to-insert is wired separately via the map (see
-        // {@link attachEditDoubleClickListener}). Escape is left null so Terra Draw never swallows
-        // it — MapPage owns cancel-the-creator.
+        // reposition, deletable, and each segment exposes a midpoint handle. Midpoint handles are
+        // draggable too — dragging one converts it into a real node and moves it, so every handle
+        // the user can grab responds (plain `midpoints: true` renders handles that only insert on
+        // click and cannot be dragged). `selfIntersectable` is required: without it Terra Draw
+        // silently drops any coordinate drag whose result would cross the route itself — on
+        // recorded trails (switchbacks, out-and-backs) nearly every drag crosses a nearby
+        // segment, which manifested as "cannot move nodes when zoomed in" (more visible anchors
+        // = more nearby segments to cross). Double-click-to-insert is wired separately via the
+        // map (see {@link attachEditDoubleClickListener}). Escape is left null so Terra Draw
+        // never swallows it — MapPage owns cancel-the-creator.
         flags: {
           linestring: {
             feature: {
-              coordinates: { draggable: true, midpoints: true, deletable: true },
+              selfIntersectable: true,
+              coordinates: {
+                draggable: true,
+                midpoints: { draggable: true },
+                deletable: true,
+              },
             },
           },
         },
         keyEvents: { deselect: null, delete: null, rotate: null, scale: null },
+        // Midpoint handles must not look like nodes: users grabbing a handle 200px from the
+        // nearest real node (the midpoint of a long straight segment) read it as "a node that
+        // won't move". Small + faint midpoints say "insert here", while real nodes stay the
+        // prominent, obviously draggable handles.
+        styles: {
+          midPointWidth: 3,
+          midPointOpacity: 0.55,
+          midPointOutlineWidth: 1,
+          midPointOutlineOpacity: 0.55,
+        },
       });
       this.selectMode = selectMode;
 
@@ -246,7 +407,10 @@ export class TrailDrawController {
     }
     try {
       this.detachEditDoubleClickListener();
+      this.detachEditZoomListener();
       this.editingFeatureId = null;
+      this.editFullCoordinates = null;
+      this.editAnchorIndices = null;
       this.draw.clear();
       this.draw.setMode('linestring');
     } catch (err) {
@@ -285,9 +449,11 @@ export class TrailDrawController {
 
   /**
    * Enters edit mode for a planned route: loads its LineString into the store, switches to Select
-   * mode and selects the feature so its nodes are visible. Nodes can then be dragged, and a
-   * double-click on the route (or a midpoint handle) inserts a new node. Every change fires the
-   * 'change' event which {@link syncCoordinatesToService} forwards to the service in real time.
+   * mode and selects the feature so its nodes are visible. Only a zoom-dependent subset of
+   * vertices (anchors) is exposed as draggable nodes — zooming in reveals more, zooming out
+   * fewer — while {@link editFullCoordinates} keeps the complete geometry. Edits are merged back
+   * into the full geometry on every change, so the service (stats, save) always sees the whole
+   * route. A double-click on the route (or a midpoint handle) inserts a new node.
    */
   startEdit(coordinates: [number, number][]): void {
     if (!this.draw || !this.selectMode) {
@@ -297,11 +463,20 @@ export class TrailDrawController {
     try {
       this.draw.start();
       this.draw.clear();
+      this.editFullCoordinates = coordinates.slice();
+      this.editAnchorIndices = this.computeAnchorIndices();
+      const anchors = this.editAnchorIndices.map((i) => this.editFullCoordinates![i]);
+      editDebug('startEdit', {
+        fullPoints: this.editFullCoordinates.length,
+        anchorsShown: anchors.length,
+        zoom: this.currentZoomForDebug(),
+        toleranceMeters: this.anchorToleranceMeters()?.toFixed(2) ?? 'n/a (all points shown)',
+      });
       this.draw.addFeatures([
         {
           type: 'Feature',
           properties: { mode: 'linestring' },
-          geometry: { type: 'LineString', coordinates },
+          geometry: { type: 'LineString', coordinates: anchors },
         },
       ]);
       const snapshot = this.draw.getSnapshot();
@@ -312,6 +487,7 @@ export class TrailDrawController {
         this.draw.selectFeature(this.editingFeatureId);
       }
       this.attachEditDoubleClickListener();
+      this.attachEditZoomListener();
     } catch (err) {
       logger.error('TrailDrawController startEdit failed:', err);
     }
@@ -324,6 +500,68 @@ export class TrailDrawController {
     const line = snapshot.find((f) => f.geometry?.type === 'LineString');
     if (!line || line.geometry.type !== 'LineString') return null;
     return line.geometry.coordinates as unknown as [number, number][];
+  }
+
+  /**
+   * Anchor indices for the current zoom: Douglas–Peucker with a tolerance of
+   * {@link EDIT_ANCHOR_MIN_SPACING_PX} screen pixels converted to metres at the map centre,
+   * followed by a hard on-screen spacing floor so a deep zoom-in cannot promote every recorded
+   * point to an anchor (the tolerance alone only bounds deviation, not spacing). When the map
+   * projection cannot be read (API unavailable or degenerate), every point is shown — the editor
+   * degrades to the pre-anchor behaviour rather than hiding geometry.
+   */
+  private computeAnchorIndices(): number[] {
+    const full = this.editFullCoordinates;
+    if (!full) {
+      return [];
+    }
+    const tolerance = this.anchorToleranceMeters();
+    if (tolerance === null) {
+      return full.map((_, i) => i);
+    }
+    const anchors = selectAnchorIndices(full, tolerance);
+    return this.enforceAnchorSpacing(full, anchors);
+  }
+
+  /** Applies {@link enforceAnchorScreenSpacing} when the map projection is usable. */
+  private enforceAnchorSpacing(full: [number, number][], anchors: number[]): number[] {
+    const map = this.map;
+    if (!map) {
+      return anchors;
+    }
+    try {
+      return enforceAnchorScreenSpacing(
+        full,
+        anchors,
+        (coord) => map.project({ lng: coord[0], lat: coord[1] }),
+        EDIT_ANCHOR_MIN_SPACING_PX,
+      );
+    } catch {
+      return anchors;
+    }
+  }
+
+  /** Current metres-per-pixel-derived anchor tolerance at the map centre, or `null`. */
+  private anchorToleranceMeters(): number | null {
+    const map = this.map;
+    if (!map) {
+      return null;
+    }
+    try {
+      const center = map.getCenter();
+      const p1 = map.project(center);
+      const p2 = map.unproject([p1.x + 100, p1.y]);
+      const meters = haversineMeters(
+        { longitude: center.lng, latitude: center.lat },
+        { longitude: p2.lng, latitude: p2.lat },
+      );
+      if (!Number.isFinite(meters) || meters <= 0) {
+        return null;
+      }
+      return (meters / 100) * EDIT_ANCHOR_MIN_SPACING_PX;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -351,6 +589,11 @@ export class TrailDrawController {
         [roundToPrecision(lng), roundToPrecision(lat)],
         ...coords.slice(bestIndex + 1),
       ];
+      editDebug('insertNodeAt: inserting node', {
+        atSegment: bestIndex,
+        displayPointsBefore: coords.length,
+        displayPointsAfter: next.length,
+      });
       this.draw.updateFeatureGeometry(this.editingFeatureId, {
         type: 'LineString',
         coordinates: next,
@@ -360,10 +603,13 @@ export class TrailDrawController {
     }
   }
 
-  /** Leaves edit mode: detaches the double-click listener and drops the loaded feature. */
+  /** Leaves edit mode: detaches the listeners and drops the loaded feature and edit state. */
   stopEdit(): void {
     this.detachEditDoubleClickListener();
+    this.detachEditZoomListener();
     this.editingFeatureId = null;
+    this.editFullCoordinates = null;
+    this.editAnchorIndices = null;
     if (this.draw) {
       try {
         this.draw.clear();
@@ -395,6 +641,112 @@ export class TrailDrawController {
     this.editDblClickListener = null;
   }
 
+  /** Registers the 'zoomend' listener that re-derives the anchor set when the zoom changes. */
+  private attachEditZoomListener(): void {
+    if (!this.map || this.editZoomListener) return;
+    this.editZoomListener = () => {
+      editDebug('map zoomend');
+      this.reanchorEditedRoute();
+    };
+    this.map.on('zoomend', this.editZoomListener);
+    this.attachEditDebugMouseListener();
+  }
+
+  private detachEditZoomListener(): void {
+    if (this.map && this.editZoomListener) {
+      this.map.off('zoomend', this.editZoomListener);
+    }
+    this.editZoomListener = null;
+    this.detachEditDebugMouseListener();
+  }
+
+  /**
+   * TEMPORARY mousedown diagnostic: reports how far the grab point is from the nearest real node
+   * of the display line. If a node "cannot be moved" and this log says the nearest node was
+   * farther than the pick radius, the visible handle is not a live coordinate (stale handle /
+   * midpoint). If it says the node was within the radius but no 'change'/'finish' events follow,
+   * Terra Draw never engaged the drag.
+   */
+  private attachEditDebugMouseListener(): void {
+    if (!this.map || this.editDebugMouseListener) return;
+    this.editDebugMouseListener = (event) => {
+      try {
+        const e = event as { point?: { x: number; y: number } };
+        const display = this.getEditedCoordinates();
+        if (!e.point || !display || !this.map) return;
+        let bestDistance = Infinity;
+        let bestIndex = -1;
+        for (let i = 0; i < display.length; i++) {
+          const p = this.map.project({ lng: display[i][0], lat: display[i][1] });
+          const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
+          if (d < bestDistance) {
+            bestDistance = d;
+            bestIndex = i;
+          }
+        }
+        editDebug(
+          `mousedown at (${e.point.x.toFixed(0)}, ${e.point.y.toFixed(0)}): nearest node ` +
+            `#${bestIndex}/${display.length - 1} is ${bestDistance.toFixed(1)}px away — ` +
+            (bestDistance <= SELECT_POINTER_DISTANCE_PX
+              ? 'within pick radius, drag should engage'
+              : `OUTSIDE pick radius (${SELECT_POINTER_DISTANCE_PX}px), drag will NOT engage`),
+        );
+      } catch {
+        // Diagnostic only — never surface.
+      }
+    };
+    this.map.on('mousedown', this.editDebugMouseListener);
+  }
+
+  private detachEditDebugMouseListener(): void {
+    if (this.map && this.editDebugMouseListener) {
+      this.map.off('mousedown', this.editDebugMouseListener);
+    }
+    this.editDebugMouseListener = null;
+  }
+
+  /**
+   * Recomputes the anchors at the new zoom and swaps the display feature's geometry.
+   * {@link editAnchorIndices} is updated before the geometry swap so the 'change' event the
+   * swap triggers merges as a no-op instead of a structural change.
+   */
+  private reanchorEditedRoute(): void {
+    if (!this.draw || this.editingFeatureId === null || !this.editFullCoordinates) return;
+    const indices = this.computeAnchorIndices();
+    const current = this.editAnchorIndices;
+    if (current && indices.length === current.length && indices.every((v, i) => v === current[i])) {
+      editDebug('re-anchor: anchor set unchanged at this zoom — skipping geometry swap');
+      return;
+    }
+    this.editAnchorIndices = indices;
+    const anchors = indices.map((i) => this.editFullCoordinates![i]);
+    editDebug('re-anchor: swapping display geometry', {
+      anchorsBefore: current?.length ?? 0,
+      anchorsAfter: anchors.length,
+      zoom: this.currentZoomForDebug(),
+      toleranceMeters: this.anchorToleranceMeters()?.toFixed(2) ?? 'n/a',
+    });
+    try {
+      this.draw.updateFeatureGeometry(this.editingFeatureId, {
+        type: 'LineString',
+        coordinates: anchors,
+      });
+    } catch (err) {
+      logger.error('TrailDrawController re-anchor failed:', err);
+      editDebug('re-anchor FAILED', err);
+    }
+  }
+
+  /** Debug helper: current map zoom, or 'n/a' when the map does not expose it. */
+  private currentZoomForDebug(): string {
+    try {
+      const zoom = this.map?.getZoom?.();
+      return typeof zoom === 'number' ? zoom.toFixed(2) : 'n/a';
+    } catch {
+      return 'n/a';
+    }
+  }
+
   /**
    * Stops drawing but keeps the Terra Draw instance alive for a later {@link start}. Called when
    * the user switches drawing modes without fully exiting the creator.
@@ -423,7 +775,10 @@ export class TrailDrawController {
 
   private doTeardown(): void {
     this.detachEditDoubleClickListener();
+    this.detachEditZoomListener();
     this.editingFeatureId = null;
+    this.editFullCoordinates = null;
+    this.editAnchorIndices = null;
     if (!this.draw) {
       this.initialised = false;
       this.map = null;
@@ -464,6 +819,10 @@ export class TrailDrawController {
   private syncCoordinatesToService(): void {
     if (!this.draw) return;
     try {
+      if (this.editingFeatureId !== null && this.editFullCoordinates && this.editAnchorIndices) {
+        this.syncEditCoordinatesToService();
+        return;
+      }
       const snapshot = this.draw.getSnapshot();
       const coordinates: [number, number][] = [];
       for (const feature of snapshot) {
@@ -482,5 +841,49 @@ export class TrailDrawController {
     } catch (err) {
       logger.error('TrailDrawController snapshot read failed:', err);
     }
+  }
+
+  /**
+   * Merges the anchor-only display line back into {@link editFullCoordinates} and forwards the
+   * full geometry to the service, so stats and the eventual save reflect the complete route —
+   * including vertices currently hidden between anchors.
+   */
+  private syncEditCoordinatesToService(): void {
+    const display = this.getEditedCoordinates();
+    // A missing/short line means the feature was cleared or is mid-teardown — nothing to merge.
+    if (!display || display.length < 2) return;
+    const merged = mergeAnchorCoordinates(
+      this.editFullCoordinates!,
+      this.editAnchorIndices!,
+      display,
+    );
+    if (merged) {
+      const kind =
+        display.length === this.editAnchorIndices!.length
+          ? 'drag'
+          : display.length > this.editAnchorIndices!.length
+            ? 'insert'
+            : 'delete';
+      editDebug('merge: applied edit to full geometry', {
+        kind,
+        displayPoints: display.length,
+        anchors: this.editAnchorIndices!.length,
+        fullPointsBefore: this.editFullCoordinates!.length,
+        fullPointsAfter: merged.full.length,
+      });
+      this.editFullCoordinates = merged.full;
+      this.editAnchorIndices = merged.anchorIndices;
+    } else {
+      // Unexpected structural delta (e.g. a bulk operation Terra Draw applied at once): keep the
+      // editor consistent by adopting the visible line as the new full geometry.
+      logger.warn('TrailDrawController anchor merge fell back to the visible line');
+      editDebug('merge FAILED (unexpected count delta) — adopting visible line', {
+        displayPoints: display.length,
+        anchors: this.editAnchorIndices!.length,
+      });
+      this.editFullCoordinates = display.slice();
+      this.editAnchorIndices = display.map((_, i) => i);
+    }
+    this.trailCreatorService.setCoordinates(this.editFullCoordinates.slice());
   }
 }

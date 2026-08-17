@@ -49,7 +49,12 @@ import {
   formatDateShort,
   fmtDate,
 } from '../shared/formatters';
-import { computeCumulativeDistancesMeters } from '../shared/formatters/route-distance';
+import {
+  computeCumulativeDistancesMeters,
+  computeRouteDistanceMeters,
+} from '../shared/formatters/route-distance';
+import { generateId } from '../shared/uuid';
+import { calculateBounds, simplifyCoordinatesForEditing } from '../strava/route-coordinate-utils';
 import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { GpxExportService } from '../shared/gpx-export.service';
@@ -209,6 +214,12 @@ export class MapPage implements AfterViewInit {
 
   /** Cached planned routes from the last load — used for lookups such as GPX export. */
   private readonly plannedRoutesCache = signal<PlannedRouteRecord[]>([]);
+  /**
+   * Id of the imported activity being converted into a Trail Creator planned route, or `null`.
+   * Set when editing an imported activity marked as planned; on save the activity is deleted and
+   * replaced by the saved planned route, on cancel it is left untouched.
+   */
+  private readonly convertingActivityId = signal<string | null>(null);
 
   /** True when the currently selected route is a planned route (drawn in the Trail Creator). */
   protected readonly selectedRouteIsPlanned = computed(
@@ -1092,10 +1103,18 @@ export class MapPage implements AfterViewInit {
   }
 
   /** User clicked "Edit route" on the activity card: opens the node editor for that route. */
-  protected onEditPlannedRoute(route: MapRouteFeature): void {
+  protected async onEditPlannedRoute(route: MapRouteFeature): Promise<void> {
     const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
     if (!planned) {
-      this.toastService.show('Could not find the planned route to edit.');
+      // Imported activities marked as planned are not Trail Creator routes; convert them on edit.
+      if (route.activity.activityStatus !== 'planned') {
+        this.toastService.show('Could not find the planned route to edit.');
+        return;
+      }
+      this.clearSelectedRoute();
+      this.closeDetailPanel();
+      this.clearSelectedTrail();
+      await this.enterImportedPlannedEdit(route);
       return;
     }
     this.clearSelectedRoute();
@@ -1103,6 +1122,49 @@ export class MapPage implements AfterViewInit {
     this.closeDetailPanel();
     this.clearSelectedTrail();
     void this.enterEditMode(planned);
+  }
+
+  /**
+   * Opens the node editor for an imported activity marked as planned. Seeds the session with a
+   * synthetic {@link PlannedRouteRecord} built from the activity's geometry (full
+   * `route_geometry` when available, else the map feature's coordinates). Saving persists it as a
+   * Trail Creator planned route and deletes the original imported activity (see
+   * {@link onCreatorSave}); cancelling leaves the imported activity untouched.
+   */
+  private async enterImportedPlannedEdit(route: MapRouteFeature): Promise<void> {
+    let coordinates = route.coordinates as [number, number][];
+    if (route.fullGeometryId) {
+      const geometry = await this.repositories.routeGeometry.get(route.fullGeometryId);
+      if (geometry && geometry.coordinates.length >= 2) {
+        coordinates = geometry.coordinates as [number, number][];
+      }
+    }
+    if (coordinates.length < 2) {
+      this.toastService.show('This route has no editable geometry.');
+      return;
+    }
+    // Imported tracks often carry thousands of recorded points, which makes the node editor
+    // unusable. Simplify geometry-aware: corners stay draggable, straight runs collapse — the
+    // user can re-add nodes where needed.
+    coordinates = simplifyCoordinatesForEditing(coordinates);
+    const activity = route.activity;
+    const now = new Date().toISOString();
+    const seed: PlannedRouteRecord = {
+      // Fresh `planned:` id — the record is persisted as a new Trail Creator route on save,
+      // distinct from the imported activity it was converted from.
+      id: `planned:${generateId()}`,
+      name: activity.name,
+      coordinates,
+      sportType: activity.sportType,
+      activityCategory: activity.activityCategory,
+      distanceMeters: computeRouteDistanceMeters(coordinates),
+      pointCount: coordinates.length,
+      bounds: calculateBounds(coordinates) as PlannedRouteRecord['bounds'],
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.convertingActivityId.set(activity.id);
+    await this.enterEditMode(seed);
   }
 
   /** User clicked "Edit route" in the activity detail panel menu: opens the node editor. */
@@ -1160,6 +1222,7 @@ export class MapPage implements AfterViewInit {
     this.trailDrawController.teardown();
     this.unregisterCreatorKeyHandler();
     this.trailCreatorService.reset();
+    this.convertingActivityId.set(null);
     this.creatorMode.set(false);
   }
 
@@ -1267,12 +1330,33 @@ export class MapPage implements AfterViewInit {
   }): Promise<void> {
     // Read this before save(), which resets the editing state on success.
     const wasEditing = this.trailCreatorService.isEditing();
+    const convertingId = this.convertingActivityId();
     try {
       const saved = await this.trailCreatorService.save(input);
       if (saved) {
-        this.toastService.show(
-          wasEditing ? `"${saved.name}" was updated.` : `"${saved.name}" was saved.`,
-        );
+        if (convertingId) {
+          // The imported activity was converted: remove it (and its route/geometry records) so
+          // the saved planned route replaces it instead of duplicating it on the map.
+          try {
+            await Promise.all([
+              this.repositories.activities.delete(convertingId),
+              this.repositories.activityRoutes.delete(convertingId),
+              this.repositories.routeGeometry.delete(convertingId),
+            ]);
+            this.toastService.show(
+              `"${saved.name}" was converted to an editable planned route.`,
+            );
+          } catch (err) {
+            logger.error('Failed to remove converted imported activity:', err);
+            this.toastService.show(
+              `"${saved.name}" was saved, but the original imported activity could not be removed.`,
+            );
+          }
+        } else {
+          this.toastService.show(
+            wasEditing ? `"${saved.name}" was updated.` : `"${saved.name}" was saved.`,
+          );
+        }
         this.exitCreatorMode();
       } else {
         this.toastService.show('Draw at least 2 points before saving.');

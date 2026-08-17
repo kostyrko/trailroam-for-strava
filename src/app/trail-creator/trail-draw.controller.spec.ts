@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { TrailDrawController } from './trail-draw.controller';
+import { TrailDrawController, mergeAnchorCoordinates, enforceAnchorScreenSpacing } from './trail-draw.controller';
 import { TrailCreatorService } from './trail-creator.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from '../shared/data-refresh.service';
@@ -91,6 +91,30 @@ function makeMockMap(): MapLibreMap {
     off: vi.fn(),
     doubleClickZoom: { enable: vi.fn(), disable: vi.fn() },
   } as unknown as MapLibreMap;
+}
+
+/**
+ * Mock map whose projection is scaleable: `setPixelsPerDegree` simulates zooming (more px per
+ * degree = zoomed in). Center is at (0, 0). The controller converts 100 px of longitude into a
+ * metres-per-pixel figure, driving the anchor tolerance in tests.
+ */
+function makeProjectedMockMap() {
+  let pixelsPerDegree = 100_000;
+  const map = {
+    on: vi.fn(),
+    off: vi.fn(),
+    doubleClickZoom: { enable: vi.fn(), disable: vi.fn() },
+    getCenter: () => ({ lng: 0, lat: 0 }),
+    project: (c: { lng: number; lat: number }) => ({
+      x: c.lng * pixelsPerDegree,
+      y: c.lat * pixelsPerDegree,
+    }),
+    unproject: (p: [number, number]) => ({ lng: p[0] / pixelsPerDegree, lat: p[1] / pixelsPerDegree }),
+    setPixelsPerDegree: (value: number) => {
+      pixelsPerDegree = value;
+    },
+  };
+  return { map: map as unknown as MapLibreMap, control: map };
 }
 
 describe('TrailDrawController', () => {
@@ -588,6 +612,226 @@ describe('TrailDrawController', () => {
 
       controller.stopEdit();
       expect(mockClear).toHaveBeenCalled();
+    });
+
+    it('exposes only zoom-appropriate anchors, not every vertex, of the edited route', async () => {
+      // L-shaped route, 10 m spacing: at 100 px/degree (~1113 m per 100 px → ~11 m/px) the
+      // 12 px tolerance (~134 m) keeps only start, corner and end.
+      const { map } = makeProjectedMockMap();
+      const coords: [number, number][] = [];
+      for (let i = 0; i <= 100; i++) {
+        coords.push([i / 71_600, 0]);
+      }
+      for (let j = 1; j <= 100; j++) {
+        coords.push([100 / 71_600, j / 110_540]);
+      }
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+
+      await controller.init(map as MapLibreMap);
+      controller.startEdit(coords);
+
+      const added = mockAddFeatures.mock.calls[0][0] as Array<{
+        geometry: { coordinates: [number, number][] };
+      }>;
+      expect(added[0].geometry.coordinates).toEqual([
+        [0, 0],
+        [100 / 71_600, 0],
+        [100 / 71_600, 100 / 110_540],
+      ]);
+    });
+
+    it('shows every vertex when the map projection is unavailable (graceful fallback)', async () => {
+      const map = makeMockMap(); // no project/unproject/getCenter
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+
+      await controller.init(map);
+      controller.startEdit(coords);
+
+      const added = mockAddFeatures.mock.calls[0][0] as Array<{
+        geometry: { coordinates: [number, number][] };
+      }>;
+      expect(added[0].geometry.coordinates).toEqual(coords);
+    });
+
+    it('re-anchors the display feature on zoomend (more anchors when zoomed in)', async () => {
+      const { map, control } = makeProjectedMockMap();
+      // Winding route (~50 m amplitude): at the initial, zoomed-out scale only endpoints survive;
+      // after "zooming in" (more px per degree) the tolerance shrinks and more anchors appear.
+      const coords: [number, number][] = Array.from({ length: 200 }, (_, i) => [
+        i / 71_600,
+        (Math.sin(i / 10) * 50) / 110_540,
+      ]);
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+
+      await controller.init(map as MapLibreMap);
+      control.setPixelsPerDegree(100); // ~1112 m/px → tolerance ~13 km
+      controller.startEdit(coords);
+      const initialAnchors = (mockAddFeatures.mock.calls[0][0] as Array<{
+        geometry: { coordinates: unknown[] };
+      }>)[0].geometry.coordinates;
+      expect(initialAnchors.length).toBe(2);
+
+      const zoomEnd = control.on.mock.calls.find((c) => c[0] === 'zoomend')![1] as () => void;
+      control.setPixelsPerDegree(1_000_000); // ~0.11 m/px → tolerance ~1.3 m
+      mockUpdateFeatureGeometry.mockClear();
+      zoomEnd();
+
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledTimes(1);
+      const [id, geometry] = mockUpdateFeatureGeometry.mock.calls[0] as [
+        string,
+        { type: string; coordinates: [number, number][] },
+      ];
+      expect(id).toBe('feat-1');
+      expect(geometry.type).toBe('LineString');
+      expect(geometry.coordinates.length).toBeGreaterThan(2);
+      expect(geometry.coordinates[0]).toEqual(coords[0]);
+      expect(geometry.coordinates[geometry.coordinates.length - 1]).toEqual(coords[199]);
+    });
+
+    it('merges anchor edits back into the full geometry before syncing the service', async () => {
+      const map = makeMockMap(); // fallback → all vertices are anchors
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+      await controller.init(map);
+      controller.startEdit(coords);
+
+      // One anchor dragged: [1, 0] → [1, 1].
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [1, 1],
+          [2, 0],
+          [3, 0],
+        ]),
+      );
+      const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      change();
+
+      expect(trailCreatorService.coordinates()).toEqual([
+        [0, 0],
+        [1, 1],
+        [2, 0],
+        [3, 0],
+      ]);
+    });
+  });
+
+  describe('mergeAnchorCoordinates', () => {
+    const full: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+      [4, 0],
+    ];
+    const anchors = [0, 2, 4];
+
+    it('updates anchor positions and preserves hidden vertices (drag)', () => {
+      const display: [number, number][] = [
+        [0, 0],
+        [2, 5],
+        [4, 0],
+      ];
+      const merged = mergeAnchorCoordinates(full, anchors, display)!;
+      expect(merged.full).toEqual([
+        [0, 0],
+        [1, 0],
+        [2, 5],
+        [3, 0],
+        [4, 0],
+      ]);
+      expect(merged.anchorIndices).toEqual([0, 2, 4]);
+    });
+
+    it('splices an inserted display point into the full geometry (midpoint/double-click)', () => {
+      const display: [number, number][] = [
+        [0, 0],
+        [1.5, 1],
+        [2, 0],
+        [4, 0],
+      ];
+      const merged = mergeAnchorCoordinates(full, anchors, display)!;
+      // The new point lands directly after the previous anchor (index-only alignment cannot know
+      // its position among the hidden vertices between anchors).
+      expect(merged.full).toEqual([
+        [0, 0],
+        [1.5, 1],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+        [4, 0],
+      ]);
+      expect(merged.anchorIndices).toEqual([0, 1, 3, 5]);
+    });
+
+    it('removes the deleted anchor from the full geometry', () => {
+      const display: [number, number][] = [
+        [0, 0],
+        [4, 0],
+      ];
+      const merged = mergeAnchorCoordinates(full, anchors, display)!;
+      expect(merged.full).toEqual([
+        [0, 0],
+        [1, 0],
+        [3, 0],
+        [4, 0],
+      ]);
+      expect(merged.anchorIndices).toEqual([0, 3]);
+    });
+
+    it('returns null for a count delta the alignment cannot map', () => {
+      const display: [number, number][] = [
+        [0, 0],
+        [1, 1],
+        [2, 2],
+        [4, 0],
+        [5, 5],
+      ];
+      expect(mergeAnchorCoordinates(full, anchors, display)).toBeNull();
+    });
+  });
+
+  describe('enforceAnchorScreenSpacing', () => {
+    // Projection: 1 degree = 10 px on screen, so 1.2° of longitude = 12 px.
+    const project = (c: [number, number]) => ({ x: c[0] * 10, y: c[1] * 10 });
+
+    it('drops anchors closer than the spacing floor to the last kept anchor', () => {
+      const coords: [number, number][] = [
+        [0, 0],
+        [0.05, 0], // 0.5 px from start — dropped
+        [0.1, 0], // 1 px from start — dropped
+        [1.2, 0], // 12 px from start — kept
+        [1.25, 0], // 0.5 px from kept — dropped
+        [2.4, 0], // 12 px from kept — kept
+      ];
+      expect(enforceAnchorScreenSpacing(coords, [0, 1, 2, 3, 4, 5], project, 12)).toEqual([
+        0, 3, 5,
+      ]);
+    });
+
+    it('always keeps the final anchor even when it violates the floor', () => {
+      const coords: [number, number][] = [
+        [0, 0],
+        [0.01, 0],
+        [0.02, 0],
+      ];
+      expect(enforceAnchorScreenSpacing(coords, [0, 1, 2], project, 12)).toEqual([0, 2]);
+    });
+
+    it('returns short anchor lists unchanged', () => {
+      expect(enforceAnchorScreenSpacing([[0, 0], [1, 1]], [0, 1], project, 12)).toEqual([0, 1]);
+      expect(enforceAnchorScreenSpacing([], [], project, 12)).toEqual([]);
     });
   });
 

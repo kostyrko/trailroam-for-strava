@@ -1,4 +1,133 @@
-import { isValidCoordinate, calculateBounds, normalizeRouteCoordinates } from './route-coordinate-utils';
+import {
+  isValidCoordinate,
+  calculateBounds,
+  normalizeRouteCoordinates,
+  simplifyCoordinates,
+  simplifyCoordinatesForEditing,
+  selectAnchorIndices,
+} from './route-coordinate-utils';
+import { computeRouteDistanceMeters } from '../shared/formatters/route-distance';
+
+
+/** A perfectly straight ~10 m-spaced trail of the given total length in metres (at lat 50°). */
+function straightLine(totalMeters: number): [number, number][] {
+  const stepMeters = 10;
+  const lngPerMeter = 1 / 71_600; // ~71.6 km per degree of longitude at lat 50°
+  const count = Math.floor(totalMeters / stepMeters) + 1;
+  return Array.from({ length: count }, (_, i) => [19.9 + i * stepMeters * lngPerMeter, 50.06]);
+}
+
+/**
+ * A realistic winding trail: ~10 m-spaced points along a gentle S-curve (amplitude ~60 m,
+ * wavelength ~1.5 km) — the shape decimation must not silently shorten.
+ */
+function windingTrail(points: number): [number, number][] {
+  return Array.from({ length: points }, (_, i) => {
+    const xMeters = i * 10;
+    return [19.9 + xMeters / 71_600, 50.06 + Math.sin((xMeters / 1500) * 2 * Math.PI) * 0.00054];
+  });
+}
+
+describe('simplifyCoordinates', () => {
+  const line = (n: number): [number, number][] =>
+    Array.from({ length: n }, (_, i) => [i * 0.001, 50 + i * 0.001]);
+
+  it('should return the input unchanged when at or below the target', () => {
+    const coords = line(50);
+    expect(simplifyCoordinates(coords, 100)).toBe(coords);
+  });
+
+  it('should honour an explicit target and keep first and last points', () => {
+    const result = simplifyCoordinates(line(5000), 100);
+    expect(result.length).toBeLessThanOrEqual(101);
+    expect(result[0]).toEqual([0, 50]);
+    expect(result[result.length - 1]).toEqual(line(5000)[4999]);
+  });
+});
+
+describe('selectAnchorIndices', () => {
+  it('should return all indices for routes with fewer than 3 points', () => {
+    expect(selectAnchorIndices([], 10)).toEqual([]);
+    expect(selectAnchorIndices([[0, 0]], 10)).toEqual([0]);
+    expect(selectAnchorIndices([[0, 0], [1, 1]], 10)).toEqual([0, 1]);
+  });
+
+  it('should collapse a straight line to its endpoints', () => {
+    expect(selectAnchorIndices(straightLine(10_000), 50)).toEqual([0, 1000]);
+  });
+
+  it('should keep corner indices on an L-shaped route', () => {
+    const coords: [number, number][] = [];
+    for (let i = 0; i <= 100; i++) {
+      coords.push([19.9 + i / 7_160, 50.06]);
+    }
+    for (let j = 1; j <= 100; j++) {
+      coords.push([19.9 + 100 / 7_160, 50.06 + j / 11_054]);
+    }
+    expect(selectAnchorIndices(coords, 50)).toEqual([0, 100, 200]);
+  });
+
+  it('should keep at least as many anchors for a tighter tolerance', () => {
+    const coords = windingTrail(2000);
+    const coarse = selectAnchorIndices(coords, 50);
+    const fine = selectAnchorIndices(coords, 1);
+    expect(fine.length).toBeGreaterThanOrEqual(coarse.length);
+    expect(coarse[0]).toBe(0);
+    expect(coarse[coarse.length - 1]).toBe(coords.length - 1);
+  });
+});
+
+describe('simplifyCoordinatesForEditing', () => {
+  it('should return short tracks unchanged', () => {
+    const coords = windingTrail(50);
+    expect(simplifyCoordinatesForEditing(coords)).toBe(coords);
+  });
+
+  it('should collapse a straight route to its endpoints', () => {
+    const coords = straightLine(63_000); // 6301 recorded points along a perfectly straight line
+    const result = simplifyCoordinatesForEditing(coords);
+    expect(result.length).toBe(2);
+    expect(result[0]).toEqual(coords[0]);
+    expect(result[result.length - 1]).toEqual(coords[coords.length - 1]);
+  });
+
+  it('should keep corner vertices on an L-shaped route', () => {
+    // 1 km east, then 1 km north, recorded every ~10 m. Only start, corner and end matter.
+    const coords: [number, number][] = [];
+    for (let i = 0; i <= 100; i++) {
+      coords.push([19.9 + i / 7_160, 50.06]); // ~10 m steps east at lat 50°
+    }
+    for (let j = 1; j <= 100; j++) {
+      coords.push([19.9 + 100 / 7_160, 50.06 + j / 11_054]); // ~10 m steps north
+    }
+    const corner = coords[100];
+    const result = simplifyCoordinatesForEditing(coords);
+    expect(result.length).toBe(3);
+    expect(result[1]).toEqual(corner);
+    expect(computeRouteDistanceMeters(result)).toBeGreaterThanOrEqual(
+      computeRouteDistanceMeters(coords) * 0.999,
+    );
+  });
+
+  it('should keep the decimated length within 1% of the original', () => {
+    const original = computeRouteDistanceMeters(windingTrail(5000));
+    const simplified = computeRouteDistanceMeters(simplifyCoordinatesForEditing(windingTrail(5000)));
+    expect(simplified).toBeGreaterThanOrEqual(original * 0.99);
+    expect(simplified).toBeLessThanOrEqual(original);
+  });
+
+  it('should fall back to stride sampling above the waypoint ceiling', () => {
+    // A sawtooth where every apex is a ~60 m bend: no tolerance can drop a corner, so the
+    // result exceeds the ceiling and the stride fallback caps the node count.
+    const coords: [number, number][] = Array.from({ length: 801 }, (_, i) => [
+      19.9 + (i * 50) / 71_600,
+      50.06 + (i % 2 === 0 ? -30 : 30) / 110_540,
+    ]);
+    const result = simplifyCoordinatesForEditing(coords);
+    expect(result.length).toBeLessThanOrEqual(601);
+    expect(result.length).toBeGreaterThanOrEqual(2);
+  });
+});
 
 describe('isValidCoordinate', () => {
   it('should accept valid lng/lat', () => {

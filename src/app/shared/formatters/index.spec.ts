@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   formatDistance,
+  formatAggregateDistance,
   formatDuration,
   formatDurationHours,
   formatSpeed,
@@ -28,6 +29,19 @@ describe('formatDistance', () => {
   });
   it('should handle exact km', () => {
     expect(formatDistance(10000)).toBe('10.00 km');
+  });
+});
+
+describe('formatAggregateDistance', () => {
+  it('should render "0 km" for a zero total', () => {
+    expect(formatAggregateDistance(0)).toBe('0 km');
+  });
+  it('should use one decimal below 100 km', () => {
+    expect(formatAggregateDistance(12345)).toBe('12.3 km');
+  });
+  it('should drop decimals at 100 km and above', () => {
+    expect(formatAggregateDistance(150_000)).toBe('150 km');
+    expect(formatAggregateDistance(100_000)).toBe('100 km');
   });
 });
 

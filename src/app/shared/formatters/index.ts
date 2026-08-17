@@ -3,6 +3,17 @@ export function formatDistance(meters: number | undefined): string {
   return `${(meters / 1000).toFixed(2)} km`;
 }
 
+/**
+ * Format a summed/aggregate distance (e.g. across many activities). Unlike {@link formatDistance},
+ * the 0 case renders as "0 km" (a meaningful total) instead of an em-dash, and large totals drop
+ * decimals: whole kilometres at >=100 km, one decimal below. Used by activity/route stat bars.
+ */
+export function formatAggregateDistance(meters: number): string {
+  if (meters === 0) { return '0 km'; }
+  const km = meters / 1000;
+  return km >= 100 ? `${km.toFixed(0)} km` : `${km.toFixed(1)} km`;
+}
+
 export function formatDuration(seconds: number | undefined): string {
   if (seconds === undefined || seconds === 0) { return '\u2014'; }
   const h = Math.floor(seconds / 3600);

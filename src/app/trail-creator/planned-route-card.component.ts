@@ -1,5 +1,6 @@
-import { Component, input, output, signal, DestroyRef, inject } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
+import { OverflowMenuDirective } from '../shared/overflow-menu.directive';
 import type { PlannedRouteRecord } from '../storage/storage.models';
 import { formatSportType } from '../shared/activity-category';
 import { sportTypeEmojiFromString } from '../shared/activity-display';
@@ -14,7 +15,7 @@ import { formatDistance, formatDate } from '../shared/formatters';
  */
 @Component({
   selector: 'app-planned-route-card',
-  imports: [IconComponent],
+  imports: [IconComponent, OverflowMenuDirective],
   templateUrl: './planned-route-card.component.html',
   styleUrl: './planned-route-card.component.scss',
 })
@@ -27,49 +28,21 @@ export class PlannedRouteCardComponent {
   /** Stub for v2.1 — emits when the user clicks Edit so the host can show a "coming soon" notice. */
   readonly edit = output<PlannedRouteRecord>();
 
-  protected readonly menuOpen = signal(false);
-
-  private readonly destroyRef = inject(DestroyRef);
-
-  constructor() {
-    globalThis.addEventListener('click', this.closeMenuOnOutsideClick);
-    this.destroyRef.onDestroy(() =>
-      globalThis.removeEventListener('click', this.closeMenuOnOutsideClick),
-    );
-  }
-
-  private readonly closeMenuOnOutsideClick = (e: MouseEvent): void => {
-    const target = e.target as HTMLElement;
-    if (!target?.closest('.planned-card-menu') && !target?.closest('.planned-card-dropdown')) {
-      this.menuOpen.set(false);
-    }
-  };
-
   protected readonly formatSportType = formatSportType;
   protected readonly sportTypeEmojiFromString = sportTypeEmojiFromString;
   protected readonly formatDistance = formatDistance;
   protected readonly formatDate = formatDate;
 
-  protected toggleMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.menuOpen.update((v) => !v);
-  }
-
-  protected onDownloadGpx(event: MouseEvent): void {
-    event.stopPropagation();
-    this.menuOpen.set(false);
+  protected onDownloadGpx(): void {
     this.downloadGpx.emit(this.route());
   }
 
-  protected onDelete(event: MouseEvent): void {
-    event.stopPropagation();
-    this.menuOpen.set(false);
+  protected onDelete(): void {
     this.delete.emit(this.route());
   }
 
-  protected onEdit(event: MouseEvent): void {
-    event.stopPropagation();
-    this.menuOpen.set(false);
+  protected onEdit(menu: OverflowMenuDirective): void {
+    menu.close();
     this.edit.emit(this.route());
   }
 }

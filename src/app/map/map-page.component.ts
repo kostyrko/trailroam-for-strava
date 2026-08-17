@@ -40,6 +40,7 @@ import {
 import {
   formatDurationHours,
   formatDistance,
+  formatAggregateDistance,
   formatElevation,
   computeSpeed,
   formatSpeed,
@@ -465,8 +466,7 @@ export class MapPage implements AfterViewInit {
     if (totalDistanceMeters === 0) {
       return '0 km';
     }
-    const d = totalDistanceMeters / 1000;
-    return d >= 100 ? `${d.toFixed(0)} km` : `${d.toFixed(1)} km`;
+    return formatAggregateDistance(totalDistanceMeters);
   });
 
   protected readonly statMovingTime = computed(() => {
@@ -479,7 +479,7 @@ export class MapPage implements AfterViewInit {
     if (speedCount === 0) {
       return '—';
     }
-    return `${((speedSum / speedCount) * 3.6).toFixed(1)} km/h`;
+    return formatSpeed(speedSum / speedCount);
   });
 
   protected readonly visiblePointCount = computed(() => this.routeStats().totalPoints);

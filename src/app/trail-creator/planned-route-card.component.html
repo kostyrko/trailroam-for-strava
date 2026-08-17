@@ -40,7 +40,7 @@
     <button
       class="planned-card-btn planned-card-btn--outline"
       type="button"
-      (click)="onDownloadGpx($event)"
+      (click)="onDownloadGpx()"
     >
       <app-icon name="download" [size]="16" strokeWidth="2"></app-icon>
       Export GPX
@@ -49,26 +49,26 @@
       <button
         class="planned-card-btn planned-card-btn--danger"
         type="button"
-        (click)="onDelete($event)"
+        (click)="onDelete()"
       >
         <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
         Delete
       </button>
-      <div class="planned-card-menu">
+      <div class="planned-card-menu" appOverflowMenu #m="appOverflowMenu">
         <button
           class="planned-card-icon-btn planned-card-menu-trigger"
           type="button"
-          (click)="toggleMenu($event)"
+          (click)="m.toggle($event)"
           aria-haspopup="menu"
-          [attr.aria-expanded]="menuOpen()"
+          [attr.aria-expanded]="m.menuOpen()"
           aria-label="More actions"
         >
           <app-icon name="more-horizontal" [size]="20" strokeWidth="2"></app-icon>
         </button>
-        @if (menuOpen()) {
+        @if (m.menuOpen()) {
           <ul class="planned-card-dropdown" role="menu" (click)="$event.stopPropagation()">
             <li role="none">
-              <button class="planned-card-dropdown-item" role="menuitem" (click)="onEdit($event)">
+              <button class="planned-card-dropdown-item" role="menuitem" (click)="onEdit(m)">
                 <app-icon name="pencil" [size]="16" strokeWidth="2" [class]="'dd-icon'"></app-icon>
                 Edit (soon)
               </button>

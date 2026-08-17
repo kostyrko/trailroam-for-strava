@@ -32,6 +32,7 @@ import {
 } from '../shared/filters.service';
 import {
   formatDistance,
+  formatAggregateDistance,
   formatElevation,
   computeSpeed,
   formatSpeedKmh,
@@ -1003,11 +1004,10 @@ export class ActivitiesPageComponent {
   protected readonly statDistance = computed(() => {
     const all = this.allFiltered();
     const totalDistanceMeters = all.reduce((s, a) => s + (a.distanceMeters ?? 0), 0);
-    const distanceKm = totalDistanceMeters / 1000;
     if (totalDistanceMeters === 0) {
       return this.status() === 'empty' ? '—' : '0 km';
     }
-    return distanceKm >= 100 ? `${distanceKm.toFixed(0)} km` : `${distanceKm.toFixed(1)} km`;
+    return formatAggregateDistance(totalDistanceMeters);
   });
 
   protected readonly statMovingTime = computed(() => {
@@ -1033,7 +1033,7 @@ export class ActivitiesPageComponent {
       (a) => computeSpeed(a.averageSpeedMetersPerSecond, a.distanceMeters, a.movingTimeSeconds)!,
     );
     const avgMs = speedsMs.reduce((s, v) => s + v, 0) / speedsMs.length;
-    return `${(avgMs * 3.6).toFixed(1)} km/h`;
+    return formatSpeed(avgMs);
   });
 
   protected readonly summaryText = computed(() => {

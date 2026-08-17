@@ -76,13 +76,13 @@
         View Details
       </button>
     </div>
-    <div class="card-menu-wrapper">
+    <div class="card-menu-wrapper" appOverflowMenu #m="appOverflowMenu">
       <button
         class="card-icon-btn card-menu-trigger"
         type="button"
-        (click)="toggleMenu($event)"
+        (click)="m.toggle($event)"
         aria-haspopup="menu"
-        [attr.aria-expanded]="menuOpen()"
+        [attr.aria-expanded]="m.menuOpen()"
         aria-label="More actions"
       >
         <app-icon
@@ -92,17 +92,17 @@
           strokeWidth="2"
         ></app-icon>
       </button>
-      @if (menuOpen()) {
+      @if (m.menuOpen()) {
         <ul class="card-dropdown" role="menu" (click)="$event.stopPropagation()">
           <li role="none">
-            <button class="card-dropdown-item" role="menuitem" (click)="onDownloadGpx($event)">
+            <button class="card-dropdown-item" role="menuitem" (click)="onDownloadGpx(m)">
               <app-icon name="download" [size]="16" strokeWidth="2" [class]="'dd-icon'"></app-icon>
               Download GPX
             </button>
           </li>
           @if (route().activity.activityStatus === 'planned') {
             <li role="none">
-              <button class="card-dropdown-item" role="menuitem" (click)="onEditRoute($event)">
+              <button class="card-dropdown-item" role="menuitem" (click)="onEditRoute(m)">
                 <app-icon name="pencil" [size]="16" strokeWidth="2" [class]="'dd-icon'"></app-icon>
                 Edit route
               </button>
@@ -110,7 +110,7 @@
           }
           @if (route().activity.provider === 'strava') {
             <li role="none">
-              <button class="card-dropdown-item" role="menuitem" (click)="onOpenStrava($event)">
+              <button class="card-dropdown-item" role="menuitem" (click)="onOpenStrava(m)">
                 <app-icon
                   name="external-link"
                   [size]="16"

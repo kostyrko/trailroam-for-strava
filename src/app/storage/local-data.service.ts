@@ -167,11 +167,31 @@ function validatePlannedRouteRecord(value: unknown): value is PlannedRouteRecord
   if (value['elevationGainMeters'] !== undefined && !isNumber(value['elevationGainMeters'])) {
     return false;
   }
+  // Optional waypoint indices (present only on routes saved with routing support): strictly
+  // ascending integers anchored to the first and last coordinate.
+  if (
+    value['waypointIndices'] !== undefined &&
+    !isValidWaypointIndices(value['waypointIndices'], value['coordinates'])
+  ) {
+    return false;
+  }
   return true;
 }
 
 function isNumberArray(value: unknown): value is number[] {
   return Array.isArray(value) && value.every((v) => isNumber(v));
+}
+
+function isValidWaypointIndices(indices: unknown, coordinates: unknown): boolean {
+  if (!isNumberArray(indices) || !Array.isArray(coordinates)) return false;
+  if (indices.length < 2 || indices.length > coordinates.length) return false;
+  for (let i = 0; i < indices.length; i++) {
+    if (!Number.isInteger(indices[i]) || indices[i] < 0 || indices[i] >= coordinates.length) {
+      return false;
+    }
+    if (i > 0 && indices[i] <= indices[i - 1]) return false;
+  }
+  return indices[0] === 0 && indices[indices.length - 1] === coordinates.length - 1;
 }
 
 @Injectable({

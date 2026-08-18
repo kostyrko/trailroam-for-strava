@@ -17,6 +17,7 @@ import { IconComponent } from '../shared/icon.component';
 import { formatSportType, SPORT_TYPES } from '../shared/activity-category';
 import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { formatDistance, formatDateInput } from '../shared/formatters';
+import type { RoutingProfileId } from './routing/routing.models';
 
 /** Result emitted when the user confirms the form. Mirrors SavePlannedRouteInput on the service. */
 export interface TrailCreatorPanelResult {
@@ -60,6 +61,11 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   /** Whether undo is available (Terra Draw has an action on its undo stack). */
   @Input() canUndo = false;
 
+  /** Whether newly added route segments follow the routing network. */
+  readonly routingEnabled = input(true);
+  /** The selectable routing profile; the host derives its initial value from the sport type. */
+  readonly routingProfileId = input<RoutingProfileId>('trekking');
+
   /**
    * Whether the host wants the panel to auto-collapse to the compact pill while the user is
    * actively drawing (dirty but not yet savable). Defaults to `false` so behavior is unchanged
@@ -86,6 +92,12 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   @Output() clear = new EventEmitter<void>();
   /** Cancel the creator (the host decides whether to confirm-when-dirty). */
   @Output() cancel = new EventEmitter<void>();
+  /** Requests a routing on/off change; the host owns the service/controller transition. */
+  @Output() routingEnabledChange = new EventEmitter<boolean>();
+  /** Requests an explicit routing-profile override. */
+  @Output() routingProfileChange = new EventEmitter<RoutingProfileId>();
+  /** Lets the host re-derive the default profile when the selected sport changes. */
+  @Output() sportTypeChange = new EventEmitter<string>();
 
   @ViewChild('nameInput') nameInput?: ElementRef<HTMLInputElement>;
 
@@ -171,6 +183,24 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
       sportType: this.sportType(),
       date: this.date(),
     });
+  }
+
+  /** Routing only affects a meaningful route once it has at least two points. */
+  protected get routingControlsDisabled(): boolean {
+    return !this.canSave;
+  }
+
+  protected onRoutingEnabledChange(event: Event): void {
+    this.routingEnabledChange.emit((event.target as HTMLInputElement).checked);
+  }
+
+  protected onRoutingProfileChange(profile: string): void {
+    this.routingProfileChange.emit(profile as RoutingProfileId);
+  }
+
+  protected onSportTypeChange(sportType: string): void {
+    this.sportType.set(sportType);
+    this.sportTypeChange.emit(sportType);
   }
 
   /** Expand on demand — used by the collapsed pill's click handler and keyboard activation. */

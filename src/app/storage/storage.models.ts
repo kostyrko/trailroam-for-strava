@@ -233,6 +233,14 @@ export interface PlannedRouteRecord {
   elevations?: number[];
   /** Optional total positive elevation gain in metres, derived from {@link elevations}. */
   elevationGainMeters?: number;
+  /**
+   * Optional indices into {@link coordinates} marking the user's waypoints (clicks): strictly
+   * ascending, anchored to the first (0) and last (`coordinates.length - 1`) coordinate. Present
+   * only on routes drawn or edited with snap-to-road routing; consumed by edit mode to re-route
+   * between the true anchors instead of guessing them from geometry. Optional like
+   * {@link elevations} — no schema version bump required.
+   */
+  waypointIndices?: number[];
   /** ISO 8601 UTC timestamp. */
   createdAt: string;
   /** ISO 8601 UTC timestamp. */

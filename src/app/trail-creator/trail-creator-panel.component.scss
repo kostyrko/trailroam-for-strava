@@ -89,6 +89,107 @@
 }
 
 // ─────────────────────────────────────────────────────────────────────
+// Draw-time routing controls
+// ─────────────────────────────────────────────────────────────────────
+.creator-routing {
+  align-items: center;
+  background: $bg-green-subtle;
+  border: 1px solid $border-primary;
+  border-radius: 10px;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+
+.creator-routing__main {
+  align-items: center;
+  display: flex;
+  gap: 9px;
+  min-width: 0;
+}
+
+.creator-routing__icon {
+  align-items: center;
+  color: $green-medium;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.creator-routing__label {
+  color: $text-primary;
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.creator-routing__hint {
+  color: $text-secondary;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  margin: 2px 0 0;
+}
+
+.creator-switch {
+  cursor: pointer;
+  flex: 0 0 auto;
+  line-height: 0;
+  position: relative;
+
+  input {
+    height: 1px;
+    opacity: 0;
+    position: absolute;
+    width: 1px;
+
+    &:focus-visible + .creator-switch__track {
+      box-shadow: 0 0 0 3px $focus-input-ring;
+    }
+
+    &:checked + .creator-switch__track {
+      background: $green-primary;
+
+      &::after {
+        transform: translateX(16px);
+      }
+    }
+
+    &:disabled + .creator-switch__track {
+      background: $border-table;
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+  }
+}
+
+.creator-switch__track {
+  background: $text-muted-lighter;
+  border-radius: 999px;
+  display: inline-block;
+  height: 20px;
+  transition: background 150ms ease;
+  width: 36px;
+
+  &::after {
+    background: $bg-white;
+    border-radius: 50%;
+    box-shadow: 0 1px 2px $shadow-dropdown;
+    content: '';
+    display: block;
+    height: 16px;
+    margin: 2px;
+    transition: transform 150ms ease;
+    width: 16px;
+  }
+}
+
+.creator-routing-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+// ─────────────────────────────────────────────────────────────────────
 // Header
 // ─────────────────────────────────────────────────────────────────────
 // The header doubles as the floating window's drag handle: grab cursor + `touch-action: none`
@@ -383,6 +484,11 @@
   color: $text-muted-lighter;
   flex-shrink: 0;
   pointer-events: none;
+}
+
+.creator-select-wrap--disabled {
+  background: $bg-green-soft;
+  opacity: 0.7;
 }
 
 // ─────────────────────────────────────────────────────────────────────

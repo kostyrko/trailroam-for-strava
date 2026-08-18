@@ -77,6 +77,8 @@ import { TrailCreatorPanelComponent } from '../trail-creator/trail-creator-panel
 import { DraggableDirective } from '../shared/draggable.directive';
 import { TrailCreatorService } from '../trail-creator/trail-creator.service';
 import { TrailDrawController } from '../trail-creator/trail-draw.controller';
+import { RoutingService } from '../trail-creator/routing/routing.service';
+import type { RoutingProfileId } from '../trail-creator/routing/routing.models';
 import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
 import type { PlannedRouteRecord } from '../storage/storage.models';
 import { logger } from '../shared/logger';
@@ -129,6 +131,7 @@ export class MapPage implements AfterViewInit {
   protected readonly trailsService = inject(TrailsService);
   protected readonly trailCreatorService = inject(TrailCreatorService);
   private readonly trailDrawController = inject(TrailDrawController);
+  private readonly routingService = inject(RoutingService);
 
   protected readonly CATEGORY_COLORS = CATEGORY_COLORS;
   /** Default placement for the floating Trail Creator panel (see constants above). */
@@ -1241,7 +1244,7 @@ export class MapPage implements AfterViewInit {
     try {
       await this.trailDrawController.init(map);
       this.trailCreatorService.beginEdit(route);
-      this.trailDrawController.startEdit(route.coordinates);
+      this.trailDrawController.startEdit(route.coordinates, route.waypointIndices);
       this.creatorMode.set(true);
       this.registerCreatorKeyHandler();
     } catch {
@@ -1322,6 +1325,21 @@ export class MapPage implements AfterViewInit {
     this.trailCreatorService.clear();
   }
 
+  /** Applies the panel's routing toggle while keeping MapPage as the UI/state orchestrator. */
+  protected onCreatorRoutingEnabledChange(enabled: boolean): void {
+    this.trailDrawController.setRoutingEnabled(enabled);
+  }
+
+  /** Applies an explicit routing-profile choice to future segments. */
+  protected onCreatorRoutingProfileChange(profile: RoutingProfileId): void {
+    this.trailDrawController.setRoutingProfile(profile);
+  }
+
+  /** Re-derives the profile whenever the route's selected sport type changes. */
+  protected onCreatorSportTypeChange(sportType: string): void {
+    this.trailDrawController.setRoutingProfile(this.routingService.profileForSportType(sportType));
+  }
+
   /** User clicked Save in the panel. Delegates persistence to the service. */
   protected async onCreatorSave(input: {
     name: string;
@@ -1343,9 +1361,7 @@ export class MapPage implements AfterViewInit {
               this.repositories.activityRoutes.delete(convertingId),
               this.repositories.routeGeometry.delete(convertingId),
             ]);
-            this.toastService.show(
-              `"${saved.name}" was converted to an editable planned route.`,
-            );
+            this.toastService.show(`"${saved.name}" was converted to an editable planned route.`);
           } catch (err) {
             logger.error('Failed to remove converted imported activity:', err);
             this.toastService.show(

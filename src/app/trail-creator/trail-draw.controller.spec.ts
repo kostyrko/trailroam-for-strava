@@ -1,9 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { TrailDrawController, mergeAnchorCoordinates, enforceAnchorScreenSpacing } from './trail-draw.controller';
+import {
+  TrailDrawController,
+  mergeAnchorCoordinates,
+  enforceAnchorScreenSpacing,
+} from './trail-draw.controller';
 import { TrailCreatorService } from './trail-creator.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from '../shared/data-refresh.service';
+import { RoutingService } from './routing/routing.service';
+import { ToastService } from '../shared/toast.service';
 
 /**
  * Minimal LineString-feature factory for the Terra Draw mock snapshot. Coordinates are
@@ -89,6 +95,12 @@ function makeMockMap(): MapLibreMap {
   return {
     on: vi.fn(),
     off: vi.fn(),
+    getSource: vi.fn(),
+    addSource: vi.fn(),
+    getLayer: vi.fn(),
+    addLayer: vi.fn(),
+    removeLayer: vi.fn(),
+    removeSource: vi.fn(),
     doubleClickZoom: { enable: vi.fn(), disable: vi.fn() },
   } as unknown as MapLibreMap;
 }
@@ -109,7 +121,10 @@ function makeProjectedMockMap() {
       x: c.lng * pixelsPerDegree,
       y: c.lat * pixelsPerDegree,
     }),
-    unproject: (p: [number, number]) => ({ lng: p[0] / pixelsPerDegree, lat: p[1] / pixelsPerDegree }),
+    unproject: (p: [number, number]) => ({
+      lng: p[0] / pixelsPerDegree,
+      lat: p[1] / pixelsPerDegree,
+    }),
     setPixelsPerDegree: (value: number) => {
       pixelsPerDegree = value;
     },
@@ -120,8 +135,17 @@ function makeProjectedMockMap() {
 describe('TrailDrawController', () => {
   let controller: TrailDrawController;
   let trailCreatorService: TrailCreatorService;
+  let routeSegment: ReturnType<typeof vi.fn>;
+  let showToast: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    routeSegment = vi
+      .fn()
+      .mockImplementation(async (from: [number, number], to: [number, number]) => ({
+        coordinates: [from, to],
+        distanceMeters: 1,
+      }));
+    showToast = vi.fn();
     mockStart.mockReset();
     mockStop.mockReset();
     mockSetMode.mockReset();
@@ -159,6 +183,8 @@ describe('TrailDrawController', () => {
           },
         },
         { provide: DataRefreshService, useValue: { emitRefresh: vi.fn() } },
+        { provide: RoutingService, useValue: { routeSegment } },
+        { provide: ToastService, useValue: { show: showToast } },
       ],
     });
     controller = TestBed.inject(TrailDrawController);
@@ -333,6 +359,114 @@ describe('TrailDrawController', () => {
       changeCb();
 
       expect(trailCreatorService.coordinates()).toEqual(committed);
+    });
+
+    it('routes each committed segment into a separate MapLibre preview without mutating Terra Draw', async () => {
+      const map = makeMockMap();
+      const setData = vi.fn();
+      (map.getSource as ReturnType<typeof vi.fn>).mockReturnValue({ setData });
+      routeSegment.mockResolvedValue({
+        coordinates: [
+          [0, 0],
+          [0.5, 0.25],
+          [1, 1],
+        ],
+        elevations: [100, 110, 120],
+        distanceMeters: 2,
+      });
+      await controller.init(map);
+      mockGetSnapshot.mockReturnValue([
+        {
+          ...lineStringFeature([
+            [0, 0],
+            [1, 1],
+            [2, 2],
+          ]),
+          properties: { currentlyDrawing: true },
+        },
+      ]);
+
+      const changeCb = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      changeCb();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(routeSegment).toHaveBeenCalledWith([0, 0], [1, 1], 'trekking', expect.any(Object));
+      expect(mockUpdateFeatureGeometry).not.toHaveBeenCalled();
+      expect(trailCreatorService.coordinates()).toEqual([
+        [0, 0],
+        [0.5, 0.25],
+        [1, 1],
+      ]);
+      expect(trailCreatorService.waypoints()).toEqual([
+        [0, 0],
+        [1, 1],
+      ]);
+      expect(setData).toHaveBeenCalledWith(expect.objectContaining({ type: 'FeatureCollection' }));
+    });
+
+    it('keeps a straight fallback and notifies the user when routing fails', async () => {
+      routeSegment.mockRejectedValue(new Error('offline'));
+      await controller.init(makeMockMap());
+      mockGetSnapshot.mockReturnValue([
+        {
+          ...lineStringFeature([
+            [0, 0],
+            [1, 1],
+            [2, 2],
+          ]),
+          properties: { currentlyDrawing: true },
+        },
+      ]);
+
+      const changeCb = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      changeCb();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(trailCreatorService.coordinates()).toEqual([
+        [0, 0],
+        [1, 1],
+      ]);
+      expect(trailCreatorService.waypoints()).toEqual([]);
+      expect(showToast).toHaveBeenCalledWith(
+        "Couldn't follow trails for the last segment — using a straight line; try clicking closer to a trail",
+      );
+    });
+
+    it('rebuilds the preview from cached segments after undo replays Terra Draw straight geometry', async () => {
+      const map = makeMockMap();
+      const setData = vi.fn();
+      (map.getSource as ReturnType<typeof vi.fn>).mockReturnValue({ setData });
+      await controller.init(map);
+      const changeCb = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      mockGetSnapshot.mockReturnValue([
+        {
+          ...lineStringFeature([
+            [0, 0],
+            [1, 1],
+            [2, 2],
+          ]),
+          properties: { currentlyDrawing: true },
+        },
+      ]);
+      changeCb();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      mockGetSnapshot.mockReturnValue([
+        {
+          ...lineStringFeature([
+            [0, 0],
+            [1, 1],
+          ]),
+          properties: { currentlyDrawing: true },
+        },
+      ]);
+      changeCb();
+
+      expect(trailCreatorService.coordinates()).toEqual([[0, 0]]);
+      expect(setData).toHaveBeenLastCalledWith(expect.objectContaining({ features: [] }));
     });
   });
 
@@ -536,6 +670,29 @@ describe('TrailDrawController', () => {
       expect(mockSelectFeature).toHaveBeenCalledWith('feat-1');
     });
 
+    it('uses persisted routed waypoint indices as edit anchors', async () => {
+      await controller.init(makeMockMap());
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+        [4, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+
+      controller.startEdit(coords, [0, 2, 4]);
+
+      const [features] = mockAddFeatures.mock.calls[0] as [
+        { geometry: { coordinates: [number, number][] } }[],
+      ];
+      expect(features[0].geometry.coordinates).toEqual([
+        [0, 0],
+        [2, 0],
+        [4, 0],
+      ]);
+    });
+
     it('returns the coordinates of the LineString being edited', async () => {
       await controller.init(makeMockMap());
       const coords: [number, number][] = [
@@ -672,9 +829,11 @@ describe('TrailDrawController', () => {
       await controller.init(map as MapLibreMap);
       control.setPixelsPerDegree(100); // ~1112 m/px → tolerance ~13 km
       controller.startEdit(coords);
-      const initialAnchors = (mockAddFeatures.mock.calls[0][0] as Array<{
-        geometry: { coordinates: unknown[] };
-      }>)[0].geometry.coordinates;
+      const initialAnchors = (
+        mockAddFeatures.mock.calls[0][0] as Array<{
+          geometry: { coordinates: unknown[] };
+        }>
+      )[0].geometry.coordinates;
       expect(initialAnchors.length).toBe(2);
 
       const zoomEnd = control.on.mock.calls.find((c) => c[0] === 'zoomend')![1] as () => void;
@@ -724,6 +883,68 @@ describe('TrailDrawController', () => {
         [2, 0],
         [3, 0],
       ]);
+    });
+
+    it('routes an edited legacy route after Follow trails is enabled', async () => {
+      await controller.init(makeMockMap());
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+      controller.startEdit(coords);
+      controller.setRoutingEnabled(true);
+
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [1, 1],
+          [2, 0],
+        ]),
+      );
+      const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      change();
+
+      expect(routeSegment).toHaveBeenCalledWith([0, 0], [1, 1], 'trekking');
+      expect(routeSegment).toHaveBeenCalledWith([1, 1], [2, 0], 'trekking');
+      await vi.waitFor(() =>
+        expect(trailCreatorService.waypoints()).toEqual([
+          [0, 0],
+          [1, 1],
+          [2, 0],
+        ]),
+      );
+    });
+
+    it('keeps edits direct after Follow trails is disabled', async () => {
+      await controller.init(makeMockMap());
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+      controller.startEdit(coords, [0, 1, 2]);
+      controller.setRoutingEnabled(false);
+
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [1, 1],
+          [2, 0],
+        ]),
+      );
+      const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      change();
+
+      expect(routeSegment).not.toHaveBeenCalled();
+      expect(trailCreatorService.coordinates()).toEqual([
+        [0, 0],
+        [1, 1],
+        [2, 0],
+      ]);
+      expect(trailCreatorService.waypoints()).toEqual([]);
     });
   });
 
@@ -830,7 +1051,17 @@ describe('TrailDrawController', () => {
     });
 
     it('returns short anchor lists unchanged', () => {
-      expect(enforceAnchorScreenSpacing([[0, 0], [1, 1]], [0, 1], project, 12)).toEqual([0, 1]);
+      expect(
+        enforceAnchorScreenSpacing(
+          [
+            [0, 0],
+            [1, 1],
+          ],
+          [0, 1],
+          project,
+          12,
+        ),
+      ).toEqual([0, 1]);
       expect(enforceAnchorScreenSpacing([], [], project, 12)).toEqual([]);
     });
   });

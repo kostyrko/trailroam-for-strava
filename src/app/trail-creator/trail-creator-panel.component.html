@@ -33,6 +33,68 @@
       </div>
     </header>
 
+    <section class="creator-routing" aria-label="Route following">
+      <div class="creator-routing__main">
+        <span class="creator-routing__icon" aria-hidden="true">
+          <app-icon name="route" [size]="16" strokeWidth="2"></app-icon>
+        </span>
+        <div>
+          <span class="creator-routing__label">Follow trails</span>
+          <p class="creator-routing__hint">
+            @if (routingControlsDisabled) {
+              Add a second waypoint to turn trail following on or off.
+            } @else {
+              Route new segments over the trail network.
+            }
+          </p>
+        </div>
+      </div>
+      <label class="creator-switch">
+        <input
+          type="checkbox"
+          [checked]="routingEnabled()"
+          [disabled]="routingControlsDisabled"
+          (change)="onRoutingEnabledChange($event)"
+          aria-label="Follow trails"
+        />
+        <span class="creator-switch__track" aria-hidden="true"></span>
+      </label>
+    </section>
+
+    @if (routingEnabled()) {
+      <div
+        class="creator-routing-profile"
+        (pointerdown)="$event.stopPropagation()"
+        (mousedown)="$event.stopPropagation()"
+        (click)="$event.stopPropagation()"
+      >
+        <label class="creator-label" for="creator-routing-profile">Routing profile</label>
+        <div class="creator-select-wrap">
+          <select
+            id="creator-routing-profile"
+            class="creator-select"
+            [value]="routingProfileId()"
+            (change)="onRoutingProfileChange($any($event.target).value)"
+          >
+            <option value="trekking">Trail &amp; mixed use</option>
+            <option value="fastbike">Fast bike</option>
+            <option value="safety">Safety first</option>
+            <option value="shortest">Shortest route</option>
+            <option value="fastbike-lowtraffic">Fast bike, low traffic</option>
+            <option value="trekking-steep">Trekking, steep terrain</option>
+            <option value="trekking-ignore-cr">Trekking, ignore cycle routes</option>
+            <option value="vm-forum-liegerad-schnell">Fast recumbent bike</option>
+          </select>
+          <app-icon
+            name="chevron-down"
+            [size]="14"
+            strokeWidth="2"
+            [class]="'creator-select-arrow'"
+          ></app-icon>
+        </div>
+      </div>
+    }
+
     <!-- ════════════════════════════════════════════════════════════════ -->
     <!-- STATE 1 — EMPTY: compact onboarding. No form, no zeroed stats.   -->
     <!-- ════════════════════════════════════════════════════════════════ -->
@@ -138,7 +200,7 @@
               id="creator-sport"
               class="creator-select"
               [ngModel]="sportType()"
-              (ngModelChange)="sportType.set($event)"
+              (ngModelChange)="onSportTypeChange($event)"
               aria-label="Sport type"
             >
               @for (st of SPORT_TYPES; track st) {

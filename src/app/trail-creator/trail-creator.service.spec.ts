@@ -1,6 +1,6 @@
 
 import { TestBed } from '@angular/core/testing';
-import { TrailCreatorService } from './trail-creator.service';
+import { TrailCreatorService, deriveWaypointIndices } from './trail-creator.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { ElevationService } from '../shared/elevation.service';
@@ -211,6 +211,149 @@ describe('TrailCreatorService', () => {
     });
   });
 
+  describe('routing state (T-222)', () => {
+    beforeEach(setup);
+
+    it('defaults to routing enabled with the trekking profile and no waypoints', () => {
+      expect(service.routingEnabled()).toBe(true);
+      expect(service.routingProfileId()).toBe('trekking');
+      expect(service.waypoints()).toEqual([]);
+    });
+
+    it('exposes setters for the toggle and the profile', () => {
+      service.setRoutingEnabled(false);
+      service.setRoutingProfile('fastbike');
+      expect(service.routingEnabled()).toBe(false);
+      expect(service.routingProfileId()).toBe('fastbike');
+    });
+
+    it('keeps routing preferences across begin/clear/reset (session-scoped)', () => {
+      service.setRoutingEnabled(false);
+      service.setRoutingProfile('fastbike');
+
+      service.begin('linestring');
+      expect(service.routingEnabled()).toBe(false);
+      service.clear();
+      expect(service.routingEnabled()).toBe(false);
+      service.reset();
+      expect(service.routingEnabled()).toBe(false);
+      expect(service.routingProfileId()).toBe('fastbike');
+    });
+
+    it('setWaypoints replaces the list; begin/clear/reset drop it', () => {
+      const waypoints: [number, number][] = [
+        [1, 2],
+        [3, 4],
+      ];
+      service.setWaypoints(waypoints);
+      expect(service.waypoints()).toEqual(waypoints);
+
+      service.clear();
+      expect(service.waypoints()).toEqual([]);
+
+      service.setWaypoints(waypoints);
+      service.begin('linestring');
+      expect(service.waypoints()).toEqual([]);
+    });
+  });
+
+  describe('setCoordinates() provider elevations (T-223)', () => {
+    beforeEach(setup);
+
+    it('uses provider elevations at save time when they are 1:1 with the geometry', async () => {
+      service.setCoordinates(
+        [
+          [0, 0],
+          [0.001, 0],
+        ],
+        [10, 12],
+      );
+
+      const result = await service.save({ name: 'R', sportType: 'Ride', date: '2026-01-01' });
+
+      expect(getElevations).not.toHaveBeenCalled();
+      expect(result!.elevations).toEqual([10, 12]);
+      expect(result!.elevationGainMeters).toBe(2);
+    });
+
+    it('drops mismatched elevations and falls back to the Open-Meteo lookup', async () => {
+      getElevations.mockResolvedValue([5, 6]);
+      service.setCoordinates(
+        [
+          [0, 0],
+          [0.001, 0],
+        ],
+        [10],
+      );
+
+      const result = await service.save({ name: 'R', sportType: 'Ride', date: '2026-01-01' });
+
+      expect(getElevations).toHaveBeenCalledTimes(1);
+      expect(result!.elevations).toEqual([5, 6]);
+    });
+
+    it('invalidates provider elevations when the geometry changes without fresh ones', async () => {
+      getElevations.mockResolvedValue([5, 6, 7]);
+      service.setCoordinates(
+        [
+          [0, 0],
+          [0.001, 0],
+        ],
+        [10, 12],
+      );
+      // A controller re-sync (e.g. a new click) arrives without elevations.
+      service.setCoordinates([
+        [0, 0],
+        [0.001, 0],
+        [0.002, 0],
+      ]);
+
+      await service.save({ name: 'R', sportType: 'Ride', date: '2026-01-01' });
+
+      expect(getElevations).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('deriveWaypointIndices()', () => {
+    const coords: [number, number][] = [
+      [19.9, 50.05],
+      [19.905, 50.055],
+      [19.91, 50.06],
+      [19.915, 50.065],
+    ];
+
+    it('maps in-order waypoints onto the geometry with anchored endpoints', () => {
+      expect(deriveWaypointIndices(coords, [coords[0], coords[2], coords[3]])).toEqual([0, 2, 3]);
+    });
+
+    it('matches at 6-decimal precision so float noise cannot break the lookup', () => {
+      expect(
+        deriveWaypointIndices(coords, [
+          [19.9, 50.05],
+          [19.9100004, 50.06],
+          [19.915, 50.065],
+        ]),
+      ).toEqual([0, 2, 3]);
+    });
+
+    it('returns null when a waypoint is missing from the geometry', () => {
+      expect(deriveWaypointIndices(coords, [coords[0], [0, 0], coords[3]])).toBeNull();
+    });
+
+    it('returns null when waypoints appear out of order', () => {
+      expect(deriveWaypointIndices(coords, [coords[2], coords[0], coords[3]])).toBeNull();
+    });
+
+    it('returns null when the first/last waypoints are not the geometry endpoints', () => {
+      expect(deriveWaypointIndices(coords, [coords[0], coords[2]])).toBeNull();
+    });
+
+    it('returns null for fewer than two waypoints', () => {
+      expect(deriveWaypointIndices(coords, [coords[0]])).toBeNull();
+      expect(deriveWaypointIndices(coords, [])).toBeNull();
+    });
+  });
+
   describe('save()', () => {
     beforeEach(setup);
 
@@ -325,6 +468,48 @@ describe('TrailCreatorService', () => {
       expect(result!.elevations).toBeUndefined();
       expect(result!.elevationGainMeters).toBeUndefined();
     });
+
+    it('derives and stores waypointIndices when waypoints map onto the geometry', async () => {
+      const coords: [number, number][] = [
+        [19.9, 50.05],
+        [19.905, 50.055],
+        [19.91, 50.06],
+        [19.915, 50.065],
+        [19.92, 50.04],
+      ];
+      service.setCoordinates(coords);
+      service.setWaypoints([coords[0], coords[2], coords[4]]);
+
+      const result = await service.save({ name: 'Routed', sportType: 'Ride', date: '2026-01-01' });
+
+      expect(result!.waypointIndices).toEqual([0, 2, 4]);
+    });
+
+    it('omits waypointIndices when waypoints do not map onto the geometry', async () => {
+      service.setCoordinates([
+        [19.9, 50.05],
+        [19.91, 50.06],
+      ]);
+      service.setWaypoints([
+        [1, 1],
+        [2, 2],
+      ]);
+
+      const result = await service.save({ name: 'Mixed', sportType: 'Ride', date: '2026-01-01' });
+
+      expect(result!.waypointIndices).toBeUndefined();
+    });
+
+    it('omits waypointIndices for plain straight-line saves (no waypoints set)', async () => {
+      service.setCoordinates([
+        [19.9, 50.05],
+        [19.91, 50.06],
+      ]);
+
+      const result = await service.save({ name: 'Plain', sportType: 'Ride', date: '2026-01-01' });
+
+      expect(result!.waypointIndices).toBeUndefined();
+    });
   });
 
   describe('edit mode', () => {
@@ -387,6 +572,54 @@ describe('TrailCreatorService', () => {
       service.beginEdit(makeRoute());
       service.reset();
       expect(service.isEditing()).toBe(false);
+    });
+
+    it('beginEdit seeds waypoints from the record waypointIndices', () => {
+      const route = makeRoute();
+      route.coordinates = [
+        [19.9, 50.05],
+        [19.905, 50.055],
+        [19.91, 50.06],
+      ];
+      route.pointCount = 3;
+      route.waypointIndices = [0, 2];
+
+      service.beginEdit(route);
+
+      expect(service.waypoints()).toEqual([
+        [19.9, 50.05],
+        [19.91, 50.06],
+      ]);
+    });
+
+    it('a pristine re-save preserves waypointIndices and stored elevations without re-fetching', async () => {
+      const route = makeRoute();
+      route.elevations = [100, 110];
+      route.waypointIndices = [0, 1];
+      service.beginEdit(route);
+
+      const result = await service.save({ name: 'Renamed', sportType: 'Ride', date: '2026-01-02' });
+
+      expect(getElevations).not.toHaveBeenCalled();
+      expect(result!.waypointIndices).toEqual([0, 1]);
+      expect(result!.elevations).toEqual([100, 110]);
+    });
+
+    it('an edited geometry drops stale elevations back to the Open-Meteo lookup', async () => {
+      getElevations.mockResolvedValue([100, 110, 120]);
+      const route = makeRoute();
+      route.elevations = [100, 110];
+      service.beginEdit(route);
+      service.setCoordinates([
+        [19.9, 50.05],
+        [19.91, 50.06],
+        [19.92, 50.04],
+      ]);
+
+      const result = await service.save({ name: 'Extended', sportType: 'Ride', date: '2026-01-02' });
+
+      expect(getElevations).toHaveBeenCalledTimes(1);
+      expect(result!.elevations).toEqual([100, 110, 120]);
     });
   });
 });

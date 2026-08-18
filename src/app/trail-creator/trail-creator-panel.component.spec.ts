@@ -22,6 +22,8 @@ describe('TrailCreatorPanelComponent', () => {
       canSave: boolean;
       canUndo: boolean;
       autoCompactWhileDrawing: boolean;
+      routingEnabled: boolean;
+      routingProfileId: import('./routing/routing.models').RoutingProfileId;
     }>,
   ): void {
     for (const [k, v] of Object.entries(inputs)) {
@@ -148,6 +150,89 @@ describe('TrailCreatorPanelComponent', () => {
       expect(undoSpy).toHaveBeenCalledTimes(1);
       expect(clearSpy).toHaveBeenCalledTimes(1);
       expect(cancelSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('routing controls', () => {
+    function routingToggle(): HTMLInputElement {
+      return (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '.creator-switch input',
+      )!;
+    }
+
+    function routingProfile(): HTMLSelectElement {
+      return (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+        '#creator-routing-profile',
+      )!;
+    }
+
+    it('keeps the profile selector available before the route has two points', () => {
+      setInputAndRender({ canSave: false, routingEnabled: true });
+
+      expect(routingToggle().disabled).toBe(true);
+      expect(routingProfile().disabled).toBe(false);
+      expect((fixture.nativeElement as HTMLElement).textContent).toMatch(
+        /add a second waypoint to turn trail following on or off/i,
+      );
+    });
+
+    it('emits toggle and explicit profile changes once routing is available', () => {
+      setInputAndRender({ canSave: true, routingEnabled: true, routingProfileId: 'trekking' });
+      const toggleSpy = vi.spyOn(component.routingEnabledChange, 'emit');
+      const profileSpy = vi.spyOn(component.routingProfileChange, 'emit');
+
+      const toggle = routingToggle();
+      toggle.checked = false;
+      toggle.dispatchEvent(new Event('change'));
+      const profile = routingProfile();
+      profile.value = 'fastbike';
+      profile.dispatchEvent(new Event('change'));
+
+      expect(toggleSpy).toHaveBeenCalledWith(false);
+      expect(profileSpy).toHaveBeenCalledWith('fastbike');
+    });
+
+    it('offers every verified BRouter profile', () => {
+      const values = Array.from(routingProfile().options).map((option) => option.value);
+      expect(values).toEqual([
+        'trekking',
+        'fastbike',
+        'safety',
+        'shortest',
+        'fastbike-lowtraffic',
+        'trekking-steep',
+        'trekking-ignore-cr',
+        'vm-forum-liegerad-schnell',
+      ]);
+    });
+
+    it('keeps profile pointer events inside the panel instead of passing them to the map', () => {
+      const root = fixture.nativeElement as HTMLElement;
+      const reachedMap = vi.fn();
+      root.addEventListener('pointerdown', reachedMap);
+
+      routingProfile().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+
+      expect(reachedMap).not.toHaveBeenCalled();
+    });
+
+    it('hides the profile selector when routing is off', () => {
+      setInputAndRender({ canSave: true, routingEnabled: false });
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('#creator-routing-profile'),
+      ).toBeNull();
+    });
+
+    it('emits sport changes so the host can derive a new default profile', () => {
+      setInputAndRender({ isDirty: true, canSave: true });
+      const sportSpy = vi.spyOn(component.sportTypeChange, 'emit');
+      const sport = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+        '#creator-sport',
+      )!;
+      sport.value = 'Ride';
+      sport.dispatchEvent(new Event('change'));
+
+      expect(sportSpy).toHaveBeenCalledWith('Ride');
     });
   });
 

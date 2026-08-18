@@ -66,7 +66,11 @@ describe('Trail Creator integration: draw → save → persist → backup/restor
     expect(service.distanceMeters()).toBeGreaterThan(0);
 
     // 3. Save → repository holds the record, dataRefresh fires, session resets to idle.
-    const saved = await service.save({ name: 'Morning Loop', sportType: 'Ride', date: '2026-08-12' });
+    const saved = await service.save({
+      name: 'Morning Loop',
+      sportType: 'Ride',
+      date: '2026-08-12',
+    });
     expect(saved).not.toBeNull();
     expect(saved!.name).toBe('Morning Loop');
     expect(saved!.coordinates).toEqual(coords);
@@ -124,5 +128,56 @@ describe('Trail Creator integration: draw → save → persist → backup/restor
     expect(result).toBeNull();
     expect(emitRefresh).not.toHaveBeenCalled();
     expect(await repos.plannedRoutes.count()).toBe(0);
+  });
+
+  it('preserves routed geometry, waypoint indices, and provider elevations through backup/restore', async () => {
+    const service = TestBed.inject(TrailCreatorService);
+    const repos = TestBed.inject(TRAILROAM_REPOSITORIES);
+    const coordinates: [number, number][] = [
+      [19.94, 50.06],
+      [19.945, 50.065],
+      [19.95, 50.07],
+    ];
+    const waypoints: [number, number][] = [
+      [19.94, 50.06],
+      [19.95, 50.07],
+    ];
+    const elevations = [220, 228, 235];
+
+    service.begin('linestring');
+    service.setCoordinates(coordinates, elevations);
+    service.setWaypoints(waypoints);
+    const saved = await service.save({
+      name: 'Routed Loop',
+      sportType: 'Hike',
+      date: '2026-08-12',
+    });
+
+    expect(saved?.waypointIndices).toEqual([0, 2]);
+    expect(saved?.elevations).toEqual(elevations);
+    expect(emitRefresh).toHaveBeenCalledTimes(1);
+
+    const backup = await TestBed.inject(LocalDataService).backup();
+    await repos.plannedRoutes.clear();
+    await TestBed.inject(LocalDataService).restore(backup);
+    const [restored] = await repos.plannedRoutes.list();
+    expect(restored.coordinates).toEqual(coordinates);
+    expect(restored.waypointIndices).toEqual([0, 2]);
+    expect(restored.elevations).toEqual(elevations);
+  });
+
+  it('saves a straight fallback without waypoint indices when routing did not complete', async () => {
+    const service = TestBed.inject(TrailCreatorService);
+    service.begin('linestring');
+    service.setCoordinates([
+      [19.94, 50.06],
+      [19.95, 50.07],
+    ]);
+    service.setWaypoints([]);
+
+    const saved = await service.save({ name: 'Fallback', sportType: 'Hike', date: '2026-08-12' });
+    expect(saved).not.toBeNull();
+    expect(saved?.waypointIndices).toBeUndefined();
+    expect(emitRefresh).toHaveBeenCalledTimes(1);
   });
 });

@@ -80,9 +80,9 @@ src/app/storage/
   Dexie database, repositories, local backup/restore, and sync summaries.
 
 src/app/trail-creator/
-  Trail Creator session state, the Terra Draw draw controller, and the presentational
-  toolbar/panel/card components. Persistence goes through repositories; no Dexie or Terra Draw
-  imports leak into page components.
+  Trail Creator session state, the Terra Draw draw controller, the routing-provider subdomain,
+  and the presentational toolbar/panel/card components. Persistence goes through repositories;
+  no Dexie or Terra Draw imports leak into page components.
 
 src/app/shared/
   Truly shared UI, formatters, activity display helpers, and simple cross-feature services.

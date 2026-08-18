@@ -8,6 +8,7 @@ import { mapSportTypeToCategory } from '../shared/activity-category';
 import { calculateBounds } from '../strava/route-coordinate-utils';
 import { computeRouteDistanceMeters } from '../shared/formatters/route-distance';
 import { ElevationService } from '../shared/elevation.service';
+import type { RoutingProfileId } from './routing/routing.models';
 
 /** Total positive elevation gain (metres) across a per-waypoint elevation profile. */
 function computeElevationGainMeters(elevations: number[]): number {
@@ -19,6 +20,73 @@ function computeElevationGainMeters(elevations: number[]): number {
     }
   }
   return Math.round(gain);
+}
+
+/**
+ * Derives the indices of {@link waypoints} within {@link coordinates}, matching at 6-decimal
+ * precision (~0.1 m) so float noise and adapter rounding cannot break the lookup. Waypoints are
+ * the positions the routed geometry actually passes through (the routing provider snaps clicks
+ * onto the trail network, so joints carry the snapped coordinates, not the raw clicks). Returns
+ * `null` when fewer than two waypoints are given or they cannot be found in order anchored to
+ * the route's start and end — callers then omit `waypointIndices` from the saved record.
+ */
+export function deriveWaypointIndices(
+  coordinates: [number, number][],
+  waypoints: [number, number][],
+): number[] | null {
+  if (waypoints.length < 2 || coordinates.length < waypoints.length) {
+    return null;
+  }
+  const key = (coord: [number, number]): string =>
+    `${coord[0].toFixed(6)},${coord[1].toFixed(6)}`;
+  const indices: number[] = [];
+  let cursor = 0;
+  for (const waypoint of waypoints) {
+    const wanted = key(waypoint);
+    let at = -1;
+    for (let i = cursor; i < coordinates.length; i++) {
+      if (key(coordinates[i]) === wanted) {
+        at = i;
+        break;
+      }
+    }
+    if (at === -1) {
+      return null;
+    }
+    indices.push(at);
+    cursor = at + 1;
+  }
+  if (indices[0] !== 0 || indices[indices.length - 1] !== coordinates.length - 1) {
+    return null;
+  }
+  return indices;
+}
+
+/**
+ * Extracts a route's waypoint positions from its stored {@link PlannedRouteRecord.waypointIndices},
+ * for seeding edit sessions. Returns `[]` when the record has no valid index list (legacy or
+ * straight-line routes).
+ */
+function waypointsFromRecord(route: PlannedRouteRecord): [number, number][] {
+  const indices = route.waypointIndices;
+  if (!indices || indices.length < 2 || indices.length > route.coordinates.length) {
+    return [];
+  }
+  const waypoints: [number, number][] = [];
+  for (let i = 0; i < indices.length; i++) {
+    const index = indices[i];
+    if (!Number.isInteger(index) || index < 0 || index >= route.coordinates.length) {
+      return [];
+    }
+    if (i > 0 && index <= indices[i - 1]) {
+      return [];
+    }
+    waypoints.push(route.coordinates[index]);
+  }
+  if (indices[0] !== 0 || indices[indices.length - 1] !== route.coordinates.length - 1) {
+    return [];
+  }
+  return waypoints;
 }
 
 /**
@@ -59,11 +127,36 @@ export class TrailCreatorService {
   private readonly _canUndo = signal<boolean>(false);
   /** The planned route currently being edited, or `null` when creating a new route. */
   private readonly _editingRoute = signal<PlannedRouteRecord | null>(null);
+  /**
+   * The user's waypoints. With routing on these are the positions the routed geometry passes
+   * through (provider-snapped joints — see {@link deriveWaypointIndices}); with routing off the
+   * controller does not set them and saves omit `waypointIndices`.
+   */
+  private readonly _waypoints = signal<[number, number][]>([]);
+  /**
+   * Whether the draw controller should route segments over the trail network. Session-scoped:
+   * survives `begin`/`clear`/`reset` so the user's toggle sticks across routes in one creator
+   * session (T-225 wires the UI).
+   */
+  private readonly _routingEnabled = signal<boolean>(true);
+  /** Routing profile for the session; T-225 syncs it from the chosen sport type. */
+  private readonly _routingProfileId = signal<RoutingProfileId>('trekking');
+  /**
+   * Elevation profile attached 1:1 to the in-progress geometry by the routing provider, or
+   * `null`. Invalidated by any geometry update that arrives without fresh elevations.
+   */
+  private readonly _routeElevations = signal<number[] | null>(null);
 
   /** Current drawing mode. `'idle'` when the creator is not active. */
   readonly mode = this._mode.asReadonly();
   /** In-progress polyline as `[lng, lat]` pairs. Empty when idle or after a reset. */
   readonly coordinates = this._coordinates.asReadonly();
+  /** In-progress waypoints as `[lng, lat]` pairs (see {@link _waypoints}). */
+  readonly waypoints = this._waypoints.asReadonly();
+  /** Whether snap-to-road routing is enabled for the current creator session. */
+  readonly routingEnabled = this._routingEnabled.asReadonly();
+  /** Routing profile used while the creator session routes segments. */
+  readonly routingProfileId = this._routingProfileId.asReadonly();
 
   /** True while the creator is editing an existing planned route (vs. creating a new one). */
   readonly isEditing = computed(() => this._editingRoute() !== null);
@@ -91,21 +184,28 @@ export class TrailCreatorService {
 
   /**
    * Enters a drawing mode. Clears any prior in-progress geometry so the user starts fresh.
+   * Routing state (`routingEnabled`, `routingProfileId`) is session-scoped and kept.
    */
   begin(mode: Exclude<TrailCreatorMode, 'idle'>): void {
     this._coordinates.set([]);
+    this._waypoints.set([]);
+    this._routeElevations.set(null);
     this._canUndo.set(false);
     this._mode.set(mode);
     this._editingRoute.set(null);
   }
 
   /**
-   * Starts editing an existing planned route: seeds the session with the route's coordinates and
-   * marks the session as an edit so {@link save} updates the existing record (keeping its id and
-   * creation date) instead of creating a new one.
+   * Starts editing an existing planned route: seeds the session with the route's coordinates
+   * (plus its waypoints and elevations, when stored) and marks the session as an edit so
+   * {@link save} updates the existing record (keeping its id and creation date) instead of
+   * creating a new one. Seeding waypoints keeps a no-geometry-change re-save from stripping
+   * `waypointIndices` from the record.
    */
   beginEdit(route: PlannedRouteRecord): void {
     this._coordinates.set(route.coordinates);
+    this._waypoints.set(waypointsFromRecord(route));
+    this._routeElevations.set(route.elevations ?? null);
     this._canUndo.set(false);
     this._mode.set('linestring');
     this._editingRoute.set(route);
@@ -113,10 +213,34 @@ export class TrailCreatorService {
 
   /**
    * Replaces the in-progress coordinates. Called by the draw controller whenever Terra Draw's
-   * snapshot changes. Coordinates must be `[lng, lat]` pairs.
+   * snapshot changes. Coordinates must be `[lng, lat]` pairs. `elevations` may carry the routing
+   * provider's per-point heights; they are kept only while strictly 1:1 with the geometry — any
+   * geometry update without fresh elevations drops them, and {@link save} then falls back to the
+   * Open-Meteo lookup.
    */
-  setCoordinates(coordinates: [number, number][]): void {
+  setCoordinates(coordinates: [number, number][], elevations?: number[]): void {
     this._coordinates.set(coordinates);
+    this._routeElevations.set(
+      elevations !== undefined && elevations.length === coordinates.length ? elevations : null,
+    );
+  }
+
+  /**
+   * Replaces the in-progress waypoints (the draw controller's committed click positions, snapped
+   * to the routed geometry). Only called while routing is enabled.
+   */
+  setWaypoints(waypoints: [number, number][]): void {
+    this._waypoints.set(waypoints);
+  }
+
+  /** Toggles snap-to-road routing for the creator session (session-scoped, survives resets). */
+  setRoutingEnabled(enabled: boolean): void {
+    this._routingEnabled.set(enabled);
+  }
+
+  /** Sets the routing profile used for the creator session. */
+  setRoutingProfile(profile: RoutingProfileId): void {
+    this._routingProfileId.set(profile);
   }
 
   /**
@@ -134,16 +258,21 @@ export class TrailCreatorService {
    */
   clear(): void {
     this._coordinates.set([]);
+    this._waypoints.set([]);
+    this._routeElevations.set(null);
     this._canUndo.set(false);
   }
 
   /**
    * Returns to idle: drops mode and any in-progress geometry. Used when the user exits the
    * creator entirely (cancel/dismiss), in contrast to {@link clear} which keeps the mode active.
+   * Routing preferences are session-scoped and survive this (see {@link _routingEnabled}).
    */
   reset(): void {
     this._mode.set('idle');
     this._coordinates.set([]);
+    this._waypoints.set([]);
+    this._routeElevations.set(null);
     this._canUndo.set(false);
     this._editingRoute.set(null);
   }
@@ -160,13 +289,20 @@ export class TrailCreatorService {
     }
 
     const coordinates = this._coordinates();
+    const waypointIndices = deriveWaypointIndices(coordinates, this._waypoints());
     const now = new Date().toISOString();
     // When editing an existing route, keep its id and creation date so the update overwrites the
     // same record; otherwise create a brand-new one.
     const editing = this._editingRoute();
-    // Elevation is best-effort: if the lookup fails (offline / provider down) the route still
-    // saves without an elevation profile rather than blocking the user's save.
-    const elevations = await this.elevationService.getElevations(coordinates);
+    // Elevation is best-effort and never blocks the save. Provider elevations are used when they
+    // are still 1:1 with the geometry (routing on, every segment returned heights, or a pristine
+    // edit session seeded from the record); otherwise fall back to the Open-Meteo lookup, which
+    // returns [] on failure so the route simply saves without an elevation profile.
+    const routeElevations = this._routeElevations();
+    const elevations =
+      routeElevations !== null && routeElevations.length === coordinates.length
+        ? routeElevations
+        : await this.elevationService.getElevations(coordinates);
     const hasElevations = elevations.length === coordinates.length && coordinates.length > 0;
     const record: PlannedRouteRecord = {
       id: editing?.id ?? `planned:${generateId()}`,
@@ -178,6 +314,7 @@ export class TrailCreatorService {
       pointCount: coordinates.length,
       elevations: hasElevations ? elevations : undefined,
       elevationGainMeters: hasElevations ? computeElevationGainMeters(elevations) : undefined,
+      waypointIndices: waypointIndices ?? undefined,
       bounds: calculateBounds(coordinates) as RouteBounds | undefined,
       createdAt: editing?.createdAt ?? now,
       updatedAt: now,

@@ -1,8 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { logger } from '../shared/logger';
+import { ToastService } from '../shared/toast.service';
 import { haversineMeters } from '../shared/formatters/geo-distance';
 import { selectAnchorIndices } from '../strava/route-coordinate-utils';
+import { RoutingError, type RoutedSegment, type RoutingProfileId } from './routing/routing.models';
+import { RoutingService } from './routing/routing.service';
 import { TrailCreatorService, type TrailCreatorMode } from './trail-creator.service';
 
 /**
@@ -21,6 +24,26 @@ const LINE_STRING_FINISH_RADIUS_PX = 6;
  * make small nodes easy to grab when editing a route.
  */
 const SELECT_POINTER_DISTANCE_PX = 12;
+
+/** MapLibre ids owned by the draw-time routed-geometry preview. */
+const ROUTED_PREVIEW_SOURCE_ID = 'trailroam-routed-preview';
+const ROUTED_PREVIEW_LAYER_ID = 'trailroam-routed-preview-line';
+
+type RoutedPreview = {
+  coordinates: [number, number][];
+  elevations?: number[];
+  waypoints: [number, number][];
+};
+
+function sameCoordinate(a: [number, number], b: [number, number]): boolean {
+  return a[0] === b[0] && a[1] === b[1];
+}
+
+function sameCoordinates(a: [number, number][], b: [number, number][]): boolean {
+  return (
+    a.length === b.length && a.every((coordinate, index) => sameCoordinate(coordinate, b[index]))
+  );
+}
 
 /**
  * Minimum on-screen spacing (px) between anchor handles while editing a route, used twice:
@@ -123,9 +146,10 @@ export function mergeAnchorCoordinates(
     const insertAt = at === 0 ? 0 : anchorIndices[at - 1] + 1;
     const nextFull = full.slice();
     nextFull.splice(insertAt, 0, display[at]);
-    const nextIndices = anchorIndices
-      .slice(0, at)
-      .concat([insertAt], anchorIndices.slice(at).map((i) => i + 1));
+    const nextIndices = anchorIndices.slice(0, at).concat(
+      [insertAt],
+      anchorIndices.slice(at).map((i) => i + 1),
+    );
     return { full: nextFull, anchorIndices: nextIndices };
   }
 
@@ -190,6 +214,8 @@ export function enforceAnchorScreenSpacing(
 @Injectable({ providedIn: 'root' })
 export class TrailDrawController {
   private readonly trailCreatorService = inject(TrailCreatorService);
+  private readonly routingService = inject(RoutingService);
+  private readonly toastService = inject(ToastService);
 
   private draw: import('terra-draw').TerraDraw | null = null;
   /** The LineString mode instance, kept so the host can finish the current line programmatically. */
@@ -205,6 +231,9 @@ export class TrailDrawController {
   private editFullCoordinates: [number, number][] | null = null;
   /** Indices into {@link editFullCoordinates} currently exposed as draggable anchors. */
   private editAnchorIndices: number[] | null = null;
+  /** Stored routed-waypoint indices; when present they take precedence over shape-derived anchors. */
+  private editWaypointIndices: number[] | null = null;
+  private editRoutingBusy = false;
   /** MapLibre 'dblclick' listener attached while editing (inserts a node on the route). */
   private editDblClickListener: ((event: unknown) => void) | null = null;
   /** MapLibre 'zoomend' listener attached while editing (recomputes the anchor set). */
@@ -214,6 +243,15 @@ export class TrailDrawController {
   private onFinishListener: ((id: unknown) => void) | null = null;
   private onHistoryListener: ((event: { undoSize: number; redoSize: number }) => void) | null =
     null;
+  /** Recreates the preview source/layer after a basemap style switch wipes custom layers. */
+  private routedPreviewStyleListener: (() => void) | null = null;
+  /** Committed Terra Draw click positions, excluding the live cursor vertex. */
+  private routedWaypoints: [number, number][] = [];
+  /** One entry per pair in {@link routedWaypoints}; null means straight fallback/pending. */
+  private routedSegments: (RoutedSegment | null)[] = [];
+  /** The only live request; a later click supersedes it and keeps its segment straight. */
+  private routingAbortController: AbortController | null = null;
+  private routingRequestGeneration = 0;
   private initialised = false;
 
   /**
@@ -313,6 +351,8 @@ export class TrailDrawController {
 
       this.draw = draw;
       this.map = map;
+      this.routedPreviewStyleListener = () => this.renderRoutedPreview();
+      map.on('style.load', this.routedPreviewStyleListener);
       this.onChangeListener = onChange;
       this.onFinishListener = onFinish;
       this.onHistoryListener = onHistory;
@@ -337,6 +377,34 @@ export class TrailDrawController {
     } catch (err) {
       logger.error('TrailDrawController start failed:', err);
     }
+  }
+
+  /**
+   * Applies a routing-toggle change to the current drawing or edit session. In edit mode,
+   * disabling keeps subsequent node edits direct; enabling makes the current edit anchors the
+   * waypoints that will be routed on the next node change.
+   */
+  setRoutingEnabled(enabled: boolean): void {
+    this.trailCreatorService.setRoutingEnabled(enabled);
+    if (this.editingFeatureId !== null && this.editFullCoordinates && this.editAnchorIndices) {
+      if (!enabled) {
+        // Do not carry routed-waypoint metadata into a direct edit: its indices would no longer
+        // describe the geometry after a node is moved without provider routing.
+        this.editWaypointIndices = null;
+        this.trailCreatorService.setWaypoints([]);
+        return;
+      }
+      // Legacy/direct routes do not have persisted waypoint indices. Their visible edit anchors
+      // become the routing waypoints once the user explicitly turns Follow trails on.
+      this.editWaypointIndices = this.editAnchorIndices.slice();
+      return;
+    }
+    this.syncCoordinatesToService();
+  }
+
+  /** Changes the profile used by future segment requests without mutating drawn geometry. */
+  setRoutingProfile(profile: RoutingProfileId): void {
+    this.trailCreatorService.setRoutingProfile(profile);
   }
 
   /**
@@ -399,6 +467,7 @@ export class TrailDrawController {
       this.editingFeatureId = null;
       this.editFullCoordinates = null;
       this.editAnchorIndices = null;
+      this.resetRoutingPreview();
       this.draw.clear();
       this.draw.setMode('linestring');
     } catch (err) {
@@ -443,7 +512,7 @@ export class TrailDrawController {
    * into the full geometry on every change, so the service (stats, save) always sees the whole
    * route. A double-click on the route (or a midpoint handle) inserts a new node.
    */
-  startEdit(coordinates: [number, number][]): void {
+  startEdit(coordinates: [number, number][], waypointIndices?: number[]): void {
     if (!this.draw || !this.selectMode) {
       logger.error('TrailDrawController.startEdit called before init');
       return;
@@ -452,7 +521,8 @@ export class TrailDrawController {
       this.draw.start();
       this.draw.clear();
       this.editFullCoordinates = coordinates.slice();
-      this.editAnchorIndices = this.computeAnchorIndices();
+      this.editWaypointIndices = this.validWaypointIndices(waypointIndices, coordinates.length);
+      this.editAnchorIndices = this.editWaypointIndices ?? this.computeAnchorIndices();
       const anchors = this.editAnchorIndices.map((i) => this.editFullCoordinates![i]);
       this.draw.addFeatures([
         {
@@ -503,6 +573,30 @@ export class TrailDrawController {
     }
     const anchors = selectAnchorIndices(full, tolerance);
     return this.enforceAnchorSpacing(full, anchors);
+  }
+
+  /** Validates persisted waypoint indices before exposing them as routed edit anchors. */
+  private validWaypointIndices(
+    indices: number[] | undefined,
+    coordinateCount: number,
+  ): number[] | null {
+    if (
+      !indices ||
+      indices.length < 2 ||
+      indices[0] !== 0 ||
+      indices[indices.length - 1] !== coordinateCount - 1
+    ) {
+      return null;
+    }
+    return indices.every(
+      (index, position) =>
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index < coordinateCount &&
+        (position === 0 || index > indices[position - 1]),
+    )
+      ? indices.slice()
+      : null;
   }
 
   /** Applies {@link enforceAnchorScreenSpacing} when the map projection is usable. */
@@ -688,6 +782,11 @@ export class TrailDrawController {
     this.editingFeatureId = null;
     this.editFullCoordinates = null;
     this.editAnchorIndices = null;
+    this.resetRoutingPreview();
+    if (this.map && this.routedPreviewStyleListener) {
+      this.map.off('style.load', this.routedPreviewStyleListener);
+    }
+    this.routedPreviewStyleListener = null;
     if (!this.draw) {
       this.initialised = false;
       this.map = null;
@@ -746,9 +845,218 @@ export class TrailDrawController {
           coordinates.push(...raw);
         }
       }
+      if (this.trailCreatorService.routingEnabled()) {
+        this.syncRoutedCoordinates(coordinates);
+        return;
+      }
+      if (this.routedWaypoints.length > 0 || this.routedSegments.length > 0) {
+        this.resetRoutingPreview();
+      }
       this.trailCreatorService.setCoordinates(coordinates.slice());
+      this.trailCreatorService.setWaypoints([]);
     } catch (err) {
       logger.error('TrailDrawController snapshot read failed:', err);
+    }
+  }
+
+  /**
+   * Reconciles the routed preview with Terra Draw's committed click positions. Terra Draw remains
+   * the sole owner of its in-progress feature: this method never writes back into its store, so
+   * cursor tracking, undo, and finish retain their shipped behaviour.
+   */
+  private syncRoutedCoordinates(waypoints: [number, number][]): void {
+    if (waypoints.length === 0) {
+      this.resetRoutingPreview();
+      this.trailCreatorService.setCoordinates([]);
+      this.trailCreatorService.setWaypoints([]);
+      return;
+    }
+    const prior = this.routedWaypoints;
+    if (sameCoordinates(prior, waypoints)) {
+      this.publishRoutedPreview();
+      return;
+    }
+
+    const sharedLength = Math.min(prior.length, waypoints.length);
+    const sharesPrefix = prior
+      .slice(0, sharedLength)
+      .every((point, index) => sameCoordinate(point, waypoints[index]));
+    // Undo and clear replay a straight Terra Draw snapshot. Keep only the matching cached
+    // segments, then rebuild the external line from that cache.
+    if (!sharesPrefix || waypoints.length <= prior.length) {
+      this.abortRoutingRequest();
+      this.routedWaypoints = waypoints.slice();
+      this.routedSegments = sharesPrefix
+        ? this.routedSegments.slice(0, Math.max(0, waypoints.length - 1))
+        : [];
+      this.publishRoutedPreview();
+      return;
+    }
+
+    this.routedWaypoints = waypoints.slice();
+    this.routedSegments = this.routedSegments.slice(0, Math.max(0, prior.length - 1));
+    while (this.routedSegments.length < waypoints.length - 1) {
+      this.routedSegments.push(null);
+    }
+    this.publishRoutedPreview();
+    // A new click makes the previous outstanding last-segment request stale. Its straight
+    // fallback remains visible; a later undo can still reuse completed entries from RoutingService.
+    if (waypoints.length < 2) return;
+    this.abortRoutingRequest();
+    const segmentIndex = waypoints.length - 2;
+    void this.routeLatestSegment(
+      segmentIndex,
+      waypoints[segmentIndex],
+      waypoints[segmentIndex + 1],
+    );
+  }
+
+  private async routeLatestSegment(
+    segmentIndex: number,
+    from: [number, number],
+    to: [number, number],
+  ): Promise<void> {
+    const abortController = new AbortController();
+    this.routingAbortController = abortController;
+    const generation = ++this.routingRequestGeneration;
+    try {
+      const segment = await this.routingService.routeSegment(
+        from,
+        to,
+        this.trailCreatorService.routingProfileId(),
+        { signal: abortController.signal },
+      );
+      if (
+        generation !== this.routingRequestGeneration ||
+        this.routedSegments[segmentIndex] === undefined
+      ) {
+        return;
+      }
+      this.routedSegments[segmentIndex] = segment;
+      this.publishRoutedPreview();
+    } catch (err) {
+      if (generation !== this.routingRequestGeneration) {
+        return;
+      }
+      // Aborts are expected when users click again, undo, clear, or exit. Other failures leave
+      // the Terra Draw straight segment in place and explain the non-blocking fallback once.
+      if (!(err instanceof RoutingError && err.kind === 'aborted')) {
+        this.toastService.show(
+          "Couldn't follow trails for the last segment — using a straight line; try clicking closer to a trail",
+        );
+      }
+      this.routedSegments[segmentIndex] = null;
+      this.publishRoutedPreview();
+    } finally {
+      if (generation === this.routingRequestGeneration) {
+        this.routingAbortController = null;
+      }
+    }
+  }
+
+  /** Publishes the dense routed geometry (with straight fallbacks) to state and the map layer. */
+  private publishRoutedPreview(): void {
+    const preview = this.buildRoutedPreview();
+    this.trailCreatorService.setCoordinates(preview.coordinates, preview.elevations);
+    // A partly failed/pending route must not persist waypoint indices: it contains one or more
+    // straight segments and therefore is not a fully provider-routed route.
+    this.trailCreatorService.setWaypoints(
+      this.routedSegments.length > 0 && this.routedSegments.every((segment) => segment !== null)
+        ? preview.waypoints
+        : [],
+    );
+    this.renderRoutedPreview(preview);
+  }
+
+  private buildRoutedPreview(): RoutedPreview {
+    if (this.routedWaypoints.length < 2) {
+      return { coordinates: this.routedWaypoints.slice(), waypoints: this.routedWaypoints.slice() };
+    }
+    const coordinates: [number, number][] = [];
+    const elevations: number[] = [];
+    const waypoints: [number, number][] = [];
+    let hasCompleteElevations = true;
+    for (let index = 0; index < this.routedWaypoints.length - 1; index++) {
+      const segment = this.routedSegments[index];
+      const segmentCoordinates = segment?.coordinates ?? [
+        this.routedWaypoints[index],
+        this.routedWaypoints[index + 1],
+      ];
+      if (!segment?.elevations || segment.elevations.length !== segmentCoordinates.length) {
+        hasCompleteElevations = false;
+      }
+      const start = coordinates.length === 0 ? 0 : 1;
+      coordinates.push(...segmentCoordinates.slice(start));
+      if (segment?.elevations && segment.elevations.length === segmentCoordinates.length) {
+        elevations.push(...segment.elevations.slice(start));
+      }
+      if (index === 0) waypoints.push(segmentCoordinates[0]);
+      waypoints.push(segmentCoordinates[segmentCoordinates.length - 1]);
+    }
+    return {
+      coordinates,
+      elevations:
+        hasCompleteElevations && elevations.length === coordinates.length ? elevations : undefined,
+      waypoints,
+    };
+  }
+
+  /** Creates or refreshes the MapLibre-owned routed line, including after a style switch. */
+  private renderRoutedPreview(preview = this.buildRoutedPreview()): void {
+    const map = this.map;
+    if (!map) return;
+    const data = {
+      type: 'FeatureCollection' as const,
+      features:
+        preview.coordinates.length < 2
+          ? []
+          : [
+              {
+                type: 'Feature' as const,
+                properties: {},
+                geometry: { type: 'LineString' as const, coordinates: preview.coordinates },
+              },
+            ],
+    };
+    try {
+      const source = map.getSource(ROUTED_PREVIEW_SOURCE_ID) as GeoJSONSource | undefined;
+      if (source) {
+        source.setData(data);
+        return;
+      }
+      if (preview.coordinates.length < 2) return;
+      map.addSource(ROUTED_PREVIEW_SOURCE_ID, { type: 'geojson', data });
+      map.addLayer({
+        id: ROUTED_PREVIEW_LAYER_ID,
+        type: 'line',
+        source: ROUTED_PREVIEW_SOURCE_ID,
+        // The routed planned line is distinct from Terra Draw's blue editable/straight line below.
+        paint: { 'line-color': '#e15759', 'line-width': 5, 'line-opacity': 0.9 },
+      });
+    } catch (err) {
+      // MapLibre rejects source changes during a style transition; style.load will retry with the
+      // current cache, so this is recoverable and should not interrupt drawing.
+      logger.warn('TrailDrawController routed preview render failed:', err);
+    }
+  }
+
+  private abortRoutingRequest(): void {
+    this.routingRequestGeneration++;
+    this.routingAbortController?.abort();
+    this.routingAbortController = null;
+  }
+
+  private resetRoutingPreview(): void {
+    this.abortRoutingRequest();
+    this.routedWaypoints = [];
+    this.routedSegments = [];
+    const map = this.map;
+    if (!map) return;
+    try {
+      if (map.getLayer(ROUTED_PREVIEW_LAYER_ID)) map.removeLayer(ROUTED_PREVIEW_LAYER_ID);
+      if (map.getSource(ROUTED_PREVIEW_SOURCE_ID)) map.removeSource(ROUTED_PREVIEW_SOURCE_ID);
+    } catch (err) {
+      logger.warn('TrailDrawController routed preview cleanup failed:', err);
     }
   }
 
@@ -761,6 +1069,23 @@ export class TrailDrawController {
     const display = this.getEditedCoordinates();
     // A missing/short line means the feature was cleared or is mid-teardown — nothing to merge.
     if (!display || display.length < 2) return;
+    if (
+      this.trailCreatorService.routingEnabled() &&
+      this.editWaypointIndices &&
+      !this.editRoutingBusy
+    ) {
+      const currentWaypoints = this.editWaypointIndices.map(
+        (index) => this.editFullCoordinates![index],
+      );
+      if (!sameCoordinates(display, currentWaypoints)) {
+        void this.rerouteEditedWaypoints(
+          display.slice(),
+          currentWaypoints,
+          this.editFullCoordinates!.slice(),
+        );
+        return;
+      }
+    }
     const merged = mergeAnchorCoordinates(
       this.editFullCoordinates!,
       this.editAnchorIndices!,
@@ -777,5 +1102,67 @@ export class TrailDrawController {
       this.editAnchorIndices = display.map((_, i) => i);
     }
     this.trailCreatorService.setCoordinates(this.editFullCoordinates.slice());
+  }
+
+  /** Re-routes a routed route after a waypoint drag/insert/delete, restoring the prior line on failure. */
+  private async rerouteEditedWaypoints(
+    waypoints: [number, number][],
+    previousWaypoints: [number, number][],
+    previousCoordinates: [number, number][],
+  ): Promise<void> {
+    if (this.editingFeatureId === null || waypoints.length < 2) return;
+    this.editRoutingBusy = true;
+    try {
+      const segments = await Promise.all(
+        waypoints
+          .slice(0, -1)
+          .map((from, index) =>
+            this.routingService.routeSegment(
+              from,
+              waypoints[index + 1],
+              this.trailCreatorService.routingProfileId(),
+            ),
+          ),
+      );
+      const coordinates: [number, number][] = [];
+      const waypointIndices: number[] = [];
+      const routedWaypoints: [number, number][] = [];
+      for (const segment of segments) {
+        waypointIndices.push(coordinates.length);
+        coordinates.push(
+          ...(coordinates.length === 0 ? segment.coordinates : segment.coordinates.slice(1)),
+        );
+        if (routedWaypoints.length === 0) routedWaypoints.push(segment.coordinates[0]);
+        routedWaypoints.push(segment.coordinates[segment.coordinates.length - 1]);
+      }
+      waypointIndices.push(coordinates.length - 1);
+      this.editFullCoordinates = coordinates;
+      this.editWaypointIndices = waypointIndices;
+      this.editAnchorIndices = waypointIndices;
+      this.trailCreatorService.setCoordinates(coordinates);
+      this.trailCreatorService.setWaypoints(routedWaypoints);
+      this.draw?.updateFeatureGeometry(this.editingFeatureId, {
+        type: 'LineString',
+        coordinates: routedWaypoints,
+      });
+    } catch {
+      this.editFullCoordinates = previousCoordinates;
+      const restoredIndices = previousWaypoints.map((waypoint) =>
+        previousCoordinates.findIndex((coordinate) => sameCoordinate(coordinate, waypoint)),
+      );
+      this.editWaypointIndices = restoredIndices;
+      this.editAnchorIndices = restoredIndices;
+      this.trailCreatorService.setCoordinates(previousCoordinates);
+      this.trailCreatorService.setWaypoints(previousWaypoints);
+      this.draw?.updateFeatureGeometry(this.editingFeatureId, {
+        type: 'LineString',
+        coordinates: previousWaypoints,
+      });
+      this.toastService.show(
+        "Couldn't follow trails for the edited segment — keeping the previous route.",
+      );
+    } finally {
+      this.editRoutingBusy = false;
+    }
   }
 }

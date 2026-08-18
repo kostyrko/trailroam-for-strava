@@ -76,6 +76,51 @@ test.afterAll(async () => {
 });
 
 test.describe('Trail Creator flow', () => {
+  test('uses mocked BRouter geometry and can switch routing off', async ({ page }) => {
+    let routedRequests = 0;
+    await page.route('https://brouter.de/brouter**', async (route) => {
+      routedRequests++;
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { 'track-length': '150' },
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [19.94, 50.06, 200],
+                  [19.945, 50.065, 210],
+                  [19.95, 50.07, 220],
+                ],
+              },
+            },
+          ],
+        }),
+      });
+    });
+    await page.goto(`http://localhost:${PORT}/`);
+    await page.getByText('Map Explorer').first().click();
+    await page.waitForURL('**/map');
+    const dismissEmpty = page.getByRole('button', { name: 'Close empty state notice' });
+    if (await dismissEmpty.count()) await dismissEmpty.click();
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    const canvas = page.locator('.maplibregl-canvas').first();
+    await expect(canvas).toBeVisible({ timeout: 10000 });
+    await canvas.click({ position: { x: 420, y: 160 } });
+    await canvas.click({ position: { x: 500, y: 220 } });
+
+    await expect.poll(() => routedRequests).toBeGreaterThan(0);
+    await expect(page.locator('app-trail-creator-panel .creator-stat').nth(1)).toContainText(/3/);
+    const routingToggle = page.locator('app-trail-creator-panel .creator-switch input');
+    await expect(routingToggle).toBeEnabled();
+    await routingToggle.uncheck();
+    await canvas.click({ position: { x: 560, y: 260 } });
+    await expect.poll(() => routedRequests).toBe(1);
+  });
+
   test('enter creator mode, draw a point-to-point route, save, and see it render', async ({
     page,
   }) => {
@@ -88,7 +133,7 @@ test.describe('Trail Creator flow', () => {
     // mounts. A fresh database shows a full-map "empty state" overlay that intercepts pointer
     // events; a user dismisses it first, so do the same here before clicking the pencil toggle.
     const dismissEmpty = page.getByRole('button', { name: 'Close empty state notice' });
-    if (await dismissEmpty.count() > 0) {
+    if ((await dismissEmpty.count()) > 0) {
       await dismissEmpty.click();
     }
     await page.getByRole('button', { name: 'Create a planned route' }).click();

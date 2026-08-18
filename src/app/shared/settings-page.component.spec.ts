@@ -38,6 +38,15 @@ describe('SettingsPage', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
+  it('discloses BRouter waypoint sharing in the privacy section', () => {
+    const fixture = createComponent();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toMatch(
+      /waypoint coordinates are sent to BRouter/i,
+    );
+  });
+
   it('should detect outdated DB version', () => {
     TestBed.configureTestingModule({
       imports: [SettingsPage],

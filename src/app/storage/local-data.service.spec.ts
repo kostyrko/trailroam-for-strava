@@ -285,5 +285,125 @@ describe('LocalDataService', () => {
       expect(result.savedPlacesCount).toBe(1);
       expect(result.plannedRoutesCount).toBe(1);
     });
+
+    /** Minimal repository double for restore(): every table needs clear+put, all resolving. */
+    function restoreRepositories() {
+      const repo = () => ({ clear: vi.fn().mockResolvedValue(undefined), put: vi.fn().mockResolvedValue('id') });
+      const repositories = {
+        settings: repo(),
+        accessState: repo(),
+        syncState: repo(),
+        syncHistory: { clear: vi.fn().mockResolvedValue(undefined) },
+        activities: repo(),
+        activityRoutes: repo(),
+        routeGeometry: repo(),
+        savedPlaces: repo(),
+        trails: repo(),
+        plannedRoutes: repo(),
+      } as unknown as TrailroamRepositories;
+      TestBed.configureTestingModule({
+        providers: [
+          LocalDataService,
+          { provide: TRAILROAM_REPOSITORIES, useValue: repositories },
+        ],
+      });
+      return { repositories };
+    }
+
+    it('preserves waypointIndices on a restored routed planned route', async () => {
+      const { repositories } = restoreRepositories();
+      const now = '2025-01-01T00:00:00Z';
+      const routedRoute = {
+        id: 'planned:routed',
+        name: 'Routed Loop',
+        coordinates: [
+          [19.9, 50.05],
+          [19.905, 50.055],
+          [19.91, 50.06],
+          [19.915, 50.065],
+          [19.92, 50.04],
+        ],
+        sportType: 'Ride',
+        activityCategory: 'ride',
+        distanceMeters: 4321,
+        pointCount: 5,
+        elevations: [100, 102, 101, 103, 99],
+        waypointIndices: [0, 2, 4],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const result = await TestBed.inject(LocalDataService).restore({
+        schemaVersion: 1,
+        exportedAt: now,
+        settings: [],
+        accessState: [],
+        syncState: [],
+        activities: [],
+        activityRoutes: [],
+        savedPlaces: [],
+        plannedRoutes: [routedRoute],
+      });
+
+      expect(result.plannedRoutesCount).toBe(1);
+      expect(repositories.plannedRoutes.put).toHaveBeenCalledOnce();
+      expect(repositories.plannedRoutes.put).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'planned:routed', waypointIndices: [0, 2, 4] }),
+      );
+    });
+
+    it('drops planned routes with malformed waypointIndices', async () => {
+      const { repositories } = restoreRepositories();
+      const now = '2025-01-01T00:00:00Z';
+      const base = {
+        name: 'Broken',
+        sportType: 'Ride',
+        activityCategory: 'ride',
+        distanceMeters: 100,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const threeCoords = [
+        [19.9, 50.05],
+        [19.905, 50.055],
+        [19.91, 50.06],
+      ];
+
+      const result = await TestBed.inject(LocalDataService).restore({
+        schemaVersion: 1,
+        exportedAt: now,
+        settings: [],
+        accessState: [],
+        syncState: [],
+        activities: [],
+        activityRoutes: [],
+        savedPlaces: [],
+        plannedRoutes: [
+          // Not anchored to the first coordinate.
+          { ...base, id: 'planned:not-anchored', coordinates: threeCoords, pointCount: 3, waypointIndices: [1, 2] },
+          // Out-of-range index.
+          {
+            ...base,
+            id: 'planned:out-of-range',
+            coordinates: threeCoords.slice(0, 2),
+            pointCount: 2,
+            waypointIndices: [0, 5],
+          },
+          // Non-integer / not strictly ascending.
+          {
+            ...base,
+            id: 'planned:non-integer',
+            coordinates: threeCoords,
+            pointCount: 3,
+            waypointIndices: [0, 1.5, 2],
+          },
+          // Not an array at all.
+          { ...base, id: 'planned:not-array', coordinates: threeCoords, pointCount: 3, waypointIndices: '0,2' },
+        ],
+      });
+
+      expect(result.plannedRoutesCount).toBe(0);
+      expect(repositories.plannedRoutes.put).not.toHaveBeenCalled();
+    });
   });
 });

@@ -38,6 +38,7 @@ import {
 import { SPEED_COLORS, buildSpeedSegments } from '../shared/speed-segments';
 import { SpeedLegendComponent } from '../shared/speed-legend.component';
 import { ExtensionBridgeService } from '../extension/extension-bridge.service';
+import { MapControlsService } from '../map/map-controls.service';
 
 @Component({
   selector: 'app-activity-detail-panel',
@@ -58,6 +59,7 @@ export class ActivityDetailPanelComponent {
   private readonly stravaSessionService = inject(StravaSessionService);
   private readonly routeSyncService = inject(RouteSyncService);
   private readonly bridge = inject(ExtensionBridgeService);
+  private readonly mapControls = inject(MapControlsService);
 
   readonly activity = input<ActivityRecord | null>(null);
   /** When true, the menu shows an "Edit route" action for planned routes (wired by the map page). */
@@ -249,16 +251,7 @@ export class ActivityDetailPanelComponent {
     this.mapLibreService.createMap(container, provider).then((map) => {
       this.mapInstance = map;
       map.jumpTo({ center: [0, 20], zoom: 2 });
-      import('maplibre-gl').then((ml) => {
-        const NavControl = (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-        const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-        if (NavControl) {
-          map.addControl(new NavControl({ showCompass: false }), 'top-left');
-        }
-        if (ScaleControl) {
-          map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-        }
-      });
+      void this.mapControls.addDefaultControls(map);
       map.on('load', () => this.renderRouteOnMap());
     });
   }
@@ -432,33 +425,7 @@ export class ActivityDetailPanelComponent {
     this.basemapProviderService.setProvider(config);
     const map = this.mapInstance;
     if (map) {
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-      const pitch = map.getPitch();
-      const bearing = map.getBearing();
-      map.setStyle(config.styleUrl!);
-
-      // Poll until style is loaded (avoids unreliable load event with data: URLs)
-      let attempts = 0;
-      const poll = setInterval(() => {
-        attempts++;
-        if (map.isStyleLoaded() || attempts > 100) {
-          clearInterval(poll);
-          this.renderRouteOnMap();
-          map.jumpTo({ center, zoom, pitch, bearing });
-          import('maplibre-gl').then((ml) => {
-            const NavControl =
-              (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-            const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-            if (NavControl) {
-              map.addControl(new NavControl({ showCompass: false }), 'top-left');
-            }
-            if (ScaleControl) {
-              map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-            }
-          });
-        }
-      }, 50);
+      this.mapControls.switchBasemap(map, config, () => this.renderRouteOnMap());
     }
   }
 

@@ -99,6 +99,88 @@
       </div>
     }
 
+    <section class="creator-route-visibility" aria-label="Other route visibility">
+      <div>
+        <span class="creator-routing__label">Hide other routes</span>
+        <p class="creator-routing__hint">Show only the route you are planning.</p>
+      </div>
+      <label class="creator-switch">
+        <input
+          type="checkbox"
+          [checked]="hideOtherRoutes()"
+          (change)="onHideOtherRoutesChange($event)"
+          aria-label="Hide other routes while planning"
+        />
+        <span class="creator-switch__track" aria-hidden="true"></span>
+      </label>
+    </section>
+
+    @if (routingEnabled() && routeWaypoints().length >= 2) {
+      <section
+        class="creator-route-points"
+        aria-label="Route points"
+        (pointerdown)="$event.stopPropagation()"
+        (mousedown)="$event.stopPropagation()"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="creator-route-points__header">
+          <div>
+            <h4>Route points</h4>
+            <p>
+              {{
+                canEditRoutePoints()
+                  ? 'Move, add, or remove points to reshape the route.'
+                  : 'Click the map to add points. Remove a middle point to edit the route.'
+              }}
+            </p>
+          </div>
+          @if (canEditRoutePoints()) {
+            <button
+              class="creator-route-points__add"
+              type="button"
+              [class.creator-route-points__add--active]="addingRoutePoint()"
+              [disabled]="routingPendingSegments() > 0"
+              (click)="addRoutePoint.emit()"
+            >
+              {{ addingRoutePoint() ? 'Click map…' : 'Add point' }}
+            </button>
+          }
+        </div>
+        <ol class="creator-route-points__list">
+          @for (waypoint of routeWaypoints(); track $index; let first = $first; let last = $last) {
+            <li>
+              <span>Point {{ $index + 1 }}</span>
+              @if (!first && !last) {
+                <span class="creator-route-points__end-action">
+                  <small>Waypoint</small>
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Remove route point ' + ($index + 1)"
+                    (click)="removeRoutePoint.emit($index)"
+                  >
+                    <app-icon name="trash-2" [size]="14" strokeWidth="2"></app-icon>
+                  </button>
+                </span>
+              } @else if (!canEditRoutePoints() && last && !first) {
+                <span class="creator-route-points__end-action">
+                  <small>Finish</small>
+                  <button
+                    type="button"
+                    aria-label="Remove latest route point"
+                    (click)="removeRoutePoint.emit($index)"
+                  >
+                    <app-icon name="trash-2" [size]="14" strokeWidth="2"></app-icon>
+                  </button>
+                </span>
+              } @else {
+                <small>{{ first ? 'Start' : last ? 'Finish' : 'Waypoint' }}</small>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+    }
+
     <!-- ════════════════════════════════════════════════════════════════ -->
     <!-- STATE 1 — EMPTY: compact onboarding. No form, no zeroed stats.   -->
     <!-- ════════════════════════════════════════════════════════════════ -->

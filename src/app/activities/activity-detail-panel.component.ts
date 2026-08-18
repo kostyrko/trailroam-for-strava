@@ -36,10 +36,12 @@ import {
   formatTemperature,
 } from '../shared/formatters';
 import { SPEED_COLORS, buildSpeedSegments } from '../shared/speed-segments';
+import { SpeedLegendComponent } from '../shared/speed-legend.component';
+import { ExtensionBridgeService } from '../extension/extension-bridge.service';
 
 @Component({
   selector: 'app-activity-detail-panel',
-  imports: [ElevationProfileComponent, IconComponent],
+  imports: [ElevationProfileComponent, IconComponent, SpeedLegendComponent],
   templateUrl: './activity-detail-panel.component.html',
   styleUrl: './activity-detail-panel.component.scss',
 })
@@ -55,6 +57,7 @@ export class ActivityDetailPanelComponent {
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly stravaSessionService = inject(StravaSessionService);
   private readonly routeSyncService = inject(RouteSyncService);
+  private readonly bridge = inject(ExtensionBridgeService);
 
   readonly activity = input<ActivityRecord | null>(null);
   /** When true, the menu shows an "Edit route" action for planned routes (wired by the map page). */
@@ -534,12 +537,7 @@ export class ActivityDetailPanelComponent {
     if (!a || !a.providerActivityId) {
       return;
     }
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: `https://www.strava.com/activities/${a.providerActivityId}` });
-    } else {
-      window.open(`https://www.strava.com/activities/${a.providerActivityId}`, '_blank');
-    }
+    this.bridge.openExternal(`https://www.strava.com/activities/${a.providerActivityId}`);
   }
 
   protected async deleteActivity(event: MouseEvent): Promise<void> {
@@ -619,7 +617,7 @@ export class ActivityDetailPanelComponent {
       if (!fetchResult.success) {
         if (fetchResult.errorCode === 'STRAVA_LOGIN_REQUIRED') {
           this.toastService.show('Log into Strava first to resync this activity.');
-          openStravaLogin();
+          this.openStravaLogin();
         } else if (isRateLimited(fetchResult)) {
           this.toastService.show(
             `Strava rate limit reached. Try again in ${fetchResult.retryAfterSeconds}s.`,
@@ -667,6 +665,10 @@ export class ActivityDetailPanelComponent {
       this.close.emit();
     }, 250);
   }
+
+  private openStravaLogin(): void {
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+  }
 }
 
 /** Rounds a bpm value to an integer, preserving `undefined` (no data). */
@@ -680,15 +682,4 @@ function isRateLimited(result: {
   errorCode: string;
 }): result is { success: false; errorCode: 'STRAVA_RATE_LIMITED'; retryAfterSeconds: number } {
   return result.errorCode === 'STRAVA_RATE_LIMITED';
-}
-
-/** Opens Strava in a new tab so the user can log in, using the extension tabs API when available. */
-function openStravaLogin(): void {
-  const c = (globalThis as any).chrome;
-  const url = 'https://www.strava.com/dashboard?trailroamSync=true';
-  if (c?.tabs?.create) {
-    c.tabs.create({ url });
-  } else {
-    window.open(url, '_blank');
-  }
 }

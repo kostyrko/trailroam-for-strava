@@ -78,6 +78,7 @@ import { DraggableDirective } from '../shared/draggable.directive';
 import { TrailCreatorService } from '../trail-creator/trail-creator.service';
 import { TrailDrawController } from '../trail-creator/trail-draw.controller';
 import { RoutingService } from '../trail-creator/routing/routing.service';
+import { ExtensionBridgeService } from '../extension/extension-bridge.service';
 import { RoutingPreferencesService } from '../trail-creator/routing/routing-preferences.service';
 import type { RoutingProfileId } from '../trail-creator/routing/routing.models';
 import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
@@ -115,6 +116,7 @@ const CREATOR_PANEL_DEFAULT_RIGHT = 76;
   styleUrl: './map-page.component.scss',
 })
 export class MapPage implements AfterViewInit {
+  private readonly bridge = inject(ExtensionBridgeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly repositories = inject(TRAILROAM_REPOSITORIES);
@@ -453,6 +455,11 @@ export class MapPage implements AfterViewInit {
     });
   });
 
+  /** Routes supplied to the map renderer; sidebar filters remain intact while planning in isolation. */
+  private readonly renderedRoutes = computed(() =>
+    this.trailCreatorService.hideOtherRoutes() ? [] : this.filteredRoutes(),
+  );
+
   protected readonly visibleRouteCount = computed(() => this.filteredRoutes().length);
 
   private readonly routeStats = computed(() => {
@@ -654,6 +661,7 @@ export class MapPage implements AfterViewInit {
       this.mapReady();
       this.leftPanelView();
       const filtered = this.filteredRoutes();
+      this.renderedRoutes();
       if (this.dataLoaded() && this.mapReady()) {
         this.tryRenderRoutes('effect');
       }
@@ -986,7 +994,7 @@ export class MapPage implements AfterViewInit {
       this.routeRendererService.clearRoutes();
       return;
     }
-    const routes = this.filteredRoutes();
+    const routes = this.renderedRoutes();
     const selectId = this.selectedActivityId();
     mapComp.renderRouteFeatures(routes, selectId ?? undefined);
   }
@@ -1333,6 +1341,25 @@ export class MapPage implements AfterViewInit {
     this.trailCreatorService.clear();
   }
 
+  /** Hides or restores the persisted-route renderer while the active route stays visible in Terra Draw. */
+  protected onCreatorHideOtherRoutesChange(hidden: boolean): void {
+    this.trailCreatorService.setHideOtherRoutes(hidden);
+  }
+
+  /** Arms one map click to insert a routing waypoint into the route being edited. */
+  protected onCreatorAddRoutePoint(): void {
+    this.trailDrawController.beginAddingRoutePoint();
+  }
+
+  /** Removes a selected intermediate routing waypoint; endpoints remain protected by the controller. */
+  protected onCreatorRemoveRoutePoint(index: number): void {
+    if (index === this.trailCreatorService.routePoints().length - 1) {
+      this.trailDrawController.undo();
+      return;
+    }
+    this.trailDrawController.removeRouteWaypoint(index);
+  }
+
   /** Applies the panel's routing toggle while keeping MapPage as the UI/state orchestrator. */
   protected onCreatorRoutingEnabledChange(enabled: boolean): void {
     this.trailDrawController.setRoutingEnabled(enabled);
@@ -1508,10 +1535,7 @@ export class MapPage implements AfterViewInit {
 
   protected syncActivities(): void {
     this.dataRefresh.startSync('Syncing...');
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
   }
 
   protected async downloadDetailGpx(route: MapRouteFeature): Promise<void> {
@@ -1581,13 +1605,7 @@ export class MapPage implements AfterViewInit {
     activity: import('../storage/storage.models').ActivityRecord,
   ): void {
     event.stopPropagation();
-    const url = `https://www.strava.com/activities/${activity.providerActivityId}`;
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url });
-    } else {
-      window.open(url, '_blank');
-    }
+    this.bridge.openExternal(`https://www.strava.com/activities/${activity.providerActivityId}`);
   }
 
   protected onPanelSelectRoute(route: MapRouteFeature): void {

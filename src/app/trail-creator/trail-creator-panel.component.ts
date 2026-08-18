@@ -67,6 +67,14 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   readonly routingProfileId = input<RoutingProfileId>('trekking');
   /** Number of requested route segments which have not yet returned from the provider. */
   readonly routingPendingSegments = input(0);
+  /** The saved routing waypoints, distinct from dense road geometry, shown in edit mode only. */
+  readonly routeWaypoints = input<[number, number][]>([]);
+  /** Whether the controller is waiting for a map click to insert a route point. */
+  readonly addingRoutePoint = input(false);
+  /** Whether route points are currently editable, including an unsaved draft promoted from drawing. */
+  readonly routePointsEditable = input(false);
+  /** Whether existing map routes are temporarily hidden while planning. */
+  readonly hideOtherRoutes = input(false);
 
   /**
    * Whether the host wants the panel to auto-collapse to the compact pill while the user is
@@ -100,6 +108,12 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   @Output() routingProfileChange = new EventEmitter<RoutingProfileId>();
   /** Lets the host re-derive the default profile when the selected sport changes. */
   @Output() sportTypeChange = new EventEmitter<string>();
+  /** Requests one map click to add a routing waypoint between existing points. */
+  @Output() addRoutePoint = new EventEmitter<void>();
+  /** Requests removal of an intermediate routing waypoint. Endpoints are protected by the UI. */
+  @Output() removeRoutePoint = new EventEmitter<number>();
+  /** Requests toggling visibility of existing map routes during this creator session. */
+  @Output() hideOtherRoutesChange = new EventEmitter<boolean>();
 
   @ViewChild('nameInput') nameInput?: ElementRef<HTMLInputElement>;
 
@@ -118,6 +132,8 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
 
   /** Tracks whether auto-compact is currently forcing the pill. */
   protected readonly autoCollapsed = signal<boolean>(false);
+  /** Prevents later panel updates from stealing focus away from native controls such as selects. */
+  private nameInputAutoFocused = false;
 
   /** True when the panel should render as the compact distance pill (auto-compact only). */
   protected readonly collapsed = computed<boolean>(() => this.autoCollapsed());
@@ -146,6 +162,11 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   /** Ready to save: geometry is long enough; the form + Save action reveal. */
   protected get isReadyToSave(): boolean {
     return this.canSave;
+  }
+
+  /** Existing routes and promoted drafts both expose the route-point editing controls. */
+  protected canEditRoutePoints(): boolean {
+    return this.editing() || this.routePointsEditable();
   }
 
   /** Whether the form is valid AND the geometry is savable. Plain getter — `canSave` is an
@@ -196,6 +217,10 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
     this.routingEnabledChange.emit((event.target as HTMLInputElement).checked);
   }
 
+  protected onHideOtherRoutesChange(event: Event): void {
+    this.hideOtherRoutesChange.emit((event.target as HTMLInputElement).checked);
+  }
+
   protected onRoutingProfileChange(profile: string): void {
     this.routingProfileChange.emit(profile as RoutingProfileId);
   }
@@ -230,12 +255,18 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
       this.autoCollapsed.set(shouldAutoCompact);
     }
     // Focus the name input once when the ready-to-save form reveals, so the user can type
-    // immediately without an extra tab/click.
-    if (this.isReadyToSave && this.nameInput && !this.nameInput.nativeElement.value) {
+    // immediately without an extra tab/click. Do not repeat it on later change detection runs:
+    // doing so steals focus from the native routing-profile dropdown and closes it.
+    if (!this.isReadyToSave) {
+      this.nameInputAutoFocused = false;
+      return;
+    }
+    if (this.nameInput && !this.nameInput.nativeElement.value && !this.nameInputAutoFocused) {
       const el = this.nameInput.nativeElement;
       if (document.activeElement !== el) {
         el.focus({ preventScroll: true });
       }
+      this.nameInputAutoFocused = true;
     }
   }
 }

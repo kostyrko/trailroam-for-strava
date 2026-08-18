@@ -66,6 +66,18 @@ describe('ExtensionBridgeService', () => {
     expect(() => service.setPendingHistoryTrigger('clear_and_resync')).not.toThrow();
   });
 
+  it('opens external URLs through the extension tabs API', () => {
+    const originalChrome = (globalThis as any).chrome;
+    const create = vi.fn();
+    (globalThis as any).chrome = { tabs: { create } };
+    configure();
+
+    service.openExternal('https://example.test');
+
+    expect(create).toHaveBeenCalledWith({ url: 'https://example.test' });
+    (globalThis as any).chrome = originalChrome;
+  });
+
   it('should handle GET_SYNCED_IDS and return response', async () => {
     mockRepositories.activities.list.mockResolvedValue([
       { providerActivityId: '100', routeSyncStatus: 'route_synced' },

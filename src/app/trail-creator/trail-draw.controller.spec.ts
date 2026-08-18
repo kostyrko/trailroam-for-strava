@@ -429,6 +429,10 @@ describe('TrailDrawController', () => {
         [1, 1],
       ]);
       expect(trailCreatorService.waypoints()).toEqual([]);
+      expect(trailCreatorService.routePoints()).toEqual([
+        [0, 0],
+        [1, 1],
+      ]);
       expect(showToast).toHaveBeenCalledWith(
         "Couldn't follow trails for the last segment — using a straight line; try clicking closer to a trail",
       );
@@ -749,6 +753,137 @@ describe('TrailDrawController', () => {
           [0, 0],
           [5.123457, 1.987654],
           [10, 0],
+        ],
+      });
+    });
+
+    it('adds a route point from the one-shot map-click mode', async () => {
+      const map = makeMockMap();
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [10, 0],
+        ]),
+      );
+      await controller.init(map);
+      controller.startEdit([
+        [0, 0],
+        [10, 0],
+      ]);
+      controller.beginAddingRoutePoint();
+
+      const click = (map.on as ReturnType<typeof vi.fn>).mock.calls.find((call) => call[0] === 'click')![1] as (
+        event: { lngLat: { lng: number; lat: number } },
+      ) => void;
+      click({ lngLat: { lng: 5, lat: 1 } });
+
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [5, 1],
+          [10, 0],
+        ],
+      });
+      expect(trailCreatorService.addingRoutePoint()).toBe(false);
+    });
+
+    it('removes an intermediate route point but never an endpoint', async () => {
+      await controller.init(makeMockMap());
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+      controller.startEdit(coords, [0, 1, 2]);
+
+      controller.removeEditWaypoint(1);
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [2, 0],
+        ],
+      });
+
+      mockUpdateFeatureGeometry.mockClear();
+      controller.removeEditWaypoint(0);
+      controller.removeEditWaypoint(2);
+      expect(mockUpdateFeatureGeometry).not.toHaveBeenCalled();
+    });
+
+    it('updates the route-point list for each consecutive intermediate deletion', async () => {
+      await controller.init(makeMockMap());
+      const original: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', original));
+      controller.startEdit(original, [0, 1, 2, 3]);
+
+      controller.removeEditWaypoint(1);
+      expect(trailCreatorService.editRoutePoints()).toEqual([
+        [0, 0],
+        [2, 0],
+        [3, 0],
+      ]);
+
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [2, 0],
+          [3, 0],
+        ]),
+      );
+      controller.removeEditWaypoint(1);
+
+      expect(trailCreatorService.editRoutePoints()).toEqual([
+        [0, 0],
+        [3, 0],
+      ]);
+      expect(mockUpdateFeatureGeometry).toHaveBeenLastCalledWith('feat-1', {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [3, 0],
+        ],
+      });
+    });
+
+    it('promotes an in-progress routed draft to node-edit mode before removing an intermediate point', async () => {
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ];
+      mockGetSnapshot.mockReturnValue([
+        {
+          ...snapshotLineString('feat-1', coords)[0],
+          properties: { mode: 'linestring', currentlyDrawing: true },
+        },
+      ]);
+      await controller.init(makeMockMap());
+      (controller as unknown as { routedWaypoints: [number, number][] }).routedWaypoints = coords;
+
+      controller.removeRouteWaypoint(1);
+
+      expect(mockLineStringOnKeyUp).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'Enter' }),
+      );
+      expect(trailCreatorService.isRoutePointEditing()).toBe(true);
+      expect(mockAddFeatures).toHaveBeenCalledWith([
+        expect.objectContaining({
+          geometry: expect.objectContaining({ coordinates: coords }),
+        }),
+      ]);
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [2, 0],
         ],
       });
     });

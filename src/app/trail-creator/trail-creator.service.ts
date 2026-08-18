@@ -133,6 +133,8 @@ export class TrailCreatorService {
    * controller does not set them and saves omit `waypointIndices`.
    */
   private readonly _waypoints = signal<[number, number][]>([]);
+  /** Live click positions shown while a route segment is still being resolved. Never persisted alone. */
+  private readonly _drawingRoutePoints = signal<[number, number][]>([]);
   /**
    * Whether the draw controller should route segments over the trail network. Session-scoped:
    * survives `begin`/`clear`/`reset` so the user's toggle sticks across routes in one creator
@@ -143,6 +145,14 @@ export class TrailCreatorService {
   private readonly _routingProfileId = signal<RoutingProfileId>('trekking');
   /** Number of provider segments currently being resolved for draw or edit mode. */
   private readonly _routingPendingSegments = signal<number>(0);
+  /** Whether the editor is waiting for one map click to insert a routing waypoint. */
+  private readonly _addingRoutePoint = signal<boolean>(false);
+  /** Visible routing/edit anchors for the route-point editor; never persisted on their own. */
+  private readonly _editRoutePoints = signal<[number, number][]>([]);
+  /** Whether the active draft is currently using the node editor, rather than click-to-draw mode. */
+  private readonly _routePointEditing = signal<boolean>(false);
+  /** Temporarily hides existing rendered routes while the user plans the active route. */
+  private readonly _hideOtherRoutes = signal<boolean>(false);
   /**
    * Elevation profile attached 1:1 to the in-progress geometry by the routing provider, or
    * `null`. Invalidated by any geometry update that arrives without fresh elevations.
@@ -155,12 +165,26 @@ export class TrailCreatorService {
   readonly coordinates = this._coordinates.asReadonly();
   /** In-progress waypoints as `[lng, lat]` pairs (see {@link _waypoints}). */
   readonly waypoints = this._waypoints.asReadonly();
+  /** Live route points for the drawing UI, including a segment awaiting routing. */
+  readonly drawingRoutePoints = this._drawingRoutePoints.asReadonly();
   /** Whether snap-to-road routing is enabled for the current creator session. */
   readonly routingEnabled = this._routingEnabled.asReadonly();
   /** Routing profile used while the creator session routes segments. */
   readonly routingProfileId = this._routingProfileId.asReadonly();
   /** Number of route segments currently waiting for the routing provider. */
   readonly routingPendingSegments = this._routingPendingSegments.asReadonly();
+  /** True while the route-point editor is waiting for an insertion click on the map. */
+  readonly addingRoutePoint = this._addingRoutePoint.asReadonly();
+  /** Points exposed by the route editor, separate from persisted routed-waypoint metadata. */
+  readonly editRoutePoints = this._editRoutePoints.asReadonly();
+  /** Routing points shown in the panel: live draw waypoints or edit anchors as appropriate. */
+  readonly routePoints = computed(() =>
+    this._routePointEditing() ? this._editRoutePoints() : this._drawingRoutePoints(),
+  );
+  /** Whether route points can be moved, inserted, and removed in the node editor. */
+  readonly isRoutePointEditing = this._routePointEditing.asReadonly();
+  /** Whether existing map routes are temporarily hidden for a distraction-free planning view. */
+  readonly hideOtherRoutes = this._hideOtherRoutes.asReadonly();
 
   /** True while the creator is editing an existing planned route (vs. creating a new one). */
   readonly isEditing = computed(() => this._editingRoute() !== null);
@@ -193,8 +217,13 @@ export class TrailCreatorService {
   begin(mode: Exclude<TrailCreatorMode, 'idle'>): void {
     this._coordinates.set([]);
     this._waypoints.set([]);
+    this._drawingRoutePoints.set([]);
     this._routeElevations.set(null);
     this._routingPendingSegments.set(0);
+    this._addingRoutePoint.set(false);
+    this._editRoutePoints.set([]);
+    this._routePointEditing.set(false);
+    this._hideOtherRoutes.set(false);
     this._canUndo.set(false);
     this._mode.set(mode);
     this._editingRoute.set(null);
@@ -210,7 +239,10 @@ export class TrailCreatorService {
   beginEdit(route: PlannedRouteRecord): void {
     this._coordinates.set(route.coordinates);
     this._waypoints.set(waypointsFromRecord(route));
+    this._drawingRoutePoints.set([]);
     this._routeElevations.set(route.elevations ?? null);
+    this._editRoutePoints.set([]);
+    this._routePointEditing.set(true);
     this._canUndo.set(false);
     this._mode.set('linestring');
     this._editingRoute.set(route);
@@ -238,6 +270,11 @@ export class TrailCreatorService {
     this._waypoints.set(waypoints);
   }
 
+  /** Updates drawing-only route points without changing persisted waypoint metadata. */
+  setDrawingRoutePoints(points: [number, number][]): void {
+    this._drawingRoutePoints.set(points);
+  }
+
   /** Toggles snap-to-road routing for the creator session (session-scoped, survives resets). */
   setRoutingEnabled(enabled: boolean): void {
     this._routingEnabled.set(enabled);
@@ -251,6 +288,26 @@ export class TrailCreatorService {
   /** Updates the visible routing-progress state; the controller owns request lifecycles. */
   setRoutingPendingSegments(count: number): void {
     this._routingPendingSegments.set(Math.max(0, Math.floor(count)));
+  }
+
+  /** Sets the one-shot route-point insertion mode used while editing a routed route. */
+  setAddingRoutePoint(adding: boolean): void {
+    this._addingRoutePoint.set(adding);
+  }
+
+  /** Replaces the route editor's visible anchors without affecting saved waypoint metadata. */
+  setEditRoutePoints(points: [number, number][]): void {
+    this._editRoutePoints.set(points);
+  }
+
+  /** Marks whether the active draft is being reshaped through the node editor. */
+  setRoutePointEditing(editing: boolean): void {
+    this._routePointEditing.set(editing);
+  }
+
+  /** Toggles temporary visibility of existing routes while creating or editing a planned route. */
+  setHideOtherRoutes(hidden: boolean): void {
+    this._hideOtherRoutes.set(hidden);
   }
 
   /**
@@ -269,8 +326,13 @@ export class TrailCreatorService {
   clear(): void {
     this._coordinates.set([]);
     this._waypoints.set([]);
+    this._drawingRoutePoints.set([]);
     this._routeElevations.set(null);
     this._routingPendingSegments.set(0);
+    this._addingRoutePoint.set(false);
+    this._editRoutePoints.set([]);
+    this._routePointEditing.set(false);
+    this._hideOtherRoutes.set(false);
     this._canUndo.set(false);
   }
 
@@ -283,8 +345,13 @@ export class TrailCreatorService {
     this._mode.set('idle');
     this._coordinates.set([]);
     this._waypoints.set([]);
+    this._drawingRoutePoints.set([]);
     this._routeElevations.set(null);
     this._routingPendingSegments.set(0);
+    this._addingRoutePoint.set(false);
+    this._editRoutePoints.set([]);
+    this._routePointEditing.set(false);
+    this._hideOtherRoutes.set(false);
     this._canUndo.set(false);
     this._editingRoute.set(null);
   }

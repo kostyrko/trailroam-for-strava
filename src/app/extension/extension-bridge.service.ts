@@ -35,6 +35,16 @@ export class ExtensionBridgeService {
   private storeQueue = Promise.resolve();
   private callbacks: BridgeCallbacks | null = null;
 
+  /** Opens a URL in a browser tab, falling back to a regular window outside the extension. */
+  openExternal(url: string): void {
+    const chrome = (globalThis as any).chrome;
+    if (chrome?.tabs?.create) {
+      chrome.tabs.create({ url });
+      return;
+    }
+    globalThis.open?.(url, '_blank');
+  }
+
   init(callbacks: BridgeCallbacks): void {
     this.callbacks = callbacks;
     const c = (globalThis as any).chrome;

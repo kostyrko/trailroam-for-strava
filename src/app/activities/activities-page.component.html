@@ -1058,22 +1058,7 @@
           </div>
 
           @if (trailSpeedLegend()) {
-            <div class="tdp-speed-legend" aria-label="Route speed legend">
-              <span>Slower</span>
-              <svg class="tdp-legend-gradient" width="80" height="8" aria-hidden="true">
-                <defs>
-                  <linearGradient id="tdp-speed-grad" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stop-color="#3b82c4" />
-                    <stop offset="25%" stop-color="#78c679" />
-                    <stop offset="50%" stop-color="#1f6f50" />
-                    <stop offset="75%" stop-color="#d9a23d" />
-                    <stop offset="100%" stop-color="#b8433a" />
-                  </linearGradient>
-                </defs>
-                <rect width="80" height="8" rx="4" fill="url(#tdp-speed-grad)" />
-              </svg>
-              <span>Faster</span>
-            </div>
+            <app-speed-legend />
           }
 
           <!-- ── Scrollable body ────────────────────── -->

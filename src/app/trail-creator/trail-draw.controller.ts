@@ -239,6 +239,8 @@ export class TrailDrawController {
   private editRoutingGeneration = 0;
   /** MapLibre 'dblclick' listener attached while editing (inserts a node on the route). */
   private editDblClickListener: ((event: unknown) => void) | null = null;
+  /** MapLibre 'click' listener used by the explicit one-shot add-route-point mode. */
+  private editAddPointClickListener: ((event: unknown) => void) | null = null;
   /** MapLibre 'zoomend' listener attached while editing (recomputes the anchor set). */
   private editZoomListener: (() => void) | null = null;
   private map: MapLibreMap | null = null;
@@ -392,10 +394,12 @@ export class TrailDrawController {
     if (this.editingFeatureId !== null && this.editFullCoordinates && this.editAnchorIndices) {
       if (!enabled) {
         this.abortEditRouting();
+        this.trailCreatorService.setAddingRoutePoint(false);
         // Do not carry routed-waypoint metadata into a direct edit: its indices would no longer
         // describe the geometry after a node is moved without provider routing.
         this.editWaypointIndices = null;
         this.trailCreatorService.setWaypoints([]);
+        this.trailCreatorService.setDrawingRoutePoints([]);
         return;
       }
       // Legacy/direct routes do not have persisted waypoint indices. Their visible edit anchors
@@ -470,12 +474,16 @@ export class TrailDrawController {
     }
     try {
       this.detachEditDoubleClickListener();
+      this.detachEditAddPointClickListener();
       this.detachEditZoomListener();
       this.abortEditRouting();
       this.editingFeatureId = null;
       this.editFullCoordinates = null;
       this.editAnchorIndices = null;
       this.editWaypointIndices = null;
+      this.trailCreatorService.setAddingRoutePoint(false);
+      this.trailCreatorService.setEditRoutePoints([]);
+      this.trailCreatorService.setRoutePointEditing(false);
       this.resetRoutingPreview();
       this.draw.clear();
       this.draw.setMode('linestring');
@@ -534,6 +542,8 @@ export class TrailDrawController {
       this.editWaypointIndices = this.validWaypointIndices(waypointIndices, coordinates.length);
       this.editAnchorIndices = this.editWaypointIndices ?? this.computeAnchorIndices();
       const anchors = this.editAnchorIndices.map((i) => this.editFullCoordinates![i]);
+      this.trailCreatorService.setRoutePointEditing(true);
+      this.trailCreatorService.setEditRoutePoints(anchors);
       this.draw.addFeatures([
         {
           type: 'Feature',
@@ -549,6 +559,7 @@ export class TrailDrawController {
         this.draw.selectFeature(this.editingFeatureId);
       }
       this.attachEditDoubleClickListener();
+      this.attachEditAddPointClickListener();
       this.attachEditZoomListener();
     } catch (err) {
       logger.error('TrailDrawController startEdit failed:', err);
@@ -679,8 +690,68 @@ export class TrailDrawController {
         type: 'LineString',
         coordinates: next,
       });
+      this.trailCreatorService.setAddingRoutePoint(false);
     } catch (err) {
       logger.error('TrailDrawController insertNodeAt failed:', err);
+    }
+  }
+
+  /** Arms a one-shot map click that adds a routing waypoint at the nearest route segment. */
+  beginAddingRoutePoint(): void {
+    if (!this.draw || this.editingFeatureId === null || !this.trailCreatorService.routingEnabled()) {
+      return;
+    }
+    const coordinates = this.getEditedCoordinates();
+    if (!coordinates || coordinates.length < 2) return;
+    this.trailCreatorService.setAddingRoutePoint(true);
+  }
+
+  /**
+   * Removes a non-endpoint routing waypoint. During drawing, this safely finishes the Terra Draw
+   * line and promotes the unsaved route into node-edit mode before removing the selected point.
+   * The following edit sync re-routes the newly joined edge.
+   */
+  removeRouteWaypoint(index: number): void {
+    if (this.editingFeatureId !== null) {
+      this.removeEditWaypoint(index);
+      return;
+    }
+    if (
+      !this.draw ||
+      this.trailCreatorService.routingPendingSegments() > 0 ||
+      index <= 0 ||
+      index >= this.routedWaypoints.length - 1
+    ) {
+      return;
+    }
+    const preview = this.buildRoutedPreview();
+    const waypointIndices = this.routedPreviewWaypointIndices();
+    // Terra Draw disowns an in-progress LineString after external geometry changes. Finishing
+    // first, then using Select mode, makes an intermediate deletion safe and keeps the draft
+    // editable without saving it first.
+    this.finish();
+    this.resetRoutingPreview();
+    this.startEdit(preview.coordinates, waypointIndices);
+    this.removeEditWaypoint(index);
+  }
+
+  /** Removes a non-endpoint routing waypoint while the route is already in node-edit mode. */
+  removeEditWaypoint(index: number): void {
+    if (!this.draw || this.editingFeatureId === null) return;
+    try {
+      const coordinates = this.getEditedCoordinates();
+      if (!coordinates || index <= 0 || index >= coordinates.length - 1) return;
+      const next = coordinates.filter((_, coordinateIndex) => coordinateIndex !== index);
+      this.trailCreatorService.setAddingRoutePoint(false);
+      // Update the list immediately so another point can be removed while the joined segment is
+      // re-routing. A failed routing request restores the previous list in rerouteEditedWaypoints.
+      this.trailCreatorService.setEditRoutePoints(next);
+      this.draw.updateFeatureGeometry(this.editingFeatureId, {
+        type: 'LineString',
+        coordinates: next,
+      });
+    } catch (err) {
+      logger.error('TrailDrawController removeEditWaypoint failed:', err);
     }
   }
 
@@ -688,11 +759,15 @@ export class TrailDrawController {
   stopEdit(): void {
     this.abortEditRouting();
     this.detachEditDoubleClickListener();
+    this.detachEditAddPointClickListener();
     this.detachEditZoomListener();
     this.editingFeatureId = null;
     this.editFullCoordinates = null;
     this.editAnchorIndices = null;
     this.editWaypointIndices = null;
+    this.trailCreatorService.setAddingRoutePoint(false);
+    this.trailCreatorService.setEditRoutePoints([]);
+    this.trailCreatorService.setRoutePointEditing(false);
     if (this.draw) {
       try {
         this.draw.clear();
@@ -722,6 +797,26 @@ export class TrailDrawController {
       this.map.doubleClickZoom?.enable();
     }
     this.editDblClickListener = null;
+  }
+
+  /** Attaches the one-shot map click listener used by the route-point list's Add point action. */
+  private attachEditAddPointClickListener(): void {
+    if (!this.map || this.editAddPointClickListener) return;
+    this.editAddPointClickListener = (event) => {
+      if (!this.trailCreatorService.addingRoutePoint()) return;
+      const e = event as { lngLat?: { lng: number; lat: number } };
+      if (e.lngLat) {
+        this.insertNodeAt(e.lngLat.lng, e.lngLat.lat);
+      }
+    };
+    this.map.on('click', this.editAddPointClickListener);
+  }
+
+  private detachEditAddPointClickListener(): void {
+    if (this.map && this.editAddPointClickListener) {
+      this.map.off('click', this.editAddPointClickListener);
+    }
+    this.editAddPointClickListener = null;
   }
 
   /** Registers the 'zoomend' listener that re-derives the anchor set when the zoom changes. */
@@ -790,11 +885,15 @@ export class TrailDrawController {
 
   private doTeardown(): void {
     this.detachEditDoubleClickListener();
+    this.detachEditAddPointClickListener();
     this.detachEditZoomListener();
     this.editingFeatureId = null;
     this.editFullCoordinates = null;
     this.editAnchorIndices = null;
     this.editWaypointIndices = null;
+    this.trailCreatorService.setAddingRoutePoint(false);
+    this.trailCreatorService.setEditRoutePoints([]);
+    this.trailCreatorService.setRoutePointEditing(false);
     this.abortEditRouting();
     this.resetRoutingPreview();
     if (this.map && this.routedPreviewStyleListener) {
@@ -868,6 +967,7 @@ export class TrailDrawController {
       }
       this.trailCreatorService.setCoordinates(coordinates.slice());
       this.trailCreatorService.setWaypoints([]);
+      this.trailCreatorService.setDrawingRoutePoints([]);
     } catch (err) {
       logger.error('TrailDrawController snapshot read failed:', err);
     }
@@ -883,6 +983,7 @@ export class TrailDrawController {
       this.resetRoutingPreview();
       this.trailCreatorService.setCoordinates([]);
       this.trailCreatorService.setWaypoints([]);
+      this.trailCreatorService.setDrawingRoutePoints([]);
       return;
     }
     const prior = this.routedWaypoints;
@@ -974,6 +1075,7 @@ export class TrailDrawController {
   private publishRoutedPreview(): void {
     const preview = this.buildRoutedPreview();
     this.trailCreatorService.setCoordinates(preview.coordinates, preview.elevations);
+    this.trailCreatorService.setDrawingRoutePoints(preview.waypoints);
     // A partly failed/pending route must not persist waypoint indices: it contains one or more
     // straight segments and therefore is not a fully provider-routed route.
     this.trailCreatorService.setWaypoints(
@@ -1015,6 +1117,19 @@ export class TrailDrawController {
         hasCompleteElevations && elevations.length === coordinates.length ? elevations : undefined,
       waypoints,
     };
+  }
+
+  /** Maps each routed waypoint to its vertex in the current dense preview geometry. */
+  private routedPreviewWaypointIndices(): number[] {
+    if (this.routedWaypoints.length < 2) return [];
+    const indices = [0];
+    let coordinateIndex = 0;
+    for (let index = 0; index < this.routedWaypoints.length - 1; index++) {
+      // A missing segment is rendered as its two waypoint endpoints by buildRoutedPreview.
+      coordinateIndex += (this.routedSegments[index]?.coordinates.length ?? 2) - 1;
+      indices.push(coordinateIndex);
+    }
+    return indices;
   }
 
   /** Creates or refreshes the MapLibre-owned routed line, including after a style switch. */
@@ -1118,6 +1233,7 @@ export class TrailDrawController {
       this.editFullCoordinates = display.slice();
       this.editAnchorIndices = display.map((_, i) => i);
     }
+    this.trailCreatorService.setEditRoutePoints(display.slice());
     this.trailCreatorService.setCoordinates(this.editFullCoordinates.slice());
   }
 
@@ -1204,6 +1320,7 @@ export class TrailDrawController {
       this.editFullCoordinates = coordinates;
       this.editWaypointIndices = waypointIndices;
       this.editAnchorIndices = waypointIndices;
+      this.trailCreatorService.setEditRoutePoints(routedWaypoints);
       this.trailCreatorService.setCoordinates(coordinates);
       this.trailCreatorService.setWaypoints(routedWaypoints);
       this.draw?.updateFeatureGeometry(this.editingFeatureId, {
@@ -1215,6 +1332,7 @@ export class TrailDrawController {
       this.editFullCoordinates = previousCoordinates;
       this.editWaypointIndices = previousWaypointIndices;
       this.editAnchorIndices = previousWaypointIndices;
+      this.trailCreatorService.setEditRoutePoints(previousWaypoints);
       this.trailCreatorService.setCoordinates(previousCoordinates);
       this.trailCreatorService.setWaypoints(previousWaypoints);
       this.draw?.updateFeatureGeometry(this.editingFeatureId, {

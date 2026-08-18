@@ -40,6 +40,7 @@ import { DataRefreshService } from '../shared/data-refresh.service';
 import { GpxExportService } from '../shared/gpx-export.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { SPEED_COLORS, buildSpeedSegments } from '../shared/speed-segments';
+import { SpeedLegendComponent } from '../shared/speed-legend.component';
 
 function dayCount(a: string, b: string): number {
   const d1 = new Date(a);
@@ -50,7 +51,7 @@ function dayCount(a: string, b: string): number {
 
 @Component({
   selector: 'app-trail-detail-panel',
-  imports: [IconComponent, RouteSparklineComponent, ElevationProfileComponent],
+  imports: [IconComponent, RouteSparklineComponent, ElevationProfileComponent, SpeedLegendComponent],
   templateUrl: './trail-detail-panel.component.html',
   styleUrl: './trail-detail-panel.component.scss',
 })

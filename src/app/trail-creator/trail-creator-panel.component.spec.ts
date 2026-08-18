@@ -25,6 +25,11 @@ describe('TrailCreatorPanelComponent', () => {
       routingEnabled: boolean;
       routingProfileId: import('./routing/routing.models').RoutingProfileId;
       routingPendingSegments: number;
+      routeWaypoints: [number, number][];
+      addingRoutePoint: boolean;
+      routePointsEditable: boolean;
+      hideOtherRoutes: boolean;
+      editing: boolean;
     }>,
   ): void {
     for (const [k, v] of Object.entries(inputs)) {
@@ -217,6 +222,16 @@ describe('TrailCreatorPanelComponent', () => {
       expect(reachedMap).not.toHaveBeenCalled();
     });
 
+    it('does not steal focus from the profile selector after the route-name autofocus', () => {
+      setInputAndRender({ isDirty: true, canSave: true, routingEnabled: true });
+      const profile = routingProfile();
+
+      profile.focus();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(profile);
+    });
+
     it('hides the profile selector when routing is off', () => {
       setInputAndRender({ canSave: true, routingEnabled: false });
       expect(
@@ -229,6 +244,17 @@ describe('TrailCreatorPanelComponent', () => {
       expect((fixture.nativeElement as HTMLElement).textContent).toMatch(/routing…/i);
     });
 
+    it('emits route-visibility changes', () => {
+      const visibilitySpy = vi.spyOn(component.hideOtherRoutesChange, 'emit');
+      const toggle = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '[aria-label="Hide other routes while planning"]',
+      )!;
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event('change'));
+
+      expect(visibilitySpy).toHaveBeenCalledWith(true);
+    });
+
     it('emits sport changes so the host can derive a new default profile', () => {
       setInputAndRender({ isDirty: true, canSave: true });
       const sportSpy = vi.spyOn(component.sportTypeChange, 'emit');
@@ -239,6 +265,99 @@ describe('TrailCreatorPanelComponent', () => {
       sport.dispatchEvent(new Event('change'));
 
       expect(sportSpy).toHaveBeenCalledWith('Ride');
+    });
+
+    it('lists routed edit points and protects the start and finish from removal', () => {
+      setInputAndRender({
+        editing: true,
+        routingEnabled: true,
+        routeWaypoints: [
+          [19.9, 50.0],
+          [19.91, 50.01],
+          [19.92, 50.02],
+        ],
+      });
+
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelectorAll('.creator-route-points__list li')).toHaveLength(3);
+      expect(root.querySelectorAll('[aria-label^="Remove route point"]')).toHaveLength(1);
+      expect(root.textContent).toMatch(/start/i);
+      expect(root.textContent).toMatch(/finish/i);
+    });
+
+    it('shows live snapped points while drawing and lets an intermediate point be removed', () => {
+      setInputAndRender({
+        editing: false,
+        routingEnabled: true,
+        routeWaypoints: [
+          [19.9, 50.0],
+          [19.91, 50.01],
+          [19.92, 50.02],
+        ],
+      });
+
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelectorAll('.creator-route-points__list li')).toHaveLength(3);
+      expect(root.querySelector('.creator-route-points__add')).toBeNull();
+      const removeSpy = vi.spyOn(component.removeRoutePoint, 'emit');
+      (root.querySelector('[aria-label="Remove route point 2"]') as HTMLButtonElement).click();
+      expect(removeSpy).toHaveBeenCalledWith(1);
+      expect(root.textContent).toMatch(/click the map to add points/i);
+    });
+
+    it('labels only the final route point as Finish', () => {
+      setInputAndRender({
+        editing: false,
+        routingEnabled: true,
+        routeWaypoints: [
+          [19.9, 50.0],
+          [19.91, 50.01],
+          [19.92, 50.02],
+        ],
+      });
+
+      const labels = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll('.creator-route-points__list small'),
+      ).map((element) => element.textContent?.trim());
+      expect(labels).toEqual(['Start', 'Waypoint', 'Finish']);
+    });
+
+    it('emits add and remove route-point actions', () => {
+      setInputAndRender({
+        editing: true,
+        routingEnabled: true,
+        routeWaypoints: [
+          [19.9, 50.0],
+          [19.91, 50.01],
+          [19.92, 50.02],
+        ],
+      });
+      const addSpy = vi.spyOn(component.addRoutePoint, 'emit');
+      const removeSpy = vi.spyOn(component.removeRoutePoint, 'emit');
+      const root = fixture.nativeElement as HTMLElement;
+
+      (root.querySelector('.creator-route-points__add') as HTMLButtonElement).click();
+      (root.querySelector('[aria-label="Remove route point 2"]') as HTMLButtonElement).click();
+
+      expect(addSpy).toHaveBeenCalledOnce();
+      expect(removeSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('keeps the Create Route title while enabling point editing for an unsaved draft', () => {
+      setInputAndRender({
+        editing: false,
+        routePointsEditable: true,
+        routingEnabled: true,
+        routeWaypoints: [
+          [19.9, 50.0],
+          [19.91, 50.01],
+          [19.92, 50.02],
+        ],
+      });
+
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.textContent).toMatch(/create route/i);
+      expect(root.querySelector('.creator-route-points__add')).not.toBeNull();
     });
   });
 

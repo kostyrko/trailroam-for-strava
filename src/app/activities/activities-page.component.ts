@@ -78,6 +78,8 @@ import { SPORT_TYPE_EMOJI, sportTypeEmoji } from '../shared/activity-display';
 import { SavedPlacesService } from '../map/saved-places.service';
 import { SavePlaceDialog, type SavePlaceDialogData } from '../shared/save-place-dialog.component';
 import { LogbookNavComponent, type LogbookNavItem } from './logbook-nav.component';
+import { SpeedLegendComponent } from '../shared/speed-legend.component';
+import { ExtensionBridgeService } from '../extension/extension-bridge.service';
 import { TrailsService } from '../storage/trails.service';
 import { MapLibreService } from '../map/maplibre.service';
 import { BasemapProviderService, AVAILABLE_PROVIDERS } from '../map/basemap-provider.service';
@@ -217,6 +219,7 @@ function routeStatusLabel(status: string): string {
     ActivitiesSourceFilterComponent,
     ActivitiesSelectedActionsComponent,
     LogbookNavComponent,
+    SpeedLegendComponent,
   ],
   templateUrl: './activities-page.component.html',
   styleUrl: './activities-page.component.scss',
@@ -237,6 +240,7 @@ export class ActivitiesPageComponent {
   protected readonly trailsService = inject(TrailsService);
   private readonly mapLibreService = inject(MapLibreService);
   private readonly basemapProviderService = inject(BasemapProviderService);
+  private readonly bridge = inject(ExtensionBridgeService);
 
   /** Tabbed view state for the Logbook page. */
   protected readonly logbookView = signal<string>('activities');
@@ -1466,13 +1470,7 @@ export class ActivitiesPageComponent {
   protected openOnStrava(event: MouseEvent, activity: ActivityRecord): void {
     event.stopPropagation();
     this.openMenuId.set(null);
-    const url = `https://www.strava.com/activities/${activity.providerActivityId}`;
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url });
-    } else {
-      window.open(url, '_blank');
-    }
+    this.bridge.openExternal(`https://www.strava.com/activities/${activity.providerActivityId}`);
   }
 
   protected async downloadGpx(event: MouseEvent, activity: ActivityRecord): Promise<void> {
@@ -1801,10 +1799,7 @@ export class ActivitiesPageComponent {
   }
 
   protected startSync(): void {
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
   }
 
   protected readonly computeSpeed = computeSpeed;

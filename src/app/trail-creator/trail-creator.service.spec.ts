@@ -255,6 +255,42 @@ describe('TrailCreatorService', () => {
       service.begin('linestring');
       expect(service.waypoints()).toEqual([]);
     });
+
+    it('keeps live drawing points visible independently from persisted waypoint metadata', () => {
+      const drawingPoints: [number, number][] = [
+        [1, 2],
+        [3, 4],
+      ];
+      const editPoints: [number, number][] = [
+        [1, 2],
+        [2, 3],
+        [3, 4],
+      ];
+      service.setDrawingRoutePoints(drawingPoints);
+      service.setEditRoutePoints(editPoints);
+
+      expect(service.isRoutePointEditing()).toBe(false);
+      expect(service.routePoints()).toEqual(drawingPoints);
+
+      service.setRoutePointEditing(true);
+      expect(service.routePoints()).toEqual(editPoints);
+
+      service.clear();
+      expect(service.isRoutePointEditing()).toBe(false);
+      expect(service.routePoints()).toEqual([]);
+    });
+
+    it('hides other routes only for the active creator session', () => {
+      service.setHideOtherRoutes(true);
+      expect(service.hideOtherRoutes()).toBe(true);
+
+      service.clear();
+      expect(service.hideOtherRoutes()).toBe(false);
+
+      service.setHideOtherRoutes(true);
+      service.reset();
+      expect(service.hideOtherRoutes()).toBe(false);
+    });
   });
 
   describe('setCoordinates() provider elevations (T-223)', () => {

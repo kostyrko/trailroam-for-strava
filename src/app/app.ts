@@ -142,10 +142,7 @@ export class App {
 
   protected openReleaseNotes(): void {
     this.appMenuOpen.set(false);
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: environment.releaseNotesUrl });
-    }
+    this.bridge.openExternal(environment.releaseNotesUrl);
   }
 
   protected reportBug(): void {
@@ -157,10 +154,7 @@ export class App {
 
   protected openDocs(): void {
     this.appMenuOpen.set(false);
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: environment.docsUrl });
-    }
+    this.bridge.openExternal(environment.docsUrl);
   }
 
   protected openDonate(): void {
@@ -197,10 +191,7 @@ export class App {
     this.closeSyncMenu();
     this.resetCounters();
     this.dataRefresh.startSync('Syncing...');
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
   }
 
   protected syncMissingRoutes(): void {
@@ -208,10 +199,7 @@ export class App {
     this.syncSummary.set(null);
     this.resetCounters();
     this.dataRefresh.startSync('Syncing missing routes...');
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSyncMissing=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSyncMissing=true');
   }
 
   protected async clearAndResync(): Promise<void> {
@@ -427,21 +415,16 @@ export class AboutDialog {
   protected readonly appName = environment.appName;
   protected readonly appDescription = environment.appDescription;
   protected licensesOpen = false;
+  private readonly bridge = inject(ExtensionBridgeService);
 
   constructor(@Inject(MAT_DIALOG_DATA) protected readonly data: { version: string }) {}
 
   protected openRepo(): void {
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: environment.repoUrl });
-    }
+    this.bridge.openExternal(environment.repoUrl);
   }
 
   protected openUpdates(): void {
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: environment.releaseNotesUrl });
-    }
+    this.bridge.openExternal(environment.releaseNotesUrl);
   }
 }
 
@@ -494,14 +477,12 @@ export class AboutDialog {
 export class ReleaseDialog {
   readonly repositories = inject(TRAILROAM_REPOSITORIES);
   private readonly dialogRef = inject<MatDialogRef<ReleaseDialog>>(MatDialogRef);
+  private readonly bridge = inject(ExtensionBridgeService);
 
   constructor(@Inject(MAT_DIALOG_DATA) protected readonly data: { version: string; appName: string; dbVersion: number; latestDbVersion: number; schemaOutdated: boolean }) {}
 
   protected openReleaseNotes(): void {
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: environment.releaseNotesUrl });
-    }
+    this.bridge.openExternal(environment.releaseNotesUrl);
   }
 
   protected clearAndResync(): void {
@@ -514,10 +495,7 @@ export class ReleaseDialog {
       ]);
       this.dialogRef.close();
       await new Promise((r) => setTimeout(r, 200));
-      const c = (globalThis as any).chrome;
-      if (c?.tabs?.create) {
-        c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-      }
+      this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
     })();
   }
 

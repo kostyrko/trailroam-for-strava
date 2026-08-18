@@ -24,6 +24,7 @@ describe('TrailCreatorPanelComponent', () => {
       autoCompactWhileDrawing: boolean;
       routingEnabled: boolean;
       routingProfileId: import('./routing/routing.models').RoutingProfileId;
+      routingPendingSegments: number;
     }>,
   ): void {
     for (const [k, v] of Object.entries(inputs)) {
@@ -221,6 +222,11 @@ describe('TrailCreatorPanelComponent', () => {
       expect(
         (fixture.nativeElement as HTMLElement).querySelector('#creator-routing-profile'),
       ).toBeNull();
+    });
+
+    it('announces routing while provider segments are pending', () => {
+      setInputAndRender({ routingEnabled: true, routingPendingSegments: 1 });
+      expect((fixture.nativeElement as HTMLElement).textContent).toMatch(/routing…/i);
     });
 
     it('emits sport changes so the host can derive a new default profile', () => {

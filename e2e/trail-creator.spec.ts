@@ -139,9 +139,11 @@ test.describe('Trail Creator flow', () => {
     await page.getByRole('button', { name: 'Create a planned route' }).click();
     // The panel is lazy-loaded via @defer (when creatorMode()), so its chunk fetches on first
     // entry. Wait for content inside the panel — not just the host element — to confirm the chunk
-    // loaded and rendered. Drawing-mode indicator + empty-state copy before any waypoint is drawn.
-    await expect(page.getByText(/polyline \(point-to-point\)/i)).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText(/start drawing on the map/i)).toBeVisible({ timeout: 5000 });
+    // loaded and rendered. The panel's accessible name and onboarding instruction are stable
+    // user-visible contracts before any waypoint is drawn.
+    const creatorPanel = page.getByRole('region', { name: 'Create route panel' });
+    await expect(creatorPanel).toBeVisible({ timeout: 10000 });
+    await expect(creatorPanel.getByText(/click on the map to start drawing your route/i)).toBeVisible();
 
     // Draw a small route: click twice on the map canvas to place two waypoints. Terra Draw reacts
     // to MapLibre click events dispatched from the canvas. Click toward the centre-right of the
@@ -151,14 +153,13 @@ test.describe('Trail Creator flow', () => {
     await canvas.click({ position: { x: 420, y: 160 } });
     await canvas.click({ position: { x: 500, y: 220 } });
 
-    // The live point-count readout should now reflect at least two points. The Points stat renders
-    // "Points" + the value, so match the value within that text.
+    // The live point-count readout should now reflect at least two points.
     const pointsStat = page.locator('app-trail-creator-panel .creator-stat').nth(1);
-    await expect(pointsStat).toContainText(/Points\s*[2-9]/, { timeout: 8000 });
+    await expect(pointsStat).toContainText(/Waypoints\s*[2-9]/, { timeout: 8000 });
 
     // Name the route and save.
     await page.locator('#creator-name').fill('E2E Test Loop');
-    await page.getByRole('button', { name: 'Save planned route' }).click();
+    await page.getByRole('button', { name: 'Save Route' }).click();
 
     // On save the creator exits and the route renders on the map. The panel unmounts and the
     // pencil button reappears, signalling creator mode has ended cleanly.

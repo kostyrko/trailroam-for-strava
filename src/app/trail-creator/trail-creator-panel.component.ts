@@ -65,6 +65,8 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   readonly routingEnabled = input(true);
   /** The selectable routing profile; the host derives its initial value from the sport type. */
   readonly routingProfileId = input<RoutingProfileId>('trekking');
+  /** Number of requested route segments which have not yet returned from the provider. */
+  readonly routingPendingSegments = input(0);
 
   /**
    * Whether the host wants the panel to auto-collapse to the compact pill while the user is

@@ -3,8 +3,8 @@
 
 // The panel is a floating, draggable window. The `appDraggable` directive (applied by the host,
 // MapPage) positions it absolutely inside the map container, clamps it to that container and
-// persists its position. Base z-index (45) keeps it above map layers but below the fixed right
-// toolbar / filter overlays, preserving the pre-existing stacking order.
+// persists its position. It must sit above MapLibre controls (z-index 150), otherwise the
+// attribution control can intercept the Save button when the panel body scrolls on short maps.
 :host {
   display: flex;
   flex-direction: column;
@@ -13,7 +13,7 @@
   max-width: 100%;
   position: absolute;
   width: 320px;
-  z-index: 45;
+  z-index: 175;
 }
 
 // Collapsed: shrink the floating window to just the compact pill so it hugs the route instead of

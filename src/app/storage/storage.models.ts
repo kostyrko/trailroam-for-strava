@@ -118,6 +118,8 @@ export interface SettingsRecord {
   dismissedLocalDataNoticeAt?: string;
   autoFilterHintCount?: number;
   mapExplorerPanelExpanded?: boolean;
+  /** Explicit routing-profile choices, remembered separately for each selected sport type. */
+  routingProfileBySportType?: Record<string, string>;
   lastSeenVersion?: string;
   createdAt: string;
   updatedAt: string;

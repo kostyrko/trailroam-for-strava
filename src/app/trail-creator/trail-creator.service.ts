@@ -141,6 +141,8 @@ export class TrailCreatorService {
   private readonly _routingEnabled = signal<boolean>(true);
   /** Routing profile for the session; T-225 syncs it from the chosen sport type. */
   private readonly _routingProfileId = signal<RoutingProfileId>('trekking');
+  /** Number of provider segments currently being resolved for draw or edit mode. */
+  private readonly _routingPendingSegments = signal<number>(0);
   /**
    * Elevation profile attached 1:1 to the in-progress geometry by the routing provider, or
    * `null`. Invalidated by any geometry update that arrives without fresh elevations.
@@ -157,6 +159,8 @@ export class TrailCreatorService {
   readonly routingEnabled = this._routingEnabled.asReadonly();
   /** Routing profile used while the creator session routes segments. */
   readonly routingProfileId = this._routingProfileId.asReadonly();
+  /** Number of route segments currently waiting for the routing provider. */
+  readonly routingPendingSegments = this._routingPendingSegments.asReadonly();
 
   /** True while the creator is editing an existing planned route (vs. creating a new one). */
   readonly isEditing = computed(() => this._editingRoute() !== null);
@@ -190,6 +194,7 @@ export class TrailCreatorService {
     this._coordinates.set([]);
     this._waypoints.set([]);
     this._routeElevations.set(null);
+    this._routingPendingSegments.set(0);
     this._canUndo.set(false);
     this._mode.set(mode);
     this._editingRoute.set(null);
@@ -243,6 +248,11 @@ export class TrailCreatorService {
     this._routingProfileId.set(profile);
   }
 
+  /** Updates the visible routing-progress state; the controller owns request lifecycles. */
+  setRoutingPendingSegments(count: number): void {
+    this._routingPendingSegments.set(Math.max(0, Math.floor(count)));
+  }
+
   /**
    * Updates whether undo is available. Called by the draw controller from Terra Draw's history
    * listener whenever the undo stack changes.
@@ -260,6 +270,7 @@ export class TrailCreatorService {
     this._coordinates.set([]);
     this._waypoints.set([]);
     this._routeElevations.set(null);
+    this._routingPendingSegments.set(0);
     this._canUndo.set(false);
   }
 
@@ -273,6 +284,7 @@ export class TrailCreatorService {
     this._coordinates.set([]);
     this._waypoints.set([]);
     this._routeElevations.set(null);
+    this._routingPendingSegments.set(0);
     this._canUndo.set(false);
     this._editingRoute.set(null);
   }

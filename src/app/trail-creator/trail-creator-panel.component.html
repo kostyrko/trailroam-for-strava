@@ -41,7 +41,11 @@
         <div>
           <span class="creator-routing__label">Follow trails</span>
           <p class="creator-routing__hint">
-            @if (routingControlsDisabled) {
+            @if (routingPendingSegments() > 0) {
+              <span class="creator-routing__pending" aria-live="polite">
+                Routing…
+              </span>
+            } @else if (routingControlsDisabled) {
               Add a second waypoint to turn trail following on or off.
             } @else {
               Route new segments over the trail network.

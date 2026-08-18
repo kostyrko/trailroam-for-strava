@@ -78,6 +78,7 @@ import { DraggableDirective } from '../shared/draggable.directive';
 import { TrailCreatorService } from '../trail-creator/trail-creator.service';
 import { TrailDrawController } from '../trail-creator/trail-draw.controller';
 import { RoutingService } from '../trail-creator/routing/routing.service';
+import { RoutingPreferencesService } from '../trail-creator/routing/routing-preferences.service';
 import type { RoutingProfileId } from '../trail-creator/routing/routing.models';
 import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
 import type { PlannedRouteRecord } from '../storage/storage.models';
@@ -130,6 +131,7 @@ export class MapPage implements AfterViewInit {
   private readonly geocodingService = inject(GeocodingService);
   protected readonly trailsService = inject(TrailsService);
   protected readonly trailCreatorService = inject(TrailCreatorService);
+  private readonly routingPreferences = inject(RoutingPreferencesService);
   private readonly trailDrawController = inject(TrailDrawController);
   private readonly routingService = inject(RoutingService);
 
@@ -211,6 +213,8 @@ export class MapPage implements AfterViewInit {
    * the map, route click-selection is suppressed, and the draw controller is bound to the map.
    */
   protected readonly creatorMode = signal(false);
+  /** Sport currently selected in the creator panel; used to scope profile preferences. */
+  private readonly creatorSportType = signal('Ride');
 
   /** Cleanup for the window Esc listener installed while the creator is open; null when inactive. */
   private creatorKeyCleanup: (() => void) | null = null;
@@ -1195,6 +1199,8 @@ export class MapPage implements AfterViewInit {
     try {
       await this.trailDrawController.init(map);
       this.trailCreatorService.begin('linestring');
+      this.creatorSportType.set('Ride');
+      await this.applyRoutingProfileForSport('Ride');
       this.trailDrawController.start('linestring');
       this.creatorMode.set(true);
       this.registerCreatorKeyHandler();
@@ -1244,6 +1250,8 @@ export class MapPage implements AfterViewInit {
     try {
       await this.trailDrawController.init(map);
       this.trailCreatorService.beginEdit(route);
+      this.creatorSportType.set(route.sportType);
+      await this.applyRoutingProfileForSport(route.sportType);
       this.trailDrawController.startEdit(route.coordinates, route.waypointIndices);
       this.creatorMode.set(true);
       this.registerCreatorKeyHandler();
@@ -1330,14 +1338,34 @@ export class MapPage implements AfterViewInit {
     this.trailDrawController.setRoutingEnabled(enabled);
   }
 
-  /** Applies an explicit routing-profile choice to future segments. */
+  /** Applies and remembers an explicit routing-profile choice for the selected sport. */
   protected onCreatorRoutingProfileChange(profile: RoutingProfileId): void {
     this.trailDrawController.setRoutingProfile(profile);
+    void this.routingPreferences
+      .saveProfileForSportType(this.creatorSportType(), profile)
+      .catch((err) => logger.warn('Could not save routing profile preference:', err));
   }
 
-  /** Re-derives the profile whenever the route's selected sport type changes. */
-  protected onCreatorSportTypeChange(sportType: string): void {
-    this.trailDrawController.setRoutingProfile(this.routingService.profileForSportType(sportType));
+  /** Restores a saved profile override whenever the route's selected sport type changes. */
+  protected async onCreatorSportTypeChange(sportType: string): Promise<void> {
+    this.creatorSportType.set(sportType);
+    await this.applyRoutingProfileForSport(sportType);
+  }
+
+  private async applyRoutingProfileForSport(sportType: string): Promise<void> {
+    const fallback = this.routingService.profileForSportType(sportType);
+    try {
+      const profile = await this.routingPreferences.profileForSportType(sportType, fallback);
+      // A newer sport selection may have completed while settings were being read.
+      if (this.creatorSportType() === sportType) {
+        this.trailDrawController.setRoutingProfile(profile);
+      }
+    } catch (err) {
+      logger.warn('Could not load routing profile preference:', err);
+      if (this.creatorSportType() === sportType) {
+        this.trailDrawController.setRoutingProfile(fallback);
+      }
+    }
   }
 
   /** User clicked Save in the panel. Delegates persistence to the service. */

@@ -69,6 +69,13 @@ function validateSettingsRecord(value: unknown): value is SettingsRecord {
   if (value['mapProvider'] !== 'openfreemap') return false;
   if (!isString(value['createdAt'])) return false;
   if (!isString(value['updatedAt'])) return false;
+  const routingProfiles = value['routingProfileBySportType'];
+  if (
+    routingProfiles !== undefined &&
+    (!isObject(routingProfiles) || !Object.values(routingProfiles).every(isString))
+  ) {
+    return false;
+  }
   return true;
 }
 

@@ -891,6 +891,7 @@ describe('TrailDrawController', () => {
         [0, 0],
         [1, 0],
         [2, 0],
+        [3, 0],
       ];
       mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
       controller.startEdit(coords);
@@ -901,20 +902,119 @@ describe('TrailDrawController', () => {
           [0, 0],
           [1, 1],
           [2, 0],
+          [3, 0],
         ]),
       );
       const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
       change();
 
-      expect(routeSegment).toHaveBeenCalledWith([0, 0], [1, 1], 'trekking');
-      expect(routeSegment).toHaveBeenCalledWith([1, 1], [2, 0], 'trekking');
+      expect(routeSegment).toHaveBeenCalledTimes(2);
+      expect(routeSegment).toHaveBeenCalledWith(
+        [0, 0],
+        [1, 1],
+        'trekking',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(routeSegment).toHaveBeenCalledWith(
+        [1, 1],
+        [2, 0],
+        'trekking',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
       await vi.waitFor(() =>
         expect(trailCreatorService.waypoints()).toEqual([
           [0, 0],
           [1, 1],
           [2, 0],
+          [3, 0],
         ]),
       );
+    });
+
+    it('re-routes the current edited route when its profile changes', async () => {
+      await controller.init(makeMockMap());
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+      controller.startEdit(coords, [0, 1, 2]);
+
+      controller.setRoutingProfile('fastbike');
+
+      await vi.waitFor(() => expect(routeSegment).toHaveBeenCalledTimes(2));
+      expect(routeSegment).toHaveBeenCalledWith(
+        [0, 0],
+        [1, 0],
+        'fastbike',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(routeSegment).toHaveBeenCalledWith(
+        [1, 0],
+        [2, 0],
+        'fastbike',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
+
+    it('ignores a stale edit-routing response after a newer waypoint drag', async () => {
+      await controller.init(makeMockMap());
+      const pending: Array<{
+        resolve: (segment: { coordinates: [number, number][]; distanceMeters: number }) => void;
+      }> = [];
+      routeSegment.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            pending.push({ resolve });
+          }),
+      );
+      const coords: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', coords));
+      controller.startEdit(coords, [0, 1, 2]);
+      const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [1, 1],
+          [2, 0],
+        ]),
+      );
+      change();
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [1, 2],
+          [2, 0],
+        ]),
+      );
+      change();
+
+      expect(routeSegment).toHaveBeenCalledTimes(4);
+      pending[2].resolve({ coordinates: [[0, 0], [1, 2]], distanceMeters: 1 });
+      pending[3].resolve({ coordinates: [[1, 2], [2, 0]], distanceMeters: 1 });
+      await vi.waitFor(() =>
+        expect(trailCreatorService.waypoints()).toEqual([
+          [0, 0],
+          [1, 2],
+          [2, 0],
+        ]),
+      );
+
+      pending[0].resolve({ coordinates: [[0, 0], [1, 1]], distanceMeters: 1 });
+      pending[1].resolve({ coordinates: [[1, 1], [2, 0]], distanceMeters: 1 });
+      await Promise.resolve();
+
+      expect(trailCreatorService.waypoints()).toEqual([
+        [0, 0],
+        [1, 2],
+        [2, 0],
+      ]);
     });
 
     it('keeps edits direct after Follow trails is disabled', async () => {

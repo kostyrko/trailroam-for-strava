@@ -61,12 +61,10 @@ import { ActivitiesSelectedActionsComponent } from './activities-selected-action
 import { ActivitiesTableComponent } from './activities-table.component';
 import { LogbookPlacesTabComponent } from './logbook-places-tab.component';
 import { LogbookAllTabComponent } from './logbook-all-tab.component';
-import { RouteSparklineComponent } from './route-sparkline.component';
 import { ActivityDetailPanelComponent } from './activity-detail-panel.component';
 import { TrailDetailPanelComponent } from '../map/trail-detail-panel.component';
 import { toLogbookSidebarTrailItem } from './logbook-trail.adapter';
 import type { MapRouteFeature } from '../map/mock-routes';
-import { ElevationProfileComponent } from '../map/elevation-profile.component';
 import {
   type ActivityCategory,
   type ActivityRecord,
@@ -84,17 +82,8 @@ import { SPORT_TYPE_EMOJI, sportTypeEmoji } from '../shared/activity-display';
 import { SavedPlacesService } from '../map/saved-places.service';
 import { SavePlaceDialog, type SavePlaceDialogData } from '../shared/save-place-dialog.component';
 import { LogbookNavComponent, type LogbookNavItem } from './logbook-nav.component';
-import { SpeedLegendComponent } from '../shared/speed-legend.component';
-import { StatTileComponent } from '../shared/stat-tile.component';
 import { ExtensionBridgeService } from '../extension/extension-bridge.service';
 import { TrailsService } from '../storage/trails.service';
-import { MapLibreService } from '../map/maplibre.service';
-import { MapControlsService } from '../map/map-controls.service';
-import { SpeedRouteRendererService } from '../map/speed-route-renderer.service';
-import { BasemapProviderService, AVAILABLE_PROVIDERS } from '../map/basemap-provider.service';
-import type { BasemapProviderConfig } from '../map/basemap-provider';
-import type { GeoJSONSource } from 'maplibre-gl';
-import type { Map as MapLibreMap } from 'maplibre-gl';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100];
 
@@ -219,10 +208,8 @@ function routeStatusLabel(status: string): string {
   selector: 'app-activities-page',
   imports: [
     LoadingSpinnerComponent,
-    RouteSparklineComponent,
     ActivityDetailPanelComponent,
     TrailDetailPanelComponent,
-    ElevationProfileComponent,
     IconComponent,
     ActivitiesToolbarComponent,
     ActivitiesStatsComponent,
@@ -232,8 +219,6 @@ function routeStatusLabel(status: string): string {
     LogbookPlacesTabComponent,
     LogbookAllTabComponent,
     LogbookNavComponent,
-    SpeedLegendComponent,
-    StatTileComponent,
   ],
   templateUrl: './activities-page.component.html',
   styleUrl: './activities-page.component.scss',
@@ -252,10 +237,6 @@ export class ActivitiesPageComponent {
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly trailsService = inject(TrailsService);
-  private readonly mapLibreService = inject(MapLibreService);
-  private readonly mapControls = inject(MapControlsService);
-  private readonly speedRouteRenderer = inject(SpeedRouteRendererService);
-  private readonly basemapProviderService = inject(BasemapProviderService);
   private readonly bridge = inject(ExtensionBridgeService);
 
   /** Tabbed view state for the Logbook page. */
@@ -287,8 +268,8 @@ export class ActivitiesPageComponent {
   /** Trail expand/collapse session state. */
   protected readonly expandedTrailIds = signal<Set<string>>(new Set());
   protected readonly selectedTrail = signal<TrailRecord | null>(null);
+  protected readonly trailMapExpanded = signal(false);
   /** Temporary parity switch for migrating the Logbook Trail Detail panel. */
-  protected readonly useSharedTrailDetailPanel = signal(false);
   protected readonly selectedTrailPanelItem = computed(() => {
     const trail = this.selectedTrail();
     const activities = this.activities();
@@ -322,17 +303,6 @@ export class ActivitiesPageComponent {
     return dists && dists.length > 0 ? dists[dists.length - 1] : undefined;
   });
 
-  /* ── Mini map for trail detail panel ──────────── */
-
-  private readonly trailMiniMapContainer =
-    viewChild<ElementRef<HTMLDivElement>>('trailMiniMapContainer');
-  private trailMapInstance: MapLibreMap | null = null;
-  private readonly trailMapReady = signal(false);
-  protected readonly trailMapExpanded = signal(false);
-  protected readonly trailSpeedLegend = signal(false);
-  protected readonly trailLayerMenuOpen = signal(false);
-  protected readonly trailActiveLayerId = signal('openfreemap');
-  protected readonly AVAILABLE_PROVIDERS = AVAILABLE_PROVIDERS;
 
   /**
    * Set of all activity IDs that belong to any trail. These activities are hidden behind
@@ -1148,9 +1118,6 @@ export class ActivitiesPageComponent {
       if (!target?.closest('.toolbar-select') && !target?.closest('.drp-overlay')) {
         this.closeAllMenus();
       }
-      if (!target?.closest('.tdp-layer-menu') && !target?.closest('.tdp-minimap__btn')) {
-        this.trailLayerMenuOpen.set(false);
-      }
     });
     this.dataRefresh.refresh$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1175,27 +1142,6 @@ export class ActivitiesPageComponent {
       }
     });
 
-    /* ── Trail mini map lifecycle ──────────────── */
-    effect(() => {
-      const trail = this.selectedTrail();
-      const ready = this.trailMapReady();
-
-      if (trail && !ready) {
-        // Container just appeared in DOM; wait for Angular to render it
-        setTimeout(() => this.initTrailMiniMap(), 0);
-      }
-
-      if (ready && this.trailMapInstance) {
-        this.renderTrailMiniMapRoutes();
-      }
-    });
-
-    // Clean up map when trail panel closes
-    effect(() => {
-      if (!this.selectedTrail() && this.trailMapReady()) {
-        this.destroyTrailMiniMap();
-      }
-    });
 
     /* ── Trail elevation geometry loader ──────────── */
     effect(() => {
@@ -2378,180 +2324,6 @@ export class ActivitiesPageComponent {
     return map;
   }
 
-  private avgSpeedMsForActivity(
-    routeCoords: [number, number][],
-    activity: ActivityRecord,
-  ): number | undefined {
-    if (activity.averageSpeedMetersPerSecond) return activity.averageSpeedMetersPerSecond;
-    if (activity.distanceMeters && activity.movingTimeSeconds)
-      return activity.distanceMeters / activity.movingTimeSeconds;
-    return undefined;
-  }
-
-  private async initTrailMiniMap(): Promise<void> {
-    if (this.trailMapReady()) return;
-    const container = this.trailMiniMapContainer()?.nativeElement;
-    if (!container) return;
-
-    const provider = this.basemapProviderService.getDefaultProvider();
-    const map = await this.mapLibreService.createMap(container, provider);
-    this.trailMapInstance = map;
-
-    map.dragPan.enable();
-    map.scrollZoom.enable();
-    map.boxZoom.enable();
-    map.doubleClickZoom.enable();
-    map.touchZoomRotate.enable();
-    map.keyboard.enable();
-
-    void this.mapControls.addDefaultControls(map);
-
-    this.trailMapReady.set(true);
-
-    const doRender = () => {
-      this.renderTrailMiniMapRoutes();
-      this.addTrailHoverPointLayer();
-    };
-    if (map.isStyleLoaded()) {
-      doRender();
-    } else {
-      map.once('load', doRender);
-    }
-  }
-
-  /* ── Elevation hover dot on trail mini map ─── */
-
-  private addTrailHoverPointLayer(): void {
-    const map = this.trailMapInstance;
-    if (!map || map.getSource('trail-hover-point')) return;
-    map.addSource('trail-hover-point', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] },
-    });
-    map.addLayer({
-      id: 'trail-hover-point-layer',
-      type: 'circle',
-      source: 'trail-hover-point',
-      paint: {
-        'circle-color': '#14211b',
-        'circle-radius': 5,
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': 2,
-      },
-    });
-  }
-
-  protected onTrailElevationHover(pos: { lng: number; lat: number } | null): void {
-    const map = this.trailMapInstance;
-    if (!map) return;
-    const source = map.getSource('trail-hover-point') as GeoJSONSource | undefined;
-    if (!source) return;
-    source.setData(
-      pos
-        ? {
-            type: 'FeatureCollection',
-            features: [
-              {
-                type: 'Feature',
-                geometry: { type: 'Point', coordinates: [pos.lng, pos.lat] },
-                properties: {},
-              },
-            ],
-          }
-        : { type: 'FeatureCollection', features: [] },
-    );
-  }
-
-  private renderTrailMiniMapRoutes(): void {
-    const map = this.trailMapInstance;
-    if (!map) return;
-
-    if (!map.isStyleLoaded()) {
-      map.once('load', () => this.renderTrailMiniMapRoutes());
-      return;
-    }
-
-    const t = this.selectedTrail();
-    if (!t) return;
-
-    const routeCoordsMap = this.getTrailRouteCoords();
-    const members = this.trailMembers(t);
-
-    // Collect all coordinates for bounds fitting
-    const allCoords: [number, number][] = [];
-
-    // Build speed-colored segments
-    let allSegments: GeoJSON.Feature<GeoJSON.LineString>[] = [];
-    for (const member of members) {
-      const coords = routeCoordsMap.get(member.id);
-      if (!coords || coords.length < 2) continue;
-      allCoords.push(...coords);
-      const avgMs = this.avgSpeedMsForActivity(coords, member);
-      if (avgMs) {
-        const segs = buildTrailSpeedSegments(coords, avgMs);
-        allSegments.push(...segs);
-      } else {
-        allSegments.push({
-          type: 'Feature',
-          properties: { speedRatio: 1 },
-          geometry: { type: 'LineString', coordinates: coords },
-        });
-      }
-    }
-
-    if (allSegments.length === 0) {
-      this.trailSpeedLegend.set(false);
-      return;
-    }
-
-    this.trailSpeedLegend.set(allSegments.length > 0);
-
-    const sourceId = 'trail-minimap-routes';
-    const lineLayerId = 'trail-minimap-line';
-    this.speedRouteRenderer.render(map, { sourceId, layerId: lineLayerId, features: allSegments });
-
-    if (allCoords.length >= 2) {
-      map.fitBounds(
-        [
-          Math.min(...allCoords.map((c) => c[0])),
-          Math.min(...allCoords.map((c) => c[1])),
-          Math.max(...allCoords.map((c) => c[0])),
-          Math.max(...allCoords.map((c) => c[1])),
-        ],
-        { padding: 10, maxZoom: 15, duration: 0 },
-      );
-    }
-  }
-
-  private destroyTrailMiniMap(): void {
-    if (this.trailMapInstance) {
-      this.trailMapInstance.remove();
-      this.trailMapInstance = null;
-    }
-    this.trailMapReady.set(false);
-    this.trailSpeedLegend.set(false);
-    this.trailMapExpanded.set(false);
-  }
-
-  protected trailToggleMapExpand(): void {
-    this.trailMapExpanded.update((v) => !v);
-    setTimeout(() => this.trailMapInstance?.resize(), 100);
-  }
-
-  protected trailToggleLayerMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.trailLayerMenuOpen.update((v) => !v);
-  }
-
-  protected trailSelectLayer(config: BasemapProviderConfig): void {
-    this.trailLayerMenuOpen.set(false);
-    if (config.id === this.trailActiveLayerId()) return;
-
-    this.trailActiveLayerId.set(config.id);
-    this.basemapProviderService.setProvider(config);
-    const map = this.trailMapInstance;
-    if (map) this.mapControls.switchBasemap(map, config, () => this.renderTrailMiniMapRoutes());
-  }
 }
 
 /**

@@ -135,6 +135,32 @@ describe('RoutingService', () => {
       expect(a).toBe(b);
     });
 
+    it('does not coalesce cancellable replacements, so aborting an older edit cannot abort the latest one', async () => {
+      const resolvers: Array<(value: RoutedSegment) => void> = [];
+      route.mockImplementation(
+        (_points: unknown, _profile: unknown, opts?: RoutingRouteOptions) =>
+          new Promise<RoutedSegment>((resolve, reject) => {
+            resolvers.push(resolve);
+            opts?.signal?.addEventListener('abort', () => reject(new RoutingError('aborted')));
+          }),
+      );
+      const firstAbort = new AbortController();
+      const secondAbort = new AbortController();
+      const first = service.routeSegment([1, 2], [3, 4], 'trekking', {
+        signal: firstAbort.signal,
+      });
+      const second = service.routeSegment([1, 2], [3, 4], 'trekking', {
+        signal: secondAbort.signal,
+      });
+
+      expect(route).toHaveBeenCalledTimes(2);
+      firstAbort.abort();
+      await expect(first).rejects.toMatchObject({ kind: 'aborted' });
+      resolvers[1](segment(88));
+
+      await expect(second).resolves.toMatchObject({ distanceMeters: 88 });
+    });
+
     it('rejects with the typed aborted failure and leaves nothing cached', async () => {
       route.mockRejectedValue(new RoutingError('aborted'));
 

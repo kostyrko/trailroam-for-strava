@@ -853,6 +853,48 @@ describe('TrailDrawController', () => {
       });
     });
 
+    it('restores the previous snapped route when its joined segment cannot be routed', async () => {
+      routeSegment.mockRejectedValue(new Error('offline'));
+      await controller.init(makeMockMap());
+      const original: [number, number][] = [
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', original));
+      controller.startEdit(original, [0, 1, 2]);
+      mockGetSnapshot.mockReturnValue(
+        snapshotLineString('feat-1', [
+          [0, 0],
+          [2, 0],
+        ]),
+      );
+
+      const change = mockOn.mock.calls.find((call) => call[0] === 'change')![1] as () => void;
+      change();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(trailCreatorService.coordinates()).toEqual([
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ]);
+      expect(trailCreatorService.editRoutePoints()).toEqual([
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ]);
+      expect(trailCreatorService.waypoints()).toEqual(original);
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString',
+        coordinates: original,
+      });
+      expect(showToast).toHaveBeenCalledWith(
+        "Couldn't follow trails for the edited segment — keeping the previous route.",
+      );
+    });
+
     it('promotes an in-progress routed draft to node-edit mode before removing an intermediate point', async () => {
       const coords: [number, number][] = [
         [0, 0],

@@ -37,7 +37,7 @@ const DEFAULT_PROFILE: RoutingProfileId = 'trekking';
  * - a direction-aware segment cache keyed by rounded endpoints + profile, so undo/redo and
  *   dragging a waypoint back to a previous position never re-fetch (direction matters — one-way
  *   roads make A→B and B→A genuinely different routes, so reversed segments re-fetch);
- * - in-flight request coalescing for identical segments;
+ * - in-flight request coalescing for identical non-cancellable segments;
  * - `AbortSignal` forwarding so a superseded click cancels its predecessor's request.
  *
  * Failures surface as typed `RoutingError`s and are never cached.
@@ -72,9 +72,14 @@ export class RoutingService {
     if (cached) {
       return cached;
     }
-    const inFlight = this.inFlightSegments.get(key);
-    if (inFlight) {
-      return inFlight;
+    // A replacement edit must never inherit an older request's AbortSignal. Cancellable calls
+    // therefore skip in-flight coalescing: each active edit owns and can safely cancel its own
+    // provider request. Completed results still populate the normal segment cache.
+    if (!opts?.signal) {
+      const inFlight = this.inFlightSegments.get(key);
+      if (inFlight) {
+        return inFlight;
+      }
     }
 
     const request = this.provider
@@ -84,9 +89,9 @@ export class RoutingService {
         return segment;
       })
       .finally(() => {
-        this.inFlightSegments.delete(key);
+        if (!opts?.signal) this.inFlightSegments.delete(key);
       });
-    this.inFlightSegments.set(key, request);
+    if (!opts?.signal) this.inFlightSegments.set(key, request);
     return request;
   }
 

@@ -1305,28 +1305,7 @@ export class TrailDrawController {
         );
       }
 
-      const coordinates: [number, number][] = [];
-      const waypointIndices: number[] = [];
-      const routedWaypoints: [number, number][] = [];
-      for (const segment of segmentCoordinates) {
-        waypointIndices.push(coordinates.length);
-        coordinates.push(
-          ...(coordinates.length === 0 ? segment : segment.slice(1)),
-        );
-        if (routedWaypoints.length === 0) routedWaypoints.push(segment[0]);
-        routedWaypoints.push(segment[segment.length - 1]);
-      }
-      waypointIndices.push(coordinates.length - 1);
-      this.editFullCoordinates = coordinates;
-      this.editWaypointIndices = waypointIndices;
-      this.editAnchorIndices = waypointIndices;
-      this.trailCreatorService.setEditRoutePoints(routedWaypoints);
-      this.trailCreatorService.setCoordinates(coordinates);
-      this.trailCreatorService.setWaypoints(routedWaypoints);
-      this.draw?.updateFeatureGeometry(this.editingFeatureId, {
-        type: 'LineString',
-        coordinates: routedWaypoints,
-      });
+      this.applyEditedSegments(segmentCoordinates, true);
     } catch (err) {
       if (generation !== this.editRoutingGeneration) return;
       this.editFullCoordinates = previousCoordinates;
@@ -1348,6 +1327,33 @@ export class TrailDrawController {
         this.trailCreatorService.setRoutingPendingSegments(0);
       }
     }
+  }
+
+  /** Publishes edited segment geometry and refreshes the visible Terra Draw anchors. */
+  private applyEditedSegments(
+    segmentCoordinates: [number, number][][],
+    allSegmentsRouted: boolean,
+  ): void {
+    const coordinates: [number, number][] = [];
+    const waypointIndices: number[] = [];
+    const routedWaypoints: [number, number][] = [];
+    for (const segment of segmentCoordinates) {
+      waypointIndices.push(coordinates.length);
+      coordinates.push(...(coordinates.length === 0 ? segment : segment.slice(1)));
+      if (routedWaypoints.length === 0) routedWaypoints.push(segment[0]);
+      routedWaypoints.push(segment[segment.length - 1]);
+    }
+    waypointIndices.push(coordinates.length - 1);
+    this.editFullCoordinates = coordinates;
+    this.editWaypointIndices = waypointIndices;
+    this.editAnchorIndices = waypointIndices;
+    this.trailCreatorService.setEditRoutePoints(routedWaypoints);
+    this.trailCreatorService.setCoordinates(coordinates);
+    this.trailCreatorService.setWaypoints(allSegmentsRouted ? routedWaypoints : []);
+    this.draw?.updateFeatureGeometry(this.editingFeatureId!, {
+      type: 'LineString',
+      coordinates: routedWaypoints,
+    });
   }
 
   /** Returns the inclusive range of new-route segments touched by a drag, insertion, or deletion. */

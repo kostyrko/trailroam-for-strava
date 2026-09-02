@@ -208,7 +208,7 @@
       <button
         class="tdp-footer__btn tdp-footer__btn--secondary"
         type="button"
-        (click)="openInLogbook()"
+        (click)="onOpenContext()"
       >
         <app-icon name="list" [size]="16" strokeWidth="2"></app-icon>
         {{ context() === 'logbook' ? 'Show on Map Explorer' : 'Open in Logbook' }}

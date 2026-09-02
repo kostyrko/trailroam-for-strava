@@ -58,8 +58,12 @@ import { ActivitiesToolbarComponent } from './activities-toolbar.component';
 import { ActivitiesStatsComponent } from './activities-stats.component';
 import { ActivitiesSourceFilterComponent } from './activities-source-filter.component';
 import { ActivitiesSelectedActionsComponent } from './activities-selected-actions.component';
+import { ActivitiesTableComponent } from './activities-table.component';
+import { LogbookPlacesTabComponent } from './logbook-places-tab.component';
+import { LogbookAllTabComponent } from './logbook-all-tab.component';
 import { RouteSparklineComponent } from './route-sparkline.component';
 import { ActivityDetailPanelComponent } from './activity-detail-panel.component';
+import { TrailDetailPanelComponent } from '../map/trail-detail-panel.component';
 import { toLogbookSidebarTrailItem } from './logbook-trail.adapter';
 import type { MapRouteFeature } from '../map/mock-routes';
 import { ElevationProfileComponent } from '../map/elevation-profile.component';
@@ -217,12 +221,16 @@ function routeStatusLabel(status: string): string {
     LoadingSpinnerComponent,
     RouteSparklineComponent,
     ActivityDetailPanelComponent,
+    TrailDetailPanelComponent,
     ElevationProfileComponent,
     IconComponent,
     ActivitiesToolbarComponent,
     ActivitiesStatsComponent,
     ActivitiesSourceFilterComponent,
     ActivitiesSelectedActionsComponent,
+    ActivitiesTableComponent,
+    LogbookPlacesTabComponent,
+    LogbookAllTabComponent,
     LogbookNavComponent,
     SpeedLegendComponent,
     StatTileComponent,
@@ -279,6 +287,8 @@ export class ActivitiesPageComponent {
   /** Trail expand/collapse session state. */
   protected readonly expandedTrailIds = signal<Set<string>>(new Set());
   protected readonly selectedTrail = signal<TrailRecord | null>(null);
+  /** Temporary parity switch for migrating the Logbook Trail Detail panel. */
+  protected readonly useSharedTrailDetailPanel = signal(false);
   protected readonly selectedTrailPanelItem = computed(() => {
     const trail = this.selectedTrail();
     const activities = this.activities();
@@ -295,7 +305,7 @@ export class ActivitiesPageComponent {
 
   /* ── Trail elevation profile ─────────────────── */
 
-  private readonly trailGeometry = signal<RouteGeometryRecord | null>(null);
+  protected readonly trailGeometry = signal<RouteGeometryRecord | null>(null);
   private abortTrailGeometryFetch: (() => void) | null = null;
 
   protected readonly trailElevations = computed<number[] | undefined>(
@@ -601,6 +611,17 @@ export class ActivitiesPageComponent {
     return groups;
   });
 
+  /** Lookup supplied to the presentational table for its optional trail action. */
+  protected readonly trailedActivityById = computed<ReadonlyMap<string, TrailRecord>>(() => {
+    const byActivityId = new Map<string, TrailRecord>();
+    for (const trail of this.trailsService.trails()) {
+      for (const activityId of trail.activityIds) {
+        byActivityId.set(activityId, trail);
+      }
+    }
+    return byActivityId;
+  });
+
   /** Returns the 1-based index of an activity within its parent trail. */
   protected childActivityIndex(trailId: string, activityId: string): number {
     const trail = this.trailsService.trails().find((t) => t.id === trailId);
@@ -739,7 +760,7 @@ export class ActivitiesPageComponent {
   protected readonly selectedIds = signal<Set<string>>(new Set());
   protected readonly menuStyle = signal<Record<string, string>>({});
   protected readonly showLocalNotice = signal(true);
-  private readonly routesCache = new Map<string, [number, number][]>();
+  protected readonly routesCache = new Map<string, [number, number][]>();
   /** Route metadata paired with {@link routesCache} for the shared trail-detail adapter. */
   private readonly routeRecordsCache = new Map<string, ActivityRouteRecord>();
   protected readonly routesCacheFilled = signal(false);
@@ -1416,6 +1437,31 @@ export class ActivitiesPageComponent {
   protected navigateToMap(event: MouseEvent, activity: ActivityRecord): void {
     event.stopPropagation();
     this.router.navigate(['/map'], { queryParams: { activityId: activity.id } });
+  }
+
+  /** Adapters for table outputs; event handling remains owned by this host. */
+  protected navigateToMapFromTable(activity: ActivityRecord): void {
+    this.router.navigate(['/map'], { queryParams: { activityId: activity.id } });
+  }
+
+  protected openOnStravaFromTable(activity: ActivityRecord): void {
+    this.openOnStrava(new MouseEvent('click'), activity);
+  }
+
+  protected downloadGpxFromTable(activity: ActivityRecord): void {
+    void this.downloadGpx(new MouseEvent('click'), activity);
+  }
+
+  protected editActivityFromTable(activity: ActivityRecord): void {
+    this.editActivity(new MouseEvent('click'), activity);
+  }
+
+  protected deleteActivityFromTable(activity: ActivityRecord): void {
+    void this.deleteActivity(new MouseEvent('click'), activity);
+  }
+
+  protected retrySyncRouteFromTable(activity: ActivityRecord): void {
+    void this.retrySyncRoute(new MouseEvent('click'), activity);
   }
 
   protected getRouteCoords(activityId: string): [number, number][] | null {

@@ -11,14 +11,11 @@ import {
   effect,
   DestroyRef,
 } from '@angular/core';
-import { Router } from '@angular/router';
-import { MatDialog } from '@angular/material/dialog';
 import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import { IconComponent } from '../shared/icon.component';
 import { RouteSparklineComponent } from '../activities/route-sparkline.component';
 import { ElevationProfileComponent } from './elevation-profile.component';
-import { CreateTrailDialog } from '../activities/create-trail-dialog.component';
-import type { ActivityRecord, RouteGeometryRecord, TrailRecord } from '../storage/storage.models';
+import type { RouteGeometryRecord, TrailRecord } from '../storage/storage.models';
 import type { SidebarTrailItem } from './map-activity-panel.component';
 import type { MapRouteFeature } from './mock-routes';
 import {
@@ -33,12 +30,6 @@ import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { MapLibreService } from './maplibre.service';
 import { BasemapProviderService, AVAILABLE_PROVIDERS } from './basemap-provider.service';
 import type { BasemapProviderConfig } from './basemap-provider';
-import { TrailsService } from '../storage/trails.service';
-import { ConfirmService } from '../shared/confirm.service';
-import { ToastService } from '../shared/toast.service';
-import { DataRefreshService } from '../shared/data-refresh.service';
-import { GpxExportService } from '../shared/gpx-export.service';
-import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { buildSpeedSegments } from '../shared/speed-segments';
 import { SpeedLegendComponent } from '../shared/speed-legend.component';
 import { MapControlsService } from './map-controls.service';
@@ -63,19 +54,13 @@ export class TrailDetailPanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly mapControls = inject(MapControlsService);
   private readonly speedRouteRenderer = inject(SpeedRouteRendererService);
-  private readonly router = inject(Router);
   private readonly mapLibreService = inject(MapLibreService);
   private readonly basemapProviderService = inject(BasemapProviderService);
-  private readonly trailsService = inject(TrailsService);
-  private readonly confirmService = inject(ConfirmService);
-  private readonly toastService = inject(ToastService);
-  private readonly dialog = inject(MatDialog);
-  private readonly dataRefresh = inject(DataRefreshService);
-  private readonly gpxExportService = inject(GpxExportService);
-  private readonly repositories = inject(TRAILROAM_REPOSITORIES);
 
   readonly trail = input.required<SidebarTrailItem>();
   readonly allRoutes = input<MapRouteFeature[]>([]);
+  /** Profile data is loaded by the host; this component never accesses storage. */
+  readonly trailGeometry = input<RouteGeometryRecord | null>(null);
   /** The host determines the destination of the secondary footer action. */
   readonly context = input<'map' | 'logbook'>('map');
 
@@ -84,11 +69,12 @@ export class TrailDetailPanelComponent {
   readonly close = output<void>();
   readonly hoveredActivityId = output<string | null>();
   readonly mapExpandChange = output<boolean>();
-  /** Logbook hosts can own these actions while the Map context retains existing behaviour. */
+  /** Hosts own all trail mutations and navigation. */
   readonly editTrail = output<TrailRecord>();
   readonly deleteTrail = output<TrailRecord>();
   readonly exportTrail = output<TrailRecord>();
   readonly openInMap = output<TrailRecord>();
+  readonly openInLogbook = output<TrailRecord>();
 
   private readonly miniMapContainer = viewChild<ElementRef<HTMLDivElement>>('miniMapContainer');
   private mapInstance: MapLibreMap | null = null;
@@ -100,9 +86,6 @@ export class TrailDetailPanelComponent {
   protected readonly AVAILABLE_PROVIDERS = AVAILABLE_PROVIDERS;
 
   /* ── Trail-level elevation profile ──────────── */
-
-  private readonly trailGeometry = signal<RouteGeometryRecord | null>(null);
-  private abortGeometryFetch: (() => void) | null = null;
 
   protected readonly trailElevations = computed<number[] | undefined>(
     () => this.trailGeometry()?.elevations,
@@ -181,9 +164,6 @@ export class TrailDetailPanelComponent {
   protected readonly formatDateShort = formatDateShort;
   protected readonly sportTypeEmojiFromString = sportTypeEmojiFromString;
 
-  /** All activities (needed by onEditTrail to populate the dialog picker). */
-  readonly allActivities = input<ActivityRecord[]>([]);
-
   constructor() {
     afterNextRender(() => this.initMiniMap());
 
@@ -195,84 +175,12 @@ export class TrailDetailPanelComponent {
       }
     });
 
-    effect(() => {
-      const t = this.trail();
-      const routes = this.allRoutes();
-      this.loadTrailGeometry(t, routes);
-    });
-
     // The layer menu is separate from the reusable overflow menu in the header.
     const clickHandler = (): void => {
       this.layerMenuOpen.set(false);
     };
     globalThis.addEventListener('click', clickHandler);
     this.destroyRef.onDestroy(() => globalThis.removeEventListener('click', clickHandler));
-  }
-
-  /* ── Trail elevation geometry loader ──────────── */
-
-  private async loadTrailGeometry(
-    trail: SidebarTrailItem,
-    allRoutes: MapRouteFeature[],
-  ): Promise<void> {
-    // Abort any in-flight fetch for a previous trail
-    this.abortGeometryFetch?.();
-    let cancelled = false;
-    this.abortGeometryFetch = () => {
-      cancelled = true;
-    };
-
-    const members = trail.memberActivities;
-    if (members.length === 0) {
-      this.trailGeometry.set(null);
-      return;
-    }
-
-    const geometries = await Promise.all(
-      members.map((m) => this.repositories.routeGeometry.get(m.activityId)),
-    );
-
-    if (cancelled) return;
-
-    const validGeos = geometries.filter((g): g is RouteGeometryRecord => !!g);
-    if (validGeos.length === 0) {
-      this.trailGeometry.set(null);
-      return;
-    }
-
-    // Combine all geometries into one continuous profile
-    const allElevations: number[] = [];
-    const allDistances: number[] = [];
-    const allCoords: [number, number][] = [];
-    let offset = 0;
-
-    for (const geo of validGeos) {
-      if (geo.elevations && geo.cumulativeDistances && geo.elevations.length > 0) {
-        for (let i = 0; i < geo.elevations.length; i++) {
-          allElevations.push(geo.elevations[i]);
-          allDistances.push((geo.cumulativeDistances[i] ?? 0) + offset);
-        }
-        offset += geo.cumulativeDistances[geo.cumulativeDistances.length - 1] ?? 0;
-        if (geo.coordinates) {
-          allCoords.push(...geo.coordinates);
-        }
-      }
-    }
-
-    if (allElevations.length === 0) {
-      this.trailGeometry.set(null);
-      return;
-    }
-
-    this.trailGeometry.set({
-      activityId: trail.trail.id,
-      providerActivityId: '',
-      coordinates: allCoords,
-      elevations: allElevations,
-      cumulativeDistances: allDistances,
-      syncedAt: '',
-      updatedAt: '',
-    });
   }
 
   /* ── Template helpers ─────────────────────────── */
@@ -336,103 +244,16 @@ export class TrailDetailPanelComponent {
     if (map) this.mapControls.switchBasemap(map, config, () => this.renderMiniMapRoutes());
   }
 
-  protected async onEditTrail(): Promise<void> {
-    if (this.context() === 'logbook') {
-      this.editTrail.emit(this.trail().trail);
-      return;
-    }
-    const t = this.trail();
-    const trailRec = t.trail;
-    const memberActivities = t.memberActivities.map((m) => m.activity);
-    const allActivities = this.allActivities();
+  protected onEditTrail(): void { this.editTrail.emit(this.trail().trail); }
 
-    const { CreateTrailDialog } = await import('../activities/create-trail-dialog.component');
-    const ref = this.dialog.open(CreateTrailDialog, {
-      data: {
-        activities: memberActivities,
-        allActivities,
-        suggestedName: trailRec.name,
-        trail: trailRec,
-      },
-      disableClose: true,
-    });
-    const result: { name: string; activityIds: string[]; trailId?: string } | undefined = await ref
-      .afterClosed()
-      .toPromise();
-    if (!result) return;
+  protected onDeleteTrail(): void { this.deleteTrail.emit(this.trail().trail); }
 
-    try {
-      const nameChanged = result.name !== trailRec.name;
-      const oldIds = new Set(trailRec.activityIds);
-      const newIdsSet = new Set(result.activityIds);
-      const toRemove = trailRec.activityIds.filter((id) => !newIdsSet.has(id));
-      const toAdd = result.activityIds.filter((id) => !oldIds.has(id));
+  protected exportGpx(): void { this.exportTrail.emit(this.trail().trail); }
 
-      if (nameChanged) {
-        await this.trailsService.rename(trailRec.id, result.name);
-      }
-      for (const id of toRemove) {
-        await this.trailsService.removeFromTrail(trailRec.id, id);
-      }
-      for (const id of toAdd) {
-        await this.trailsService.addToTrail(trailRec.id, id);
-      }
-
-      this.dataRefresh.emitRefresh();
-      this.toastService.show(`Trail "${result.name}" updated.`);
-    } catch {
-      this.toastService.show('Failed to update Trail.');
-    }
-  }
-
-  protected async onDeleteTrail(): Promise<void> {
-    const t = this.trail().trail;
-    if (this.context() === 'logbook') {
-      this.deleteTrail.emit(t);
-      return;
-    }
-    const confirmed = await this.confirmService.confirm({
-      title: 'Delete Trail?',
-      message: 'This removes the grouping only. Activities will remain in your library.',
-      confirmLabel: 'Delete Trail',
-      danger: true,
-    });
-    if (!confirmed) return;
-    try {
-      await this.trailsService.remove(t.id);
-      this.dataRefresh.emitRefresh();
-      this.toastService.show(`Trail "${t.name}" deleted.`);
-      this.close.emit();
-    } catch {
-      this.toastService.show('Failed to delete trail.');
-    }
-  }
-
-  protected async exportGpx(): Promise<void> {
-    if (this.context() === 'logbook') {
-      this.exportTrail.emit(this.trail().trail);
-      return;
-    }
-    const t = this.trail();
-    const segments = t.memberActivities.map((m) => ({
-      name: m.activity.name,
-      startDate: m.activity.startDate,
-      activityId: m.activityId,
-    }));
-    const result = await this.gpxExportService.exportTrail(t.trail.name, segments);
-    if (!result.success) {
-      this.toastService.show(result.reason);
-    }
-  }
-
-  protected openInLogbook(): void {
-    if (this.context() === 'logbook') {
-      this.openInMap.emit(this.trail().trail);
-      return;
-    }
-    this.router.navigate(['/logbook'], {
-      queryParams: { trailId: this.trail().trail.id },
-    });
+  protected onOpenContext(): void {
+    const trail = this.trail().trail;
+    if (this.context() === 'logbook') this.openInMap.emit(trail);
+    else this.openInLogbook.emit(trail);
   }
 
   protected getRouteCoords(activityId: string): [number, number][] | null {

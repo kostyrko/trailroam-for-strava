@@ -270,10 +270,14 @@
               <app-trail-detail-panel
                 [trail]="trail"
                 [allRoutes]="allRoutes()"
-                [allActivities]="allRoutes().map((r) => r.activity)"
+                [trailGeometry]="selectedTrailGeometry()"
                 (selectActivity)="onTrailSelectActivity($event)"
                 (close)="closeDetailPanel(); clearSelectedTrail()"
                 (mapExpandChange)="detailPanelExpanded.set($event)"
+                (editTrail)="onEditTrail($event)"
+                (deleteTrail)="onDeleteTrail($event)"
+                (exportTrail)="onExportTrailGpx($event)"
+                (openInLogbook)="openTrailInLogbook($event)"
               />
             }
           }

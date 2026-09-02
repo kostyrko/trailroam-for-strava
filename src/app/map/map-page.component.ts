@@ -30,7 +30,7 @@ import type { SearchSelectedPayload } from './map-search-panel.component';
 import type { GeocodeResult } from './geocoding.service';
 import { RouteRendererService } from './route-renderer.service';
 import { stageColor } from './stage-colors';
-import { type ActivityCategory } from '../storage/storage.models';
+import { type ActivityCategory, type RouteGeometryRecord, type TrailRecord } from '../storage/storage.models';
 import {
   formatSportType,
   formatCategory,
@@ -238,6 +238,8 @@ export class MapPage implements AfterViewInit {
   protected readonly selectedPlaceId = signal<string | null>(null);
   /** Id of the currently selected trail. */
   protected readonly selectedTrailId = signal<string | null>(null);
+  /** Profile data for the presentational trail panel. */
+  protected readonly selectedTrailGeometry = signal<RouteGeometryRecord | null>(null);
   /** The set of activity IDs that belong to trails (used to filter them from standalone lists). */
   protected readonly trailedActivityIds = computed<Set<string>>(() => {
     return this.trailsService.allTrailedActivityIds();
@@ -743,6 +745,7 @@ export class MapPage implements AfterViewInit {
     this.selectedMapRoute.set(null);
     this.selectedRouteGeometry.set(null);
     this.detailPanelOpen.set(true);
+    void this.loadSelectedTrailGeometry(trailId);
     // Fit map to ALL routes in the trail (collective bounds)
     const trail = this.trailsService.trails().find((t) => t.id === trailId);
     if (trail) {
@@ -883,12 +886,93 @@ export class MapPage implements AfterViewInit {
 
   protected clearSelectedTrail(): void {
     this.selectedTrailId.set(null);
+    this.selectedTrailGeometry.set(null);
     this.routeRendererService.clearEmphasis();
     this.trailViewState.set(null);
   }
 
   protected getSidebarTrail(trailId: string): SidebarTrailItem | undefined {
     return this.sidebarTrailItems().find((t) => t.trail.id === trailId);
+  }
+
+  private async loadSelectedTrailGeometry(trailId: string): Promise<void> {
+    const trail = this.trailsService.trails().find((item) => item.id === trailId);
+    if (!trail) {
+      this.selectedTrailGeometry.set(null);
+      return;
+    }
+    const geometries = await Promise.all(
+      trail.activityIds.map((activityId) => this.repositories.routeGeometry.get(activityId)),
+    );
+    if (this.selectedTrailId() !== trailId) return;
+
+    const elevations: number[] = [];
+    const cumulativeDistances: number[] = [];
+    const coordinates: [number, number][] = [];
+    let offset = 0;
+    for (const geometry of geometries) {
+      if (!geometry?.elevations?.length || !geometry.cumulativeDistances) continue;
+      for (let index = 0; index < geometry.elevations.length; index++) {
+        elevations.push(geometry.elevations[index]);
+        cumulativeDistances.push((geometry.cumulativeDistances[index] ?? 0) + offset);
+      }
+      offset += geometry.cumulativeDistances[geometry.cumulativeDistances.length - 1] ?? 0;
+      coordinates.push(...(geometry.coordinates ?? []));
+    }
+    this.selectedTrailGeometry.set(elevations.length ? {
+      activityId: trailId, providerActivityId: '', coordinates, elevations, cumulativeDistances,
+      syncedAt: '', updatedAt: '',
+    } : null);
+  }
+
+  protected async onEditTrail(trail: TrailRecord): Promise<void> {
+    const allActivities = this.allRoutes().map((route) => route.activity);
+    const members = trail.activityIds
+      .map((id) => allActivities.find((activity) => activity.id === id))
+      .filter((activity): activity is NonNullable<typeof activity> => !!activity);
+    const { CreateTrailDialog } = await import('../activities/create-trail-dialog.component');
+    const result = await this.dialog.open(CreateTrailDialog, {
+      data: { activities: members, allActivities, suggestedName: trail.name, trail }, disableClose: true,
+    }).afterClosed().toPromise();
+    if (!result) return;
+    try {
+      if (result.name !== trail.name) await this.trailsService.rename(trail.id, result.name);
+      const nextIds = new Set(result.activityIds);
+      for (const id of trail.activityIds.filter((id) => !nextIds.has(id))) await this.trailsService.removeFromTrail(trail.id, id);
+      const previousIds = new Set(trail.activityIds);
+      for (const id of result.activityIds.filter((id: string) => !previousIds.has(id))) await this.trailsService.addToTrail(trail.id, id);
+      this.dataRefresh.emitRefresh();
+      this.toastService.show(`Trail "${result.name}" updated.`);
+    } catch { this.toastService.show('Failed to update Trail.'); }
+  }
+
+  protected async onDeleteTrail(trail: TrailRecord): Promise<void> {
+    const confirmed = await this.confirmService.confirm({
+      title: 'Delete Trail?', message: 'This removes the grouping only. Activities will remain in your library.',
+      confirmLabel: 'Delete Trail', danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await this.trailsService.remove(trail.id);
+      this.dataRefresh.emitRefresh();
+      this.toastService.show(`Trail "${trail.name}" deleted.`);
+      this.closeDetailPanel();
+      this.clearSelectedTrail();
+    } catch { this.toastService.show('Failed to delete trail.'); }
+  }
+
+  protected async onExportTrailGpx(trail: TrailRecord): Promise<void> {
+    const activities = this.allRoutes().map((route) => route.activity);
+    const segments = trail.activityIds.flatMap((id) => {
+      const activity = activities.find((item) => item.id === id);
+      return activity ? [{ name: activity.name, startDate: activity.startDate, activityId: activity.id }] : [];
+    });
+    const result = await this.gpxExportService.exportTrail(trail.name, segments);
+    if (!result.success) this.toastService.show(result.reason);
+  }
+
+  protected openTrailInLogbook(trail: TrailRecord): void {
+    this.router.navigate(['/logbook'], { queryParams: { trailId: trail.id } });
   }
 
   private async loadRoutes(): Promise<void> {

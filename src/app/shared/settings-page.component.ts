@@ -8,6 +8,7 @@ import { TRAILROAM_DATABASE, TRAILROAM_REPOSITORIES } from '../storage/repositor
 import { DataRefreshService } from './data-refresh.service';
 import { DATABASE_SCHEMA_VERSION } from '../storage/storage.models';
 import { ExtensionBridgeService } from '../extension/extension-bridge.service';
+import { formatDateWithTime } from './formatters';
 
 @Component({
   imports: [IconComponent],
@@ -61,10 +62,8 @@ export class SettingsPage {
     } catch {}
   }
 
-  protected formatDate(iso: string): string {
-    const d = new Date(iso);
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  }
+  protected readonly formatDate = (iso: string): string =>
+    formatDateWithTime(iso, { localeDateTime: true });
 
   protected syncNewActivities(): void {
     this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');

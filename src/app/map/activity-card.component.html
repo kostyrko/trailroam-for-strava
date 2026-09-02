@@ -40,20 +40,9 @@
   </div>
 
   <div class="card-stats">
-    <div class="stat-block">
-      <span class="stat-value">{{ formatDistance(route().activity.distanceMeters) }}</span>
-      <span class="stat-label">Distance</span>
-    </div>
-    <div class="stat-block">
-      <span class="stat-value">{{ formatDuration(route().activity.movingTimeSeconds) }}</span>
-      <span class="stat-label">Moving time</span>
-    </div>
-    <div class="stat-block">
-      <span class="stat-value">{{
-        formatElevation(route().activity.totalElevationGainMeters)
-      }}</span>
-      <span class="stat-label">Elev. gain</span>
-    </div>
+    <app-stat-tile class="stat-block" [value]="formatDistance(route().activity.distanceMeters)" label="Distance" valueClass="stat-value" labelClass="stat-label" />
+    <app-stat-tile class="stat-block" [value]="formatDuration(route().activity.movingTimeSeconds)" label="Moving time" valueClass="stat-value" labelClass="stat-label" />
+    <app-stat-tile class="stat-block" [value]="formatElevation(route().activity.totalElevationGainMeters)" label="Elev. gain" valueClass="stat-value" labelClass="stat-label" />
   </div>
 
   @if (geometry(); as geom) {

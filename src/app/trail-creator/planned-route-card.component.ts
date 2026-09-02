@@ -5,6 +5,7 @@ import type { PlannedRouteRecord } from '../storage/storage.models';
 import { formatSportType } from '../shared/activity-category';
 import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { formatDistance, formatDate } from '../shared/formatters';
+import { StatTileComponent } from '../shared/stat-tile.component';
 
 /**
  * Compact read-only card shown over the map when a saved planned route is selected. Mirrors the
@@ -15,7 +16,7 @@ import { formatDistance, formatDate } from '../shared/formatters';
  */
 @Component({
   selector: 'app-planned-route-card',
-  imports: [IconComponent, OverflowMenuDirective],
+  imports: [IconComponent, OverflowMenuDirective, StatTileComponent],
   templateUrl: './planned-route-card.component.html',
   styleUrl: './planned-route-card.component.scss',
 })

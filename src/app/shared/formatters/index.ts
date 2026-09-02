@@ -40,9 +40,12 @@ export function formatElevation(meters: number | undefined): string {
   return `${meters.toFixed(0)} m`;
 }
 
-export function formatDate(iso: string): string {
+type DateInput = string | Date;
+type DateLocale = string | string[] | undefined;
+
+export function formatDate(iso: DateInput, locale?: DateLocale): string {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export function formatDateShort(iso: string): string {
@@ -56,10 +59,25 @@ export function formatDateShort(iso: string): string {
   });
 }
 
-export function formatDateWithTime(iso: string): string {
+/**
+ * Formats a date and time for display. The default joined form preserves the existing activity
+ * display string; `localeDateTime` preserves views that historically used one locale formatter.
+ */
+export function formatDateWithTime(
+  iso: DateInput,
+  options?: { locale?: DateLocale; localeDateTime?: boolean },
+): string {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) +
-    ' at ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const dateOptions = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+  if (options?.localeDateTime) {
+    return d.toLocaleDateString(options.locale, {
+      ...dateOptions,
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+  return d.toLocaleDateString(options?.locale, dateOptions) +
+    ' at ' + d.toLocaleTimeString(options?.locale, { hour: '2-digit', minute: '2-digit' });
 }
 
 export function formatDateInput(iso: string | null): string {

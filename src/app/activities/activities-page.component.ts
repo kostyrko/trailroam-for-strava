@@ -60,6 +60,8 @@ import { ActivitiesSourceFilterComponent } from './activities-source-filter.comp
 import { ActivitiesSelectedActionsComponent } from './activities-selected-actions.component';
 import { RouteSparklineComponent } from './route-sparkline.component';
 import { ActivityDetailPanelComponent } from './activity-detail-panel.component';
+import { toLogbookSidebarTrailItem } from './logbook-trail.adapter';
+import type { MapRouteFeature } from '../map/mock-routes';
 import { ElevationProfileComponent } from '../map/elevation-profile.component';
 import {
   type ActivityCategory,
@@ -79,12 +81,15 @@ import { SavedPlacesService } from '../map/saved-places.service';
 import { SavePlaceDialog, type SavePlaceDialogData } from '../shared/save-place-dialog.component';
 import { LogbookNavComponent, type LogbookNavItem } from './logbook-nav.component';
 import { SpeedLegendComponent } from '../shared/speed-legend.component';
+import { StatTileComponent } from '../shared/stat-tile.component';
 import { ExtensionBridgeService } from '../extension/extension-bridge.service';
 import { TrailsService } from '../storage/trails.service';
 import { MapLibreService } from '../map/maplibre.service';
+import { MapControlsService } from '../map/map-controls.service';
+import { SpeedRouteRendererService } from '../map/speed-route-renderer.service';
 import { BasemapProviderService, AVAILABLE_PROVIDERS } from '../map/basemap-provider.service';
 import type { BasemapProviderConfig } from '../map/basemap-provider';
-import type { ExpressionSpecification, GeoJSONSource } from 'maplibre-gl';
+import type { GeoJSONSource } from 'maplibre-gl';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100];
@@ -220,6 +225,7 @@ function routeStatusLabel(status: string): string {
     ActivitiesSelectedActionsComponent,
     LogbookNavComponent,
     SpeedLegendComponent,
+    StatTileComponent,
   ],
   templateUrl: './activities-page.component.html',
   styleUrl: './activities-page.component.scss',
@@ -239,6 +245,8 @@ export class ActivitiesPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly trailsService = inject(TrailsService);
   private readonly mapLibreService = inject(MapLibreService);
+  private readonly mapControls = inject(MapControlsService);
+  private readonly speedRouteRenderer = inject(SpeedRouteRendererService);
   private readonly basemapProviderService = inject(BasemapProviderService);
   private readonly bridge = inject(ExtensionBridgeService);
 
@@ -271,6 +279,19 @@ export class ActivitiesPageComponent {
   /** Trail expand/collapse session state. */
   protected readonly expandedTrailIds = signal<Set<string>>(new Set());
   protected readonly selectedTrail = signal<TrailRecord | null>(null);
+  protected readonly selectedTrailPanelItem = computed(() => {
+    const trail = this.selectedTrail();
+    const activities = this.activities();
+    if (!trail || !activities) return null;
+    const routes: MapRouteFeature[] = activities.flatMap((activity) => {
+      const route = this.routeRecordsCache.get(activity.id);
+      const coordinates = this.routesCache.get(activity.id);
+      return route && coordinates && coordinates.length >= 2
+        ? [{ activityId: activity.id, activity, route, coordinates, name: activity.name }]
+        : [];
+    });
+    return toLogbookSidebarTrailItem(trail, activities, routes);
+  });
 
   /* ── Trail elevation profile ─────────────────── */
 
@@ -719,6 +740,8 @@ export class ActivitiesPageComponent {
   protected readonly menuStyle = signal<Record<string, string>>({});
   protected readonly showLocalNotice = signal(true);
   private readonly routesCache = new Map<string, [number, number][]>();
+  /** Route metadata paired with {@link routesCache} for the shared trail-detail adapter. */
+  private readonly routeRecordsCache = new Map<string, ActivityRouteRecord>();
   protected readonly routesCacheFilled = signal(false);
   protected readonly selectedActivity = signal<ActivityRecord | null>(null);
   protected readonly selectedRoute = signal<
@@ -1905,6 +1928,7 @@ export class ActivitiesPageComponent {
         );
         for (const route of routes) {
           if (route) {
+            this.routeRecordsCache.set(route.activityId, route);
             this.routesCache.set(
               route.activityId,
               (route as any).simplifiedCoordinates ?? (route as any).coordinates ?? [],
@@ -2334,16 +2358,7 @@ export class ActivitiesPageComponent {
     map.touchZoomRotate.enable();
     map.keyboard.enable();
 
-    import('maplibre-gl').then((ml) => {
-      const NavControl = (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-      const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-      if (NavControl) {
-        map.addControl(new NavControl({ showCompass: false }), 'top-left');
-      }
-      if (ScaleControl) {
-        map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-      }
-    });
+    void this.mapControls.addDefaultControls(map);
 
     this.trailMapReady.set(true);
 
@@ -2445,61 +2460,9 @@ export class ActivitiesPageComponent {
 
     this.trailSpeedLegend.set(allSegments.length > 0);
 
-    // Compute global min/max speed ratios for the color ramp
-    const ratios = allSegments
-      .map((f) => f.properties?.['speedRatio'] as number)
-      .filter((v) => v !== undefined);
-    const minRatio = ratios.length > 0 ? Math.min(...ratios) : 0.5;
-    const maxRatio = ratios.length > 0 ? Math.max(...ratios) : 1.5;
-    const range = maxRatio - minRatio || 0.5;
-
-    const colorStops: (number | string)[] = [];
-    for (const sc of TRAIL_SPEED_COLORS) {
-      const tNorm = sc.at / 2.0;
-      const scaled = minRatio + tNorm * range;
-      colorStops.push(scaled, sc.color);
-    }
-    const interpolateExpr: ExpressionSpecification = [
-      'interpolate',
-      ['linear'],
-      ['get', 'speedRatio'],
-      ...colorStops,
-    ];
-
     const sourceId = 'trail-minimap-routes';
-    const casingLayerId = 'trail-minimap-casing';
     const lineLayerId = 'trail-minimap-line';
-
-    if (map.getLayer(lineLayerId)) map.removeLayer(lineLayerId);
-    if (map.getLayer(casingLayerId)) map.removeLayer(casingLayerId);
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-
-    map.addSource(sourceId, {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: allSegments },
-    });
-
-    map.addLayer({
-      id: casingLayerId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': '#ffffff',
-        'line-opacity': 0.9,
-        'line-width': 6,
-      },
-    });
-
-    map.addLayer({
-      id: lineLayerId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': interpolateExpr,
-        'line-opacity': 0.9,
-        'line-width': 4,
-      },
-    });
+    this.speedRouteRenderer.render(map, { sourceId, layerId: lineLayerId, features: allSegments });
 
     if (allCoords.length >= 2) {
       map.fitBounds(
@@ -2541,35 +2504,7 @@ export class ActivitiesPageComponent {
     this.trailActiveLayerId.set(config.id);
     this.basemapProviderService.setProvider(config);
     const map = this.trailMapInstance;
-    if (map) {
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-      const pitch = map.getPitch();
-      const bearing = map.getBearing();
-      map.setStyle(config.styleUrl!);
-
-      // Poll until style is loaded (avoids unreliable load event with data: URLs)
-      let attempts = 0;
-      const poll = setInterval(() => {
-        attempts++;
-        if (map.isStyleLoaded() || attempts > 100) {
-          clearInterval(poll);
-          this.renderTrailMiniMapRoutes();
-          map.jumpTo({ center, zoom, pitch, bearing });
-          import('maplibre-gl').then((ml) => {
-            const NavControl =
-              (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-            const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-            if (NavControl) {
-              map.addControl(new NavControl({ showCompass: false }), 'top-left');
-            }
-            if (ScaleControl) {
-              map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-            }
-          });
-        }
-      }, 50);
-    }
+    if (map) this.mapControls.switchBasemap(map, config, () => this.renderTrailMiniMapRoutes());
   }
 }
 
@@ -2661,16 +2596,6 @@ function compareActivities(a: ActivityRecord, b: ActivityRecord, column: SortCol
 /* ── Speed-colour helpers (mirrored from trail-detail-panel) ──── */
 
 const TRAIL_SPAN_SECONDS = 120;
-const TRAIL_SPEED_COLORS = [
-  { at: 0, color: '#3b82c4' },
-  { at: 0.5, color: '#5fb8a0' },
-  { at: 0.8, color: '#78c679' },
-  { at: 1.0, color: '#1f6f50' },
-  { at: 1.2, color: '#d9a23d' },
-  { at: 1.5, color: '#d9732b' },
-  { at: 2.0, color: '#b8433a' },
-];
-
 function trailHaversineDistance(lng1: number, lat1: number, lng2: number, lat2: number): number {
   const R = 6371000;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;

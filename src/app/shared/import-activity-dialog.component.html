@@ -68,24 +68,10 @@
             </div>
 
             <div class="import-stats">
-              <div class="import-stat">
-                <span class="import-stat-value">{{ formatDistance(data.parsed.totalDistanceMeters) }}</span>
-                <span class="import-stat-label">Distance</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value">{{ formatDuration(movingTimeSeconds()) }}</span>
-                <span class="import-stat-label">{{
-                  movingTimeIsEstimated ? 'Moving time (est.)' : 'Moving time'
-                }}</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value">{{ data.parsed.totalElevationGainMeters.toFixed(0) }} m</span>
-                <span class="import-stat-label">Elevation</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value">{{ formatDate(data.parsed.startTime) }}</span>
-                <span class="import-stat-label">Date</span>
-              </div>
+              <app-stat-tile class="import-stat" [value]="formatDistance(data.parsed.totalDistanceMeters)" label="Distance" valueClass="import-stat-value" labelClass="import-stat-label" />
+              <app-stat-tile class="import-stat" [value]="formatDuration(movingTimeSeconds())" [label]="movingTimeIsEstimated ? 'Moving time (est.)' : 'Moving time'" valueClass="import-stat-value" labelClass="import-stat-label" />
+              <app-stat-tile class="import-stat" [value]="formatElevation(data.parsed.totalElevationGainMeters)" label="Elevation" valueClass="import-stat-value" labelClass="import-stat-label" />
+              <app-stat-tile class="import-stat" [value]="formatDate(data.parsed.startTime)" label="Date" valueClass="import-stat-value" labelClass="import-stat-label" />
             </div>
 
             <div class="import-actions">

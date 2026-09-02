@@ -7,10 +7,11 @@ import { type RouteGeometryRecord } from '../storage/storage.models';
 import { formatSportType } from '../shared/activity-category';
 import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { formatDistance, formatDuration, formatDate, formatElevation } from '../shared/formatters';
+import { StatTileComponent } from '../shared/stat-tile.component';
 
 @Component({
   selector: 'app-activity-card',
-  imports: [ElevationProfileComponent, IconComponent, OverflowMenuDirective],
+  imports: [ElevationProfileComponent, IconComponent, OverflowMenuDirective, StatTileComponent],
   templateUrl: './activity-card.component.html',
   styleUrl: './activity-card.component.scss',
 })

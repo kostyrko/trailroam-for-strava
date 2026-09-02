@@ -92,25 +92,25 @@
                 }
               </span>
             </button>
-            <div class="place-row__menu">
+            <div class="place-row__menu" appOverflowMenu #menu="appOverflowMenu">
               <button
                 class="place-row__overflow"
                 type="button"
-                (click)="toggleMenu(place, $event)"
+                (click)="menu.toggle($event)"
                 aria-haspopup="menu"
-                [attr.aria-expanded]="openMenuId() === place.id"
+                [attr.aria-expanded]="menu.menuOpen()"
                 [attr.aria-label]="'Place actions'"
                 title="Place actions"
               >
                 <app-icon name="more-horizontal" [size]="16" strokeWidth="2"></app-icon>
               </button>
-              @if (openMenuId() === place.id) {
+              @if (menu.menuOpen()) {
                 <ul class="place-dropdown" role="menu" (click)="$event.stopPropagation()">
                   <li role="none">
                     <button
                       class="place-dropdown-item"
                       role="menuitem"
-                      (click)="onEditPlace(place, $event)"
+                      (click)="menu.close(); onEditPlace(place, $event)"
                     >
                       <app-icon
                         name="pencil"
@@ -125,7 +125,7 @@
                     <button
                       class="place-dropdown-item place-dropdown-item--danger"
                       role="menuitem"
-                      (click)="onRemovePlace(place, $event)"
+                      (click)="menu.close(); onRemovePlace(place, $event)"
                     >
                       <app-icon
                         name="trash-2"

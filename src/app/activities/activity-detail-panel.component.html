@@ -44,20 +44,20 @@
           } @else if (a.activityStatus !== 'planned') {
             <span class="panel-detail-source panel-detail-source--imported">⬆ Imported</span>
           }
-          <div class="panel-menu-wrapper">
+          <div class="panel-menu-wrapper" appOverflowMenu #menu="appOverflowMenu">
             <button
               class="panel-menu-trigger"
               type="button"
-              (click)="toggleMenu($event)"
+              (click)="menu.toggle($event)"
               aria-label="Activity actions"
             >
               &#8942;
             </button>
-            @if (menuOpen()) {
+            @if (menu.menuOpen()) {
               <ul class="panel-menu-dropdown" role="menu" (click)="$event.stopPropagation()">
                 @if (a.provider === 'strava') {
                   <li role="none">
-                    <button class="panel-menu-item" role="menuitem" (click)="openInStrava($event)">
+                    <button class="panel-menu-item" role="menuitem" (click)="menu.close(); openInStrava($event)">
                       <app-icon name="external-link" [size]="16" strokeWidth="2"></app-icon>
                       Strava
                     </button>
@@ -65,7 +65,7 @@
                 }
                 @if (a.activityStatus !== 'planned') {
                   <li role="none">
-                    <button class="panel-menu-item" role="menuitem" (click)="editActivity($event)">
+                    <button class="panel-menu-item" role="menuitem" (click)="menu.close(); editActivity($event)">
                       <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
                       Edit
                     </button>
@@ -76,7 +76,7 @@
                     <button
                       class="panel-menu-item"
                       role="menuitem"
-                      (click)="requestEditRoute($event)"
+                      (click)="menu.close(); requestEditRoute($event)"
                     >
                       <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
                       Edit route
@@ -87,7 +87,7 @@
                   <button
                     class="panel-menu-item panel-menu-item--danger"
                     role="menuitem"
-                    (click)="deleteActivity($event)"
+                    (click)="menu.close(); deleteActivity($event)"
                   >
                     <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
                     Delete
@@ -173,24 +173,10 @@
       }
 
       <div class="panel-metrics">
-        <div class="metric">
-          <span class="metric-value">{{ formatDistance(activity()!.distanceMeters) }}</span>
-          <span class="metric-label">Distance</span>
-        </div>
-        <div class="metric">
-          <span class="metric-value">{{ formatDuration(activity()!.movingTimeSeconds) }}</span>
-          <span class="metric-label">Moving Time</span>
-        </div>
-        <div class="metric">
-          <span class="metric-value">{{ formatSpeedKmh(speedMs()) }}</span>
-          <span class="metric-label">Avg Speed</span>
-        </div>
-        <div class="metric">
-          <span class="metric-value">{{
-            formatElevation(activity()!.totalElevationGainMeters)
-          }}</span>
-          <span class="metric-label">Elev Gain</span>
-        </div>
+        <app-stat-tile class="metric" [value]="formatDistance(activity()!.distanceMeters)" label="Distance" valueClass="metric-value" labelClass="metric-label" />
+        <app-stat-tile class="metric" [value]="formatDuration(activity()!.movingTimeSeconds)" label="Moving Time" valueClass="metric-value" labelClass="metric-label" />
+        <app-stat-tile class="metric" [value]="formatSpeedKmh(speedMs())" label="Avg Speed" valueClass="metric-value" labelClass="metric-label" />
+        <app-stat-tile class="metric" [value]="formatElevation(activity()!.totalElevationGainMeters)" label="Elev Gain" valueClass="metric-value" labelClass="metric-label" />
       </div>
 
       @if (routeElevations() && routeElevations()!.length > 0) {
@@ -242,14 +228,7 @@
       <div class="panel-details card">
         <h3 class="card-title">Activity Details</h3>
         <div class="details-list">
-          <div class="detail-row">
-            <span class="detail-icon" aria-hidden="true">
-              <app-icon name="gauge" [size]="16" strokeWidth="2"></app-icon>
-            </span>
-            <span class="detail-label">Max Speed</span>
-            <span class="detail-spacer"></span>
-            <span class="detail-value">{{ formatSpeedKmh(maxSpeedMs()) }}</span>
-          </div>
+          <app-detail-row class="detail-row" icon="gauge" label="Max Speed" [value]="formatSpeedKmh(maxSpeedMs())" />
 
           @if (hasHr()) {
             <div class="detail-row detail-row--hr">
@@ -283,34 +262,13 @@
             </div>
           }
 
-          <div class="detail-row">
-            <span class="detail-icon" aria-hidden="true">
-              <app-icon name="thermometer" [size]="16" strokeWidth="2"></app-icon>
-            </span>
-            <span class="detail-label">Temperature</span>
-            <span class="detail-spacer"></span>
-            <span class="detail-value">{{ temperature() }}</span>
-          </div>
+          <app-detail-row class="detail-row" icon="thermometer" label="Temperature" [value]="temperature()" />
 
           <div class="details-divider" role="separator" aria-label="Elevation metrics"></div>
 
-          <div class="detail-row">
-            <span class="detail-icon" aria-hidden="true">
-              <app-icon name="mountain" [size]="16" strokeWidth="2"></app-icon>
-            </span>
-            <span class="detail-label">Start Elevation</span>
-            <span class="detail-spacer"></span>
-            <span class="detail-value">{{ formatElevation(startElevation()) }}</span>
-          </div>
+          <app-detail-row class="detail-row" icon="mountain" label="Start Elevation" [value]="formatElevation(startElevation())" />
 
-          <div class="detail-row">
-            <span class="detail-icon" aria-hidden="true">
-              <app-icon name="mountain" [size]="16" strokeWidth="2"></app-icon>
-            </span>
-            <span class="detail-label">Max Elevation</span>
-            <span class="detail-spacer"></span>
-            <span class="detail-value">{{ formatElevation(maxElevation()) }}</span>
-          </div>
+          <app-detail-row class="detail-row" icon="mountain" label="Max Elevation" [value]="formatElevation(maxElevation())" />
         </div>
       </div>
 

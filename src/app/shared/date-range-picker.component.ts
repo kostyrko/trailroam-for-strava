@@ -1,4 +1,5 @@
 import { Component, computed, Input, output, signal } from '@angular/core';
+import { formatDate } from './formatters';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -208,9 +209,7 @@ export class DateRangePickerComponent {
     return null;
   }
 
-  protected formatDate(d: Date): string {
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  }
+  protected readonly formatDate = (d: Date): string => formatDate(d, 'en-GB');
 
   protected clearDraft(): void {
     this.draftStart.set(null);

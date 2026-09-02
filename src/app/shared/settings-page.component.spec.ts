@@ -76,4 +76,18 @@ describe('SettingsPage', () => {
     expect(cmp.formatTrigger('clear_synced_local_data')).toBe('Clear synced local data');
     expect(cmp.formatTrigger('unknown_trigger')).toBe('unknown_trigger');
   });
+
+  it('preserves the locale-native sync-history timestamp format', () => {
+    const cmp = TestBed.createComponent(SettingsPage).componentInstance as any;
+    const iso = '2026-06-21T10:30:00Z';
+    expect(cmp.formatDate(iso)).toBe(
+      new Date(iso).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
+  });
 });

@@ -13,12 +13,12 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import type { Map as MapLibreMap, ExpressionSpecification, GeoJSONSource } from 'maplibre-gl';
+import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import { IconComponent } from '../shared/icon.component';
 import { RouteSparklineComponent } from '../activities/route-sparkline.component';
 import { ElevationProfileComponent } from './elevation-profile.component';
 import { CreateTrailDialog } from '../activities/create-trail-dialog.component';
-import type { ActivityRecord, RouteGeometryRecord } from '../storage/storage.models';
+import type { ActivityRecord, RouteGeometryRecord, TrailRecord } from '../storage/storage.models';
 import type { SidebarTrailItem } from './map-activity-panel.component';
 import type { MapRouteFeature } from './mock-routes';
 import {
@@ -39,8 +39,12 @@ import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { GpxExportService } from '../shared/gpx-export.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
-import { SPEED_COLORS, buildSpeedSegments } from '../shared/speed-segments';
+import { buildSpeedSegments } from '../shared/speed-segments';
 import { SpeedLegendComponent } from '../shared/speed-legend.component';
+import { MapControlsService } from './map-controls.service';
+import { SpeedRouteRendererService } from './speed-route-renderer.service';
+import { StatTileComponent } from '../shared/stat-tile.component';
+import { OverflowMenuDirective } from '../shared/overflow-menu.directive';
 
 function dayCount(a: string, b: string): number {
   const d1 = new Date(a);
@@ -51,11 +55,14 @@ function dayCount(a: string, b: string): number {
 
 @Component({
   selector: 'app-trail-detail-panel',
-  imports: [IconComponent, RouteSparklineComponent, ElevationProfileComponent, SpeedLegendComponent],
+  imports: [IconComponent, RouteSparklineComponent, ElevationProfileComponent, SpeedLegendComponent, StatTileComponent, OverflowMenuDirective],
   templateUrl: './trail-detail-panel.component.html',
   styleUrl: './trail-detail-panel.component.scss',
 })
 export class TrailDetailPanelComponent {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly mapControls = inject(MapControlsService);
+  private readonly speedRouteRenderer = inject(SpeedRouteRendererService);
   private readonly router = inject(Router);
   private readonly mapLibreService = inject(MapLibreService);
   private readonly basemapProviderService = inject(BasemapProviderService);
@@ -66,23 +73,28 @@ export class TrailDetailPanelComponent {
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly gpxExportService = inject(GpxExportService);
   private readonly repositories = inject(TRAILROAM_REPOSITORIES);
-  private readonly destroyRef = inject(DestroyRef);
 
   readonly trail = input.required<SidebarTrailItem>();
   readonly allRoutes = input<MapRouteFeature[]>([]);
+  /** The host determines the destination of the secondary footer action. */
+  readonly context = input<'map' | 'logbook'>('map');
 
   readonly selectActivity = output<MapRouteFeature>();
   readonly fitToTrail = output<void>();
   readonly close = output<void>();
   readonly hoveredActivityId = output<string | null>();
   readonly mapExpandChange = output<boolean>();
+  /** Logbook hosts can own these actions while the Map context retains existing behaviour. */
+  readonly editTrail = output<TrailRecord>();
+  readonly deleteTrail = output<TrailRecord>();
+  readonly exportTrail = output<TrailRecord>();
+  readonly openInMap = output<TrailRecord>();
 
   private readonly miniMapContainer = viewChild<ElementRef<HTMLDivElement>>('miniMapContainer');
   private mapInstance: MapLibreMap | null = null;
   private readonly mapReady = signal(false);
   protected readonly mapExpanded = signal(false);
   protected readonly speedLegend = signal(false);
-  protected readonly menuOpen = signal(false);
   protected readonly layerMenuOpen = signal(false);
   protected readonly activeLayerId = signal('openfreemap');
   protected readonly AVAILABLE_PROVIDERS = AVAILABLE_PROVIDERS;
@@ -189,10 +201,9 @@ export class TrailDetailPanelComponent {
       this.loadTrailGeometry(t, routes);
     });
 
-    // Close overflow menus when clicking outside — clean up on destroy.
+    // The layer menu is separate from the reusable overflow menu in the header.
     const clickHandler = (): void => {
       this.layerMenuOpen.set(false);
-      this.menuOpen.set(false);
     };
     globalThis.addEventListener('click', clickHandler);
     this.destroyRef.onDestroy(() => globalThis.removeEventListener('click', clickHandler));
@@ -310,11 +321,6 @@ export class TrailDetailPanelComponent {
     setTimeout(() => this.mapInstance?.resize(), 100);
   }
 
-  protected toggleMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.menuOpen.update((v) => !v);
-  }
-
   protected toggleLayerMenu(event: MouseEvent): void {
     event.stopPropagation();
     this.layerMenuOpen.update((v) => !v);
@@ -327,39 +333,14 @@ export class TrailDetailPanelComponent {
     this.activeLayerId.set(config.id);
     this.basemapProviderService.setProvider(config);
     const map = this.mapInstance;
-    if (map) {
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-      const pitch = map.getPitch();
-      const bearing = map.getBearing();
-      map.setStyle(config.styleUrl!);
-
-      // Poll until the style is loaded (avoids unreliable load event with data: URLs)
-      let attempts = 0;
-      const poll = setInterval(() => {
-        attempts++;
-        if (map.isStyleLoaded() || attempts > 100) {
-          clearInterval(poll);
-          this.renderMiniMapRoutes();
-          map.jumpTo({ center, zoom, pitch, bearing });
-          import('maplibre-gl').then((ml) => {
-            const NavControl =
-              (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-            const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-            if (NavControl) {
-              map.addControl(new NavControl({ showCompass: false }), 'top-left');
-            }
-            if (ScaleControl) {
-              map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-            }
-          });
-        }
-      }, 50);
-    }
+    if (map) this.mapControls.switchBasemap(map, config, () => this.renderMiniMapRoutes());
   }
 
   protected async onEditTrail(): Promise<void> {
-    this.menuOpen.set(false);
+    if (this.context() === 'logbook') {
+      this.editTrail.emit(this.trail().trail);
+      return;
+    }
     const t = this.trail();
     const trailRec = t.trail;
     const memberActivities = t.memberActivities.map((m) => m.activity);
@@ -405,8 +386,11 @@ export class TrailDetailPanelComponent {
   }
 
   protected async onDeleteTrail(): Promise<void> {
-    this.menuOpen.set(false);
     const t = this.trail().trail;
+    if (this.context() === 'logbook') {
+      this.deleteTrail.emit(t);
+      return;
+    }
     const confirmed = await this.confirmService.confirm({
       title: 'Delete Trail?',
       message: 'This removes the grouping only. Activities will remain in your library.',
@@ -425,6 +409,10 @@ export class TrailDetailPanelComponent {
   }
 
   protected async exportGpx(): Promise<void> {
+    if (this.context() === 'logbook') {
+      this.exportTrail.emit(this.trail().trail);
+      return;
+    }
     const t = this.trail();
     const segments = t.memberActivities.map((m) => ({
       name: m.activity.name,
@@ -438,6 +426,10 @@ export class TrailDetailPanelComponent {
   }
 
   protected openInLogbook(): void {
+    if (this.context() === 'logbook') {
+      this.openInMap.emit(this.trail().trail);
+      return;
+    }
     this.router.navigate(['/logbook'], {
       queryParams: { trailId: this.trail().trail.id },
     });
@@ -476,17 +468,7 @@ export class TrailDetailPanelComponent {
     map.touchZoomRotate.enable();
     map.keyboard.enable();
 
-    // Add navigation controls (zoom +/-) and scale
-    import('maplibre-gl').then((ml) => {
-      const NavControl = (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-      const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-      if (NavControl) {
-        map.addControl(new NavControl({ showCompass: false }), 'top-left');
-      }
-      if (ScaleControl) {
-        map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-      }
-    });
+    void this.mapControls.addDefaultControls(map);
 
     this.mapReady.set(true);
 
@@ -583,61 +565,9 @@ export class TrailDetailPanelComponent {
 
     this.speedLegend.set(allSegments.length > 0);
 
-    // Compute global min/max speed ratios for the color ramp
-    const ratios = allSegments
-      .map((f) => f.properties?.['speedRatio'] as number)
-      .filter((v) => v !== undefined);
-    const minRatio = ratios.length > 0 ? Math.min(...ratios) : 0.5;
-    const maxRatio = ratios.length > 0 ? Math.max(...ratios) : 1.5;
-    const range = maxRatio - minRatio || 0.5;
-
-    const colorStops: (number | string)[] = [];
-    for (const sc of SPEED_COLORS) {
-      const tNorm = sc.at / 2.0;
-      const scaled = minRatio + tNorm * range;
-      colorStops.push(scaled, sc.color);
-    }
-    const interpolateExpr: ExpressionSpecification = [
-      'interpolate',
-      ['linear'],
-      ['get', 'speedRatio'],
-      ...colorStops,
-    ];
-
     const sourceId = 'trail-minimap-routes';
-    const casingLayerId = 'trail-minimap-casing';
     const lineLayerId = 'trail-minimap-line';
-
-    if (map.getLayer(lineLayerId)) map.removeLayer(lineLayerId);
-    if (map.getLayer(casingLayerId)) map.removeLayer(casingLayerId);
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-
-    map.addSource(sourceId, {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: allSegments },
-    });
-
-    map.addLayer({
-      id: casingLayerId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': '#ffffff',
-        'line-opacity': 0.9,
-        'line-width': 6,
-      },
-    });
-
-    map.addLayer({
-      id: lineLayerId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': interpolateExpr,
-        'line-opacity': 0.9,
-        'line-width': 4,
-      },
-    });
+    this.speedRouteRenderer.render(map, { sourceId, layerId: lineLayerId, features: allSegments });
 
     map.fitBounds(
       [

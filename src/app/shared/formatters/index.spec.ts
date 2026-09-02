@@ -114,6 +114,10 @@ describe('formatDate', () => {
     expect(result).toContain('21');
     expect(result).toContain('2026');
   });
+
+  it('accepts Date values and preserves an explicit locale', () => {
+    expect(formatDate(new Date('2026-06-21T10:00:00Z'), 'en-GB')).toBe('21 Jun 2026');
+  });
 });
 
 describe('formatDateShort', () => {
@@ -134,6 +138,19 @@ describe('formatDateWithTime', () => {
     const result = formatDateWithTime('2026-06-21T10:30:00Z');
     expect(result).toContain('at');
     expect(result).toContain(':');
+  });
+
+  it('can preserve locale-native combined date and time formatting', () => {
+    const date = new Date('2026-06-21T10:30:00Z');
+    expect(formatDateWithTime(date, { localeDateTime: true })).toBe(
+      date.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
   });
 });
 

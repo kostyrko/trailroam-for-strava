@@ -26,14 +26,8 @@
   </div>
 
   <div class="planned-card-stats">
-    <div class="stat-block">
-      <span class="stat-value">{{ formatDistance(route().distanceMeters) }}</span>
-      <span class="stat-label">Distance</span>
-    </div>
-    <div class="stat-block">
-      <span class="stat-value">{{ route().pointCount }}</span>
-      <span class="stat-label">Points</span>
-    </div>
+    <app-stat-tile class="stat-block" [value]="formatDistance(route().distanceMeters)" label="Distance" valueClass="stat-value" labelClass="stat-label" />
+    <app-stat-tile class="stat-block" [value]="route().pointCount + ''" label="Points" valueClass="stat-value" labelClass="stat-label" />
   </div>
 
   <div class="planned-card-footer">

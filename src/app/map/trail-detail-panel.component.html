@@ -20,19 +20,19 @@
         {{ formatDate(t.firstDate) }} – {{ formatDateShort(t.lastDate) }} &nbsp;•&nbsp; {{ days() }}
         {{ days() === 1 ? 'day' : 'days' }}
       </span>
-      <div class="tdp-menu-wrapper">
+      <div class="tdp-menu-wrapper" appOverflowMenu #menu="appOverflowMenu">
         <button
           class="tdp-menu-trigger"
           type="button"
-          (click)="toggleMenu($event)"
+          (click)="menu.toggle($event)"
           aria-label="Trail actions"
         >
           &#8942;
         </button>
-        @if (menuOpen()) {
+        @if (menu.menuOpen()) {
           <ul class="tdp-menu-dropdown" role="menu" (click)="$event.stopPropagation()">
             <li role="none">
-              <button class="tdp-menu-item" role="menuitem" (click)="onEditTrail()">
+              <button class="tdp-menu-item" role="menuitem" (click)="menu.close(); onEditTrail()">
                 <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
                 Edit
               </button>
@@ -41,7 +41,7 @@
               <button
                 class="tdp-menu-item tdp-menu-item--danger"
                 role="menuitem"
-                (click)="onDeleteTrail()"
+                (click)="menu.close(); onDeleteTrail()"
               >
                 <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
                 Delete
@@ -173,22 +173,10 @@
     <div class="tdp-insights">
       <h4 class="tdp-section-title">Trail Insights</h4>
       <div class="tdp-insights__grid">
-        <div class="tdp-insight-card">
-          <span class="tdp-insight-card__label">Highest elevation</span>
-          <span class="tdp-insight-card__value">{{ formatElevation(highestElevation()) }}</span>
-        </div>
-        <div class="tdp-insight-card">
-          <span class="tdp-insight-card__label">Longest day</span>
-          <span class="tdp-insight-card__value">{{ formatDistance(longestActivity()) }}</span>
-        </div>
-        <div class="tdp-insight-card">
-          <span class="tdp-insight-card__label">Average distance / day</span>
-          <span class="tdp-insight-card__value">{{ formatDistance(avgDistancePerDay()) }}</span>
-        </div>
-        <div class="tdp-insight-card">
-          <span class="tdp-insight-card__label">Total elevation gain</span>
-          <span class="tdp-insight-card__value">{{ formatElevation(totalElevation()) }}</span>
-        </div>
+        <app-stat-tile class="tdp-insight-card" [value]="formatElevation(highestElevation())" label="Highest elevation" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
+        <app-stat-tile class="tdp-insight-card" [value]="formatDistance(longestActivity())" label="Longest day" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
+        <app-stat-tile class="tdp-insight-card" [value]="formatDistance(avgDistancePerDay())" label="Average distance / day" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
+        <app-stat-tile class="tdp-insight-card" [value]="formatElevation(totalElevation())" label="Total elevation gain" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
       </div>
     </div>
 
@@ -223,7 +211,7 @@
         (click)="openInLogbook()"
       >
         <app-icon name="list" [size]="16" strokeWidth="2"></app-icon>
-        Open in Logbook
+        {{ context() === 'logbook' ? 'Show on Map Explorer' : 'Open in Logbook' }}
       </button>
     </div>
   </div>

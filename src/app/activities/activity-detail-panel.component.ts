@@ -11,7 +11,7 @@ import {
   computed,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import type { Map as MapLibreMap, GeoJSONSource, ExpressionSpecification } from 'maplibre-gl';
+import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import { ElevationProfileComponent } from '../map/elevation-profile.component';
 import { BasemapProviderService, AVAILABLE_PROVIDERS } from '../map/basemap-provider.service';
 import { MapLibreService } from '../map/maplibre.service';
@@ -35,14 +35,18 @@ import {
   formatDateWithTime,
   formatTemperature,
 } from '../shared/formatters';
-import { SPEED_COLORS, buildSpeedSegments } from '../shared/speed-segments';
+import { buildSpeedSegments } from '../shared/speed-segments';
 import { SpeedLegendComponent } from '../shared/speed-legend.component';
+import { DetailRowComponent } from '../shared/detail-row.component';
+import { StatTileComponent } from '../shared/stat-tile.component';
+import { OverflowMenuDirective } from '../shared/overflow-menu.directive';
 import { ExtensionBridgeService } from '../extension/extension-bridge.service';
 import { MapControlsService } from '../map/map-controls.service';
+import { SpeedRouteRendererService } from '../map/speed-route-renderer.service';
 
 @Component({
   selector: 'app-activity-detail-panel',
-  imports: [ElevationProfileComponent, IconComponent, SpeedLegendComponent],
+  imports: [ElevationProfileComponent, IconComponent, SpeedLegendComponent, DetailRowComponent, StatTileComponent, OverflowMenuDirective],
   templateUrl: './activity-detail-panel.component.html',
   styleUrl: './activity-detail-panel.component.scss',
 })
@@ -60,6 +64,7 @@ export class ActivityDetailPanelComponent {
   private readonly routeSyncService = inject(RouteSyncService);
   private readonly bridge = inject(ExtensionBridgeService);
   private readonly mapControls = inject(MapControlsService);
+  private readonly speedRouteRenderer = inject(SpeedRouteRendererService);
 
   readonly activity = input<ActivityRecord | null>(null);
   /** When true, the menu shows an "Edit route" action for planned routes (wired by the map page). */
@@ -90,7 +95,6 @@ export class ActivityDetailPanelComponent {
   protected readonly panelVisible = signal(false);
   protected readonly panelExpanded = signal(false);
   protected readonly layerMenuOpen = signal(false);
-  protected readonly menuOpen = signal(false);
   protected readonly resyncing = signal(false);
   protected readonly activeLayerId = signal('openfreemap');
   protected readonly AVAILABLE_PROVIDERS = AVAILABLE_PROVIDERS;
@@ -187,7 +191,6 @@ export class ActivityDetailPanelComponent {
     });
     globalThis.addEventListener('click', () => {
       this.layerMenuOpen.set(false);
-      this.menuOpen.set(false);
     });
 
     effect(() => {
@@ -302,30 +305,12 @@ export class ActivityDetailPanelComponent {
           ];
     this.speedLegend.set(segFeatures.length > 0);
 
-    const speedRatios = routeFeatures
-      .map((f) => f.properties?.['speedRatio'] as number)
-      .filter((v) => v !== undefined);
-    const minRatio = speedRatios.length > 0 ? Math.min(...speedRatios) : 0.5;
-    const maxRatio = speedRatios.length > 0 ? Math.max(...speedRatios) : 1.5;
-    const range = maxRatio - minRatio || 0.5;
-
-    const colorStops: (number | string)[] = [];
-    for (const sc of SPEED_COLORS) {
-      const t = sc.at / 2.0;
-      const scaled = minRatio + t * range;
-      colorStops.push(scaled, sc.color);
-    }
-    const interpolateExpr: ExpressionSpecification = [
-      'interpolate',
-      ['linear'],
-      ['get', 'speedRatio'],
-      ...colorStops,
-    ];
-
-    const routeData = { type: 'FeatureCollection' as const, features: routeFeatures };
-
     try {
-      map.addSource(sourceId, { type: 'geojson', data: routeData });
+      this.speedRouteRenderer.render(map, {
+        sourceId,
+        layerId: layerBaseId,
+        features: routeFeatures,
+      });
     } catch {
       this.mapRerenderPending = true;
       if (!this.rerenderLoadHandler) {
@@ -339,28 +324,6 @@ export class ActivityDetailPanelComponent {
       }
       return;
     }
-
-    map.addLayer({
-      id: `${layerBaseId}-casing`,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': '#ffffff',
-        'line-opacity': 0.9,
-        'line-width': 6,
-      },
-    });
-
-    map.addLayer({
-      id: layerBaseId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': interpolateExpr,
-        'line-opacity': 0.9,
-        'line-width': 4,
-      },
-    });
 
     map.addSource('detail-hover-point', {
       type: 'geojson',
@@ -492,14 +455,8 @@ export class ActivityDetailPanelComponent {
     this.router.navigate(['/logbook'], { queryParams: { focusActivityId: a.id } });
   }
 
-  protected toggleMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.menuOpen.update((v) => !v);
-  }
-
   protected openInStrava(event: MouseEvent): void {
     event.stopPropagation();
-    this.menuOpen.set(false);
     const a = this.activity();
     if (!a || !a.providerActivityId) {
       return;
@@ -509,7 +466,6 @@ export class ActivityDetailPanelComponent {
 
   protected async deleteActivity(event: MouseEvent): Promise<void> {
     event.stopPropagation();
-    this.menuOpen.set(false);
     const a = this.activity();
     if (!a) {
       return;
@@ -537,13 +493,11 @@ export class ActivityDetailPanelComponent {
 
   protected requestEditRoute(event: MouseEvent): void {
     event.stopPropagation();
-    this.menuOpen.set(false);
     this.editRoute.emit();
   }
 
   protected async editActivity(event: MouseEvent): Promise<void> {
     event.stopPropagation();
-    this.menuOpen.set(false);
     const a = this.activity();
     if (!a) return;
     const ref = this.dialog.open(EditActivityDialog, {

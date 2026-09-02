@@ -1130,30 +1130,10 @@
             <div class="tdp-insights">
               <h4 class="tdp-section-title">Trail Insights</h4>
               <div class="tdp-insights__grid">
-                <div class="tdp-insight-card">
-                  <span class="tdp-insight-card__label">Highest elevation</span>
-                  <span class="tdp-insight-card__value">{{
-                    formatElevation(trailHighestElevation(selTrail))
-                  }}</span>
-                </div>
-                <div class="tdp-insight-card">
-                  <span class="tdp-insight-card__label">Longest day</span>
-                  <span class="tdp-insight-card__value">{{
-                    formatDistance(trailLongestActivity(selTrail))
-                  }}</span>
-                </div>
-                <div class="tdp-insight-card">
-                  <span class="tdp-insight-card__label">Average distance / day</span>
-                  <span class="tdp-insight-card__value">{{
-                    formatDistance(trailAvgDistancePerDay(selTrail))
-                  }}</span>
-                </div>
-                <div class="tdp-insight-card">
-                  <span class="tdp-insight-card__label">Total elevation gain</span>
-                  <span class="tdp-insight-card__value">{{
-                    formatElevation(stats.totalElevationGainMeters)
-                  }}</span>
-                </div>
+                <app-stat-tile class="tdp-insight-card" [value]="formatElevation(trailHighestElevation(selTrail))" label="Highest elevation" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
+                <app-stat-tile class="tdp-insight-card" [value]="formatDistance(trailLongestActivity(selTrail))" label="Longest day" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
+                <app-stat-tile class="tdp-insight-card" [value]="formatDistance(trailAvgDistancePerDay(selTrail))" label="Average distance / day" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
+                <app-stat-tile class="tdp-insight-card" [value]="formatElevation(stats.totalElevationGainMeters)" label="Total elevation gain" valueClass="tdp-insight-card__value" labelClass="tdp-insight-card__label" />
               </div>
             </div>
 

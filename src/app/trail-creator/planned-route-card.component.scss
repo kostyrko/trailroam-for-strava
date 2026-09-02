@@ -51,9 +51,7 @@
   font-size: 1.125rem;
   font-weight: 700;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .planned-card-icon-btn {

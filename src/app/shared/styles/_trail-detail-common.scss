@@ -49,9 +49,7 @@
   color: $text-primary;
   margin: 0;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .tdp-header__badge {
@@ -83,9 +81,7 @@
 .tdp-header__dates {
   flex-shrink: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 // ── 3-dot menu ───────────────────────────────────────────────────────
@@ -339,9 +335,7 @@
   font-size: 0.875rem;
   font-weight: 600;
   color: $text-primary;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .tdp-timeline__metrics {

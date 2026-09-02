@@ -76,45 +76,15 @@
 }
 
 .import-label {
-  color: $green-medium;
-  display: block;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  margin-bottom: 5px;
+  @include form-label(5px);
 }
 
 .import-input {
-  border: 1px solid $border-primary;
-  border-radius: 10px;
-  box-sizing: border-box;
-  color: $text-primary;
-  font: inherit;
-  font-size: 0.875rem;
-  height: 40px;
-  line-height: 1.4;
-  padding: 0 12px;
-  width: 100%;
-}
-
-.import-input:focus {
-  border-color: $green-primary;
-  box-shadow: 0 0 0 3px $focus-input-ring;
-  outline: 0;
+  @include form-input(40px, 0.875rem, 0 12px, false);
 }
 
 .import-select-wrap {
-  align-items: center;
-  border: 1px solid $border-primary;
-  border-radius: 10px;
-  display: flex;
-  height: 40px;
-  padding: 0 10px;
-  position: relative;
-}
-
-.import-select-wrap:focus-within {
-  border-color: $green-primary;
-  box-shadow: 0 0 0 3px $focus-input-ring;
+  @include select-wrap(40px);
 }
 
 .import-select-emoji {
@@ -235,17 +205,7 @@
 }
 
 .import-status-dot {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 2px solid $border-chip;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition:
-    border-color 120ms ease,
-    background 120ms ease;
+  @include radio-dot;
 }
 
 .import-status-option input:checked + .import-status-dot {

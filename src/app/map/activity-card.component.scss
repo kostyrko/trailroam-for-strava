@@ -1,4 +1,5 @@
 @use 'variables' as *;
+@use 'mixins' as *;
 
 .activity-card {
   background: $bg-white;
@@ -34,9 +35,7 @@
   font-size: 1.125rem;
   font-weight: 700;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .card-header-right {
@@ -96,7 +95,7 @@
 }
 
 .meta-text {
-  color: #6b7280;
+  color: $text-secondary;
   font-size: 0.875rem;
   font-weight: 400;
 }
@@ -114,14 +113,14 @@
 }
 
 .stat-value {
-  color: #1f2937;
+  color: $text-primary;
   font-size: 1.2rem;
   font-weight: 700;
   line-height: 1.2;
 }
 
 .stat-label {
-  color: #6b7280;
+  color: $text-secondary;
   font-size: 0.875rem;
   font-weight: 400;
   margin-top: 2px;
@@ -185,11 +184,7 @@
 }
 
 .card-dropdown {
-  background: $bg-white;
-  border: 1px solid $border-primary;
-  border-radius: 8px;
-  box-shadow: 0 4px 16px $shadow-dropdown;
-  list-style: none;
+  @include dropdown-menu;
   min-width: 160px;
   padding: 4px;
   position: absolute;
@@ -200,26 +195,11 @@
 }
 
 .card-dropdown-item {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
+  @include dropdown-item-compact;
   color: $green-medium;
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: 0.8125rem;
   font-weight: 600;
   gap: 10px;
-  min-height: 34px;
-  padding: 6px 10px;
-  text-align: left;
   white-space: nowrap;
-  width: 100%;
-
-  &:hover {
-    background: $bg-green-light;
-  }
 }
 
 .dd-icon {

@@ -206,9 +206,7 @@ app-logbook-nav {
 }
 
 %text-ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 // ═════════════════════════════════════════════════════════════════
@@ -748,37 +746,18 @@ app-logbook-nav {
 }
 
 .activity-dropdown {
-  background: $bg-white;
-  border: 1px solid $border-primary;
-  border-radius: 8px;
-  box-shadow: 0 4px 16px $shadow-dropdown;
-  list-style: none;
+  @include dropdown-menu;
   min-width: 160px;
   padding: 4px;
   z-index: 1000;
 }
 
 .act-dropdown-item {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
+  @include dropdown-item-compact;
   color: $green-medium;
-  cursor: pointer;
-  display: flex;
-  font: inherit;
-  font-size: 0.8125rem;
   font-weight: 600;
   gap: 10px;
-  min-height: 34px;
-  padding: 6px 10px;
-  text-align: left;
   white-space: nowrap;
-  width: 100%;
-
-  &:hover {
-    background: $bg-green-light;
-  }
 
   @extend %active-bg-border;
 }

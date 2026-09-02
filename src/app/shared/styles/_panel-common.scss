@@ -6,6 +6,7 @@
 // ═══════════════════════════════════════════════════════════════════════
 
 @use 'variables' as *;
+@use 'mixins' as *;
 
 // ── Outer Shell ──────────────────────────────────────────────────────
 
@@ -113,9 +114,7 @@
   font-weight: 700;
   margin: 0;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .panel-count {
@@ -251,9 +250,7 @@
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .panel-item-name-row {
@@ -265,9 +262,7 @@
   .panel-item-name {
     flex-shrink: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 }
 
@@ -352,18 +347,14 @@
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .place-row__secondary {
   color: $text-secondary;
   font-size: 0.6875rem;
   line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .place-row__menu {

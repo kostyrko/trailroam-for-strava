@@ -17,6 +17,8 @@ describe('Logbook tab components', () => {
     const selected = vi.fn();
     fixture.componentInstance.selectPlace.subscribe(selected);
     fixture.detectChanges();
+    const table = fixture.nativeElement.querySelector('table');
+    expect(getComputedStyle(table).borderCollapse).toBe('collapse');
 
     (fixture.nativeElement.querySelector('.logbook-place-row') as HTMLTableRowElement).click();
     expect(fixture.nativeElement.textContent).toContain('Main Square');
@@ -31,6 +33,8 @@ describe('Logbook tab components', () => {
     }]);
     fixture.componentRef.setInput('totalRowCount', 1);
     fixture.detectChanges();
+    const table = fixture.nativeElement.querySelector('table');
+    expect(getComputedStyle(table).borderCollapse).toBe('collapse');
 
     expect(fixture.nativeElement.querySelector('.logbook-all-row--place')).toBeTruthy();
   });

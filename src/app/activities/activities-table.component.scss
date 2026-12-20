@@ -1,0 +1,429 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+@use 'logbook-table';
+
+// ═════════════════════════════════════════════════════════════════
+// TABLE CHECKBOXES
+// ═════════════════════════════════════════════════════════════════
+
+.col-checkbox {
+  width: 48px;
+  text-align: center;
+}
+
+.cell-checkbox {
+  padding: 4px 8px;
+  position: relative;
+  text-align: center;
+  width: 48px;
+}
+
+.col-checkbox input[type='checkbox'],
+.cell-checkbox input[type='checkbox'] {
+  cursor: pointer;
+  height: 16px;
+  width: 16px;
+}
+
+.row-selected {
+  background: $bg-green-row-selected !important;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// ACTIVITIES TABLE
+// ═════════════════════════════════════════════════════════════════
+
+// ── Activity rows ───────────────────────────────────────────────
+
+.activity-row {
+  &.clickable {
+    cursor: pointer;
+
+    &:hover {
+      background: $bg-green-lighter;
+    }
+  }
+
+  &.no-route {
+    cursor: default;
+  }
+
+  &:hover {
+    background: $bg-green-subtle;
+  }
+
+  &.panel-open {
+    background: $bg-green-lighter;
+
+    &:hover {
+      background: #d6efe1;
+    }
+  }
+}
+
+// ── Focus highlight ─────────────────────────────────────────────
+
+.focus-highlight {
+  animation: focus-pulse 3s ease-out;
+}
+
+@keyframes focus-pulse {
+  0%,
+  100% {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 0 transparent;
+  }
+  15% {
+    background-color: #d4edda;
+    box-shadow: inset 3px 0 0 0 $green-primary;
+  }
+  85% {
+    background-color: #d4edda;
+    box-shadow: inset 3px 0 0 0 $green-primary;
+  }
+}
+
+// ── Cell styles ─────────────────────────────────────────────────
+
+.cell-date {
+  color: $text-secondary;
+  max-width: 110px;
+  white-space: nowrap;
+}
+
+.cell-name {
+  color: $text-primary;
+  font-weight: 600;
+  max-width: 280px;
+  @extend %text-ellipsis;
+}
+
+.cell-name-bold {
+  font-weight: 700;
+}
+
+.cell-distance-bold {
+  font-weight: 700;
+  color: $text-primary;
+}
+
+.cell-num {
+  white-space: nowrap;
+}
+
+// ── Category tag ────────────────────────────────────────────────
+
+.category-tag,
+.source-badge--trail {
+  align-items: center;
+  border-radius: 5px;
+  display: inline-flex;
+  font-size: 0.875rem;
+  font-weight: 700;
+  gap: 5px;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+
+.source-badge--trail {
+  background: $bg-green-emoji;
+  color: $green-bright;
+}
+
+.cat-emoji {
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+// ── Route badge ─────────────────────────────────────────────────
+
+.route-badge {
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.route-ok {
+  background: $bg-green-lighter;
+  color: $green-primary;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// SPARKLINE
+// ═════════════════════════════════════════════════════════════════
+
+.col-sparkline,
+.cell-sparkline {
+  padding: 4px 6px;
+  width: 56px;
+}
+
+.cell-sparkline {
+  text-align: center;
+  vertical-align: middle;
+
+  svg {
+    margin: 0 auto;
+  }
+}
+
+.sparkline-loading {
+  display: inline-block;
+  width: 44px;
+  height: 32px;
+  background: linear-gradient(90deg, $bg-green-light 25%, $border-primary 50%, $bg-green-light 75%);
+  background-size: 80px 32px;
+  border-radius: 3px;
+  animation: sparkline-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes sparkline-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════
+// SOURCE & STATUS BADGES
+// ═════════════════════════════════════════════════════════════════
+
+.cell-source,
+.cell-status {
+  font-size: 0.8125rem;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.source-badge {
+  font-weight: 600;
+}
+
+.source-badge--strava {
+  color: $text-source-strava;
+}
+
+.source-badge--imported {
+  color: $text-source-imported;
+}
+
+.source-badge--created {
+  color: $text-status-planned;
+}
+
+.status-badge {
+  align-items: center;
+  border-radius: 4px;
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 3px;
+  padding: 2px 6px;
+}
+
+.status-badge--completed {
+  background: $bg-green-lighter;
+  color: $green-bright;
+}
+
+.status-badge--planned {
+  background: $bg-status-planned;
+  color: $text-status-planned;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// TRAIL ROWS
+// ═════════════════════════════════════════════════════════════════
+
+.trail-row {
+  background: $bg-green-card;
+  border-bottom: 1px solid $border-primary;
+  border-left: 3px solid $border-green-trail;
+  cursor: pointer;
+
+  &:hover {
+    background: $bg-green-card-hover;
+  }
+
+  td {
+    padding: 12px 12px;
+  }
+}
+
+.trail-row--selected {
+  background: $bg-green-card-selected;
+}
+
+.trail-row-main {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: $text-primary;
+}
+
+.trail-row-name {
+  color: $text-primary;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.trail-badge {
+  background: $green-bright;
+  border-radius: 4px;
+  color: $text-on-primary;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  padding: 2px 7px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.trail-subtitle {
+  color: $text-secondary;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.trail-date-range {
+  color: inherit;
+  font-size: inherit;
+}
+
+%btn-sm-base {
+  align-items: center;
+  border-radius: 4px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 22px;
+  justify-content: center;
+  padding: 0;
+  width: 22px;
+
+  &:hover {
+    background: $border-primary;
+  }
+}
+
+// The chevron direction is handled by swapping the icon (`chevron-right` when
+// collapsed, `chevron-down` when expanded) rather than rotating the button — a
+// transform on the button would also rotate its tooltip (a descendant), making
+// it render vertically.
+.trail-expand-btn {
+  @extend %btn-sm-base;
+  background: $bg-green-light;
+  border: 1px solid $border-primary;
+  position: relative;
+  transition:
+    background 0.15s,
+    color 0.15s;
+
+  &:hover {
+    color: $text-primary;
+  }
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+  }
+}
+
+%icon-btn-sm {
+  @extend %btn-sm-base;
+  background: transparent;
+  border: 1px solid transparent;
+  transition:
+    background 0.15s,
+    color 0.15s;
+
+  &:hover {
+    color: $green-primary;
+  }
+}
+
+.trail-map-btn {
+  @extend %icon-btn-sm;
+  margin-left: 4px;
+}
+
+.cell-detail-btn {
+  text-align: center;
+  vertical-align: middle;
+  width: 40px;
+}
+
+.trail-detail-btn {
+  @extend %icon-btn-sm;
+  background: $bg-green-light;
+  border-color: $border-primary;
+  color: $green-primary;
+  height: 25px;
+  position: relative;
+  width: 25px;
+
+  &:hover {
+    background: $border-primary;
+    color: $text-primary;
+  }
+
+  svg {
+    display: block;
+  }
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════
+// TRAIL GROUP / CHILD ROWS
+// ═════════════════════════════════════════════════════════════════
+
+@keyframes trail-child-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// NOTE: the fill mode must not persist the keyframe's `transform` (it would turn
+// the row into a containing block for `position: fixed` descendants, breaking the
+// dropdown position — see the activity menu positioning). `backwards` keeps the
+// fade-in look without leaving a lingering transform after the animation ends.
+.activity-row--child {
+  animation: trail-child-fade-in 0.2s ease backwards;
+  border-left: 2px solid $border-green-trail;
+
+  &:last-child {
+    border-bottom: 2px solid $border-green-trail;
+  }
+
+  .cell-name {
+    padding-left: 0;
+
+    &::before {
+      display: none;
+    }
+  }
+}
+
+.trail-group {
+  border-left: 3px solid $green-bright;
+
+  + .trail-group {
+    margin-top: 8px;
+  }
+}

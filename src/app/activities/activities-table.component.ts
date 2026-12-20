@@ -32,6 +32,7 @@ export interface RemoveFromTrailRequest {
   selector: 'app-activities-table',
   imports: [IconComponent, RouteSparklineComponent, NgTemplateOutlet],
   templateUrl: './activities-table.component.html',
+  styleUrl: './activities-table.component.scss',
 })
 export class ActivitiesTableComponent {
   protected readonly sortColumns: readonly SortColumn[] = [

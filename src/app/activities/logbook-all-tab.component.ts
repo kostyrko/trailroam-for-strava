@@ -10,6 +10,7 @@ import type { AllLogbookRow } from './activities-page.component';
   selector: 'app-logbook-all-tab',
   imports: [IconComponent],
   templateUrl: './logbook-all-tab.component.html',
+  styleUrl: './logbook-tabs.scss',
 })
 export class LogbookAllTabComponent {
   readonly rows = input.required<readonly AllLogbookRow[]>();

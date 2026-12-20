@@ -22,6 +22,8 @@ describe('ActivitiesTableComponent', () => {
     fixture.componentInstance.selectActivity.subscribe(selected);
 
     fixture.detectChanges();
+    const table = fixture.nativeElement.querySelector('table');
+    expect(getComputedStyle(table).borderCollapse).toBe('collapse');
     (fixture.nativeElement.querySelector('.activity-row') as HTMLTableRowElement).click();
 
     expect(fixture.nativeElement.textContent).toContain('Morning ride');

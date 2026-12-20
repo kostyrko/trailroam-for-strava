@@ -1,0 +1,132 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+@use 'logbook-table';
+@use 'logbook-pagination';
+
+.logbook-places__controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// SHARED ROW BODY (logbook place/all rows share this flex column)
+// ═════════════════════════════════════════════════════════════════
+
+.logbook-place-row__body,
+.logbook-all-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.logbook-place-row,
+.logbook-all-row--activity,
+.logbook-all-row--place {
+  cursor: pointer;
+
+  &:hover {
+    background: $bg-green-subtle;
+  }
+}
+
+.logbook-place-row__notes {
+  max-width: 240px;
+  @extend %text-ellipsis;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// PLACES TAB
+// ═════════════════════════════════════════════════════════════════
+
+.logbook-places,
+.logbook-all {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.logbook-places__search-wrap {
+  @include search-field;
+}
+
+.logbook-places__search-icon {
+  @include search-field__icon;
+}
+
+.logbook-places__search-input {
+  @include search-field__input;
+}
+
+.logbook-places__search-clear {
+  @include search-field__clear;
+}
+
+.logbook-place-row__name-cell,
+.logbook-all-row__name-cell {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  max-width: 360px;
+  min-width: 0;
+}
+
+%name-cell-icon {
+  align-items: center;
+  color: $text-secondary;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.logbook-place-row__icon {
+  @extend %name-cell-icon;
+}
+
+.logbook-place-row__name,
+.logbook-all-row__name {
+  color: $text-primary;
+  font-weight: 600;
+  font-size: 0.875rem;
+  @extend %text-ellipsis;
+}
+
+.logbook-place-row__secondary,
+.logbook-all-row__meta {
+  color: $text-secondary;
+  font-size: 0.75rem;
+  @extend %text-ellipsis;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// ALL TAB
+// ═════════════════════════════════════════════════════════════════
+
+.logbook-all__controls {
+  align-items: center;
+  display: flex;
+}
+
+.logbook-all__count {
+  color: $text-primary;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.logbook-all__count-num {
+  color: $text-secondary;
+  font-weight: 600;
+}
+
+.logbook-all-row__icon {
+  @extend %name-cell-icon;
+  font-size: 1rem;
+  min-width: 20px;
+  text-align: center;
+}
+
+.logbook-all-row__type {
+  color: $green-primary;
+  font-weight: 600;
+}

@@ -10,6 +10,7 @@ export interface PlaceMenuToggle { event: MouseEvent; id: string; }
   selector: 'app-logbook-places-tab',
   imports: [IconComponent],
   templateUrl: './logbook-places-tab.component.html',
+  styleUrl: './logbook-tabs.scss',
 })
 export class LogbookPlacesTabComponent {
   readonly places = input.required<readonly SavedPlaceRecord[]>();

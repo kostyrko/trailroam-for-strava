@@ -43,7 +43,7 @@
 
       @if (leftPanelView() === 'activities') {
         <app-map-activity-panel
-          #activityPanel
+          [sourceFilter]="mapSourceFilter()"
           [routes]="standaloneRoutes()"
           [totalRoutes]="allRoutes().length"
           [selectedActivityId]="selectedActivityId()"

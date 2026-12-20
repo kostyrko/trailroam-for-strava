@@ -23,7 +23,7 @@
     <div class="panel-header">
       <h2 class="panel-title">
         Activities
-        <span class="panel-count">({{ filteredActivities().length }})</span>
+        <span class="panel-count">({{ sortedItems().length }})</span>
       </h2>
       <button
         class="panel-collapse-btn"
@@ -104,6 +104,13 @@
             (click)="toggleSourceFilter('planned')"
           >
             ◌ Planned
+          </button>
+          <button
+            class="panel-source-chip panel-source-chip--trail"
+            [class.active]="sf.has('trail')"
+            (click)="toggleSourceFilter('trail')"
+          >
+            <app-icon name="globe" [size]="14" strokeWidth="2" /> Trail
           </button>
         </div>
       }

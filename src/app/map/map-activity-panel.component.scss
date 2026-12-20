@@ -354,3 +354,11 @@
     color: $green-primary;
   }
 }
+
+.panel-source-chip--trail {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  grid-column: 1 / -1;
+  justify-content: center;
+}

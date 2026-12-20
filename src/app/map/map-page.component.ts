@@ -62,6 +62,7 @@ import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
 import { ActivityCardComponent } from './activity-card.component';
 import { ActivityDetailPanelComponent } from '../activities/activity-detail-panel.component';
+import { matchesMapSource, type MapSource } from './map-source-filter';
 import { MapActivityPanelComponent } from './map-activity-panel.component';
 import { MapNoticeBannersComponent } from './map-notice-banners.component';
 import { MapFilterOverlayComponent } from './map-filter-overlay.component';
@@ -144,8 +145,6 @@ export class MapPage implements AfterViewInit {
 
   @ViewChild(MapLibreMapComponent)
   private readonly mapComponent!: MapLibreMapComponent;
-  @ViewChild('activityPanel')
-  private readonly activityPanel?: MapActivityPanelComponent;
 
   private readonly activityIdParam = toSignal(
     this.route.queryParamMap.pipe(map((params) => params.get('activityId'))),
@@ -434,16 +433,9 @@ export class MapPage implements AfterViewInit {
     const toDate = this.filtersService.dateTo();
     const search = this.filtersService.nameSearch().toLowerCase().trim();
     const srcFilter = this.mapSourceFilter();
+    const trailed = this.trailedActivityIds();
     return routes.filter((r) => {
-      if (srcFilter.size > 0) {
-        const isStrava = r.activity.provider === 'strava';
-        const isPlanned = r.activity.activityStatus === 'planned';
-        const matchesSource =
-          (srcFilter.has('strava') && isStrava) ||
-          (srcFilter.has('imported') && !isStrava && !isPlanned) ||
-          (srcFilter.has('planned') && isPlanned);
-        if (!matchesSource) return false;
-      }
+      if (!matchesMapSource(r, srcFilter, trailed.has(r.activityId))) return false;
       if (sportFilter && !matchesSportFilter(r.activity.sportType, sportFilter)) {
         return false;
       }
@@ -599,9 +591,9 @@ export class MapPage implements AfterViewInit {
     return this.selectedMapRoute();
   });
 
-  protected readonly mapSourceFilter = signal<Set<'strava' | 'imported' | 'planned'>>(new Set());
+  protected readonly mapSourceFilter = signal<Set<MapSource>>(new Set());
 
-  protected onSourceFilterChange(filter: Set<'strava' | 'imported' | 'planned'>): void {
+  protected onSourceFilterChange(filter: Set<MapSource>): void {
     this.mapSourceFilter.set(filter);
     this.scheduleEmphasisUpdate();
     this.tryRenderRoutes('source-filter');
@@ -1608,7 +1600,7 @@ export class MapPage implements AfterViewInit {
 
   protected clearAllFilters(): void {
     this.filtersService.clearAll();
-    this.activityPanel?.resetSourceFilter();
+    this.mapSourceFilter.set(new Set());
     this.scheduleEmphasisUpdate();
     this.tryRenderRoutes('clear-filters');
     const totalPoints = this.allRoutes().reduce((sum, r) => sum + (r.route.pointCount ?? 0), 0);

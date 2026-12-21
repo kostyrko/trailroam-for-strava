@@ -3,16 +3,16 @@
 
 // The panel is a floating, draggable window. The `appDraggable` directive (applied by the host,
 // MapPage) positions it absolutely inside the map container, clamps it to that container and
-// persists its position. It must sit above MapLibre controls (z-index 150), otherwise the
-// attribution control can intercept the Save button when the panel body scrolls on short maps.
+// keeps the map toolbar clear. It must sit above MapLibre controls (z-index 150), otherwise the
+// attribution control can intercept the Save button on short maps.
 :host {
   display: flex;
   flex-direction: column;
-  max-height: 100%;
+  max-height: calc(100% - 32px);
   // Shrink on very narrow containers so the floating window still fits fully in view.
   max-width: 100%;
   position: absolute;
-  width: 320px;
+  width: 356px;
   z-index: 175;
 }
 
@@ -40,12 +40,10 @@
   box-shadow: 0 4px 16px $shadow-dropdown;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  // Keep the panel inside the map container when its content is taller than the viewport: the
-  // body scrolls internally instead of overflowing into the browser chrome.
+  gap: 10px;
   min-height: 0;
-  overflow-y: auto;
-  padding: 16px;
+  overflow: hidden;
+  padding: 8px 14px 12px;
 
   // Collapsed state: render only the compact pill. Padding collapses so the pill
   // sits tight against the panel's own edge; align it to the right edge so it hugs
@@ -99,7 +97,7 @@
   display: flex;
   gap: 10px;
   justify-content: space-between;
-  padding: 10px 12px;
+  padding: 6px 10px;
 }
 
 .creator-routing__main {
@@ -194,12 +192,12 @@
   border-top: 1px solid $border-table;
   display: flex;
   justify-content: space-between;
-  padding-top: 12px;
+  padding-top: 6px;
 }
 
 .creator-route-points {
   border-top: 1px solid $border-table;
-  padding-top: 12px;
+  padding-top: 6px;
 }
 
 .creator-route-points__header {
@@ -224,6 +222,7 @@
   }
 }
 
+.creator-route-points__add-edit,
 .creator-route-points__add {
   background: $bg-white;
   border: 1px solid $border-primary;
@@ -252,9 +251,11 @@
   flex-direction: column;
   gap: 2px;
   list-style: none;
-  max-height: 190px;
-  margin: 9px 0 0;
+  margin: 4px 0 0;
+  // Three rows on short screens, up to nine when the map has room.
+  max-height: clamp(88px, 100dvh - 680px, 268px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0;
 
   li {
@@ -443,7 +444,7 @@
 
 .creator-stat {
   @include insight-card;
-  padding: 10px 12px;
+  padding: 6px 10px;
 }
 
 .creator-stat__label {
@@ -466,17 +467,19 @@
 // ─────────────────────────────────────────────────────────────────────
 // Form (revealed when ready to save)
 // ─────────────────────────────────────────────────────────────────────
+.creator-options,
 .creator-form {
-  border-top: 1px solid $border-table;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
 }
-
-.creator-form__heading {
-  @include section-title;
-  margin: 0;
+.creator-options > :only-child {
+  grid-column: 1 / -1;
+}
+.creator-options > *,
+.creator-select-wrap,
+.creator-field {
+  min-width: 0;
 }
 
 .creator-field {
@@ -502,9 +505,9 @@
   color: $text-primary;
   font: inherit;
   font-size: 0.875rem;
-  height: 42px;
+  height: 36px;
   line-height: 1.4;
-  padding: 0 60px 0 12px;
+  padding: 0 8px;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease;
@@ -536,6 +539,7 @@
 }
 
 .creator-chars {
+  display: none;
   color: $text-muted-lighter;
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
@@ -563,7 +567,7 @@
   border: 1px solid $border-primary;
   border-radius: 10px;
   display: flex;
-  height: 42px;
+  height: 36px;
   padding: 0 10px;
   position: relative;
 
@@ -589,6 +593,7 @@
   font: inherit;
   font-size: 0.875rem;
   height: 100%;
+  min-width: 0;
   outline: 0;
   padding: 0;
 }
@@ -605,7 +610,7 @@
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Footer: secondary Cancel (left) + dominant Save (right).
+// Save action and validation feedback.
 // ─────────────────────────────────────────────────────────────────────
 .creator-panel__footer {
   align-items: center;
@@ -616,9 +621,10 @@
 }
 
 .creator-submit-wrap {
-  align-items: flex-end;
+  align-items: center;
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
   gap: 4px;
   min-width: 0;
 }
@@ -695,7 +701,8 @@
   background: $green-bright;
   border-color: $green-bright;
   color: $text-on-primary;
-  width: auto;
+  flex: 1;
+  justify-content: center;
 
   &:hover:not(:disabled) {
     background: $green-bright-hover;
@@ -709,7 +716,122 @@
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Mobile: panel is anchored as a bottom-aligned card. The form is already a
-// single column (sport type and planned date stack), so no row collapsing is
-// needed on narrow widths.
-// ─────────────────────────────────────────────────────────────────────
+.creator-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+  padding: 2px 4px;
+}
+
+.creator-body > * {
+  flex-shrink: 0;
+}
+
+.creator-panel__header,
+.creator-panel__footer {
+  flex-shrink: 0;
+}
+
+.creator-warning {
+  color: $text-danger;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.creator-panel__footer {
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid $border-table;
+}
+
+button.creator-submit-help {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: $green-primary;
+  text-decoration: underline;
+  padding: 2px;
+}
+
+summary {
+  color: $green-medium;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.creator-route-points__header {
+  margin-top: 6px;
+}
+
+.creator-route-points__list .creator-point-link {
+  color: $green-primary;
+  justify-content: flex-start;
+  flex: 1;
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+}
+
+.creator-panel__header-actions .creator-icon-btn {
+  font-size: 20px;
+  width: 34px;
+  height: 34px;
+}
+
+.creator-redo-icon {
+  transform: scaleX(-1);
+}
+.creator-route-points {
+  position: relative;
+}
+.creator-elevation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: $green-medium;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  span {
+    margin-left: auto;
+    text-decoration: underline;
+  }
+}
+.creator-context-actions {
+  justify-content: space-between;
+}
+.creator-body > * {
+  min-width: 0;
+}
+.creator-submit-help {
+  text-align: left;
+}
+.creator-submit {
+  min-height: 38px;
+}
+@media (max-height: 760px) {
+  .creator-panel,
+  .creator-body {
+    gap: 4px;
+  }
+  .creator-stat {
+    padding: 4px 8px;
+  }
+  .creator-route-points__header p {
+    display: none;
+  }
+  .creator-route-points__header {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    margin: 0;
+  }
+  .creator-route-points__list {
+    margin-top: 8px;
+  }
+}

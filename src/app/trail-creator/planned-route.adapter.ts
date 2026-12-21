@@ -1,3 +1,4 @@
+import { plannedStartDate } from '../shared/formatters';
 import type { ActivityRecord, PlannedRouteRecord } from '../storage/storage.models';
 
 /**
@@ -14,7 +15,7 @@ export function plannedRouteToActivityRecord(planned: PlannedRouteRecord): Activ
     name: planned.name,
     sportType: planned.sportType,
     activityCategory: planned.activityCategory,
-    startDate: planned.createdAt,
+    startDate: plannedStartDate(planned),
     distanceMeters: planned.distanceMeters,
     // Present only when the route was saved with elevation support.
     totalElevationGainMeters: planned.elevationGainMeters,

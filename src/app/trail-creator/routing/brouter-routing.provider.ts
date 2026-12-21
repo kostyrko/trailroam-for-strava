@@ -56,10 +56,13 @@ export class BrouterRoutingProvider implements RoutingProvider {
       `${BROUTER_ENDPOINT}?lonlats=${lonlats}&profile=${profile}` +
       '&format=geojson&alternativeidx=0';
 
+    const timeout = AbortSignal.timeout(15000);
+    const signal = opts?.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
     let response: Response;
     try {
-      response = await fetch(url, { credentials: 'omit', signal: opts?.signal });
+      response = await fetch(url, { credentials: 'omit', signal });
     } catch (err) {
+      if (timeout.aborted) throw new RoutingError('timeout');
       if (isAbortError(err)) {
         throw new RoutingError('aborted');
       }

@@ -47,7 +47,7 @@ describe('TrailCreatorPanelComponent', () => {
       undo: (b) => b.getAttribute('data-tooltip')?.toLowerCase().includes('undo') ?? false,
       clear: (b) =>
         b.getAttribute('data-tooltip')?.toLowerCase().includes('clear drawing') ?? false,
-      cancel: (b) => /cancel/i.test(b.textContent ?? ''),
+      cancel: (b) => b.getAttribute('aria-label') === 'Cancel and close route creator',
     };
     const buttons = Array.from(
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
@@ -175,11 +175,9 @@ describe('TrailCreatorPanelComponent', () => {
     it('keeps the profile selector available before the route has two points', () => {
       setInputAndRender({ canSave: false, routingEnabled: true });
 
-      expect(routingToggle().disabled).toBe(true);
+      expect(routingToggle().disabled).toBe(false);
       expect(routingProfile().disabled).toBe(false);
-      expect((fixture.nativeElement as HTMLElement).textContent).toMatch(
-        /add a second waypoint to turn trail following on or off/i,
-      );
+      expect((fixture.nativeElement as HTMLElement).textContent).toMatch(/follow roads and paths/i);
     });
 
     it('emits toggle and explicit profile changes once routing is available', () => {
@@ -222,7 +220,7 @@ describe('TrailCreatorPanelComponent', () => {
       expect(reachedMap).not.toHaveBeenCalled();
     });
 
-    it('does not steal focus from the profile selector after the route-name autofocus', () => {
+    it('does not steal focus from the profile selector when route details become available', () => {
       setInputAndRender({ isDirty: true, canSave: true, routingEnabled: true });
       const profile = routingProfile();
 
@@ -270,6 +268,7 @@ describe('TrailCreatorPanelComponent', () => {
     it('lists routed edit points and protects the start and finish from removal', () => {
       setInputAndRender({
         editing: true,
+        routePointsEditable: true,
         routingEnabled: true,
         routeWaypoints: [
           [19.9, 50.0],
@@ -317,7 +316,9 @@ describe('TrailCreatorPanelComponent', () => {
       });
 
       const labels = Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll('.creator-route-points__list small'),
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '.creator-route-points__list small',
+        ),
       ).map((element) => element.textContent?.trim());
       expect(labels).toEqual(['Start', 'Waypoint', 'Finish']);
     });
@@ -325,6 +326,7 @@ describe('TrailCreatorPanelComponent', () => {
     it('emits add and remove route-point actions', () => {
       setInputAndRender({
         editing: true,
+        routePointsEditable: true,
         routingEnabled: true,
         routeWaypoints: [
           [19.9, 50.0],

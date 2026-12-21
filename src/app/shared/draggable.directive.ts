@@ -59,9 +59,12 @@ export class DraggableDirective implements AfterViewInit, OnDestroy {
 
   /**
    * localStorage key used to persist the panel position. Empty disables persistence (and
-   * auto-positioning — the element keeps whatever placement CSS gives it).
+   * auto-positioning unless a right inset is configured).
    */
   @Input() dragStorageKey = '';
+
+  /** Reserve space for controls on the right. Without storage, follow that edge until dragged. */
+  @Input() dragRightInset = 0;
 
   /** Default distance (px) from the container's right edge, used when no stored position exists. */
   @Input() dragDefaultRight = 24;
@@ -94,7 +97,7 @@ export class DraggableDirective implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     this.host.addEventListener('pointerdown', this.onHostPointerDown);
 
-    if (this.dragStorageKey) {
+    if (this.dragStorageKey || this.dragRightInset > 0) {
       // Keep the panel inside its (possibly smaller) container when the map area is resized, and
       // re-home the default position once the container has a size. ResizeObserver covers the
       // container (window resize, sidebar collapse/expand); a window listener is kept as a fallback
@@ -194,6 +197,7 @@ export class DraggableDirective implements AfterViewInit, OnDestroy {
   /** Threshold crossed: raise the window, grab the pointer and notify the host (map panning off). */
   private beginDrag(): void {
     this.dragging = true;
+    this.positioned = true;
     this.bodyCursor = document.body.style.cursor;
     document.body.style.cursor = 'grabbing';
     this.host.style.userSelect = 'none';
@@ -206,7 +210,7 @@ export class DraggableDirective implements AfterViewInit, OnDestroy {
   private moveTo(left: number, top: number): void {
     const container = this.host.offsetParent as HTMLElement | null;
     const maxLeft = container
-      ? Math.max(0, container.clientWidth - this.host.offsetWidth)
+      ? Math.max(0, container.clientWidth - this.host.offsetWidth - this.dragRightInset)
       : Infinity;
     const maxTop = container
       ? Math.max(0, container.clientHeight - this.host.offsetHeight)
@@ -218,37 +222,25 @@ export class DraggableDirective implements AfterViewInit, OnDestroy {
 
   /**
    * Initial placement (restored or default) or, once placed, a corrective clamp after the container
-   * resizes. Only runs when persistence is enabled; otherwise the element keeps its CSS placement.
+   * resizes. Enabled by persistence or a reserved right inset.
    */
   private relocate(): void {
     if (this.dragging) return;
-    if (!this.dragStorageKey) return;
+    if (!this.dragStorageKey && !this.dragRightInset) return;
     const container = this.host.offsetParent as HTMLElement | null;
     if (!container || container.clientWidth <= 0) return; // not laid out yet; observer retries
 
-    const maxLeft = Math.max(0, container.clientWidth - this.host.offsetWidth);
-    const maxTop = Math.max(0, container.clientHeight - this.host.offsetHeight);
-
-    if (!this.positioned) {
-      const stored = this.readStoredPosition();
-      let left = stored?.left;
-      let top = stored?.top;
-      if (left === undefined || top === undefined) {
-        left = Math.max(0, container.clientWidth - this.host.offsetWidth - this.dragDefaultRight);
-        top = this.dragDefaultTop;
-      }
-      // A stored position may fall outside the current container (resize / monitor change); pull it
-      // back to the nearest valid position exactly like a resize would.
-      this.applyPosition(clamp(left, 0, maxLeft), clamp(top, 0, maxTop));
-      this.positioned = true;
-    } else {
-      // Preserve the user's chosen position, but pull it back if it now falls outside the container.
-      const nextLeft = clamp(this.currentLeft(), 0, maxLeft);
-      const nextTop = clamp(this.currentTop(), 0, maxTop);
-      if (nextLeft !== this.currentLeft() || nextTop !== this.currentTop()) {
-        this.applyPosition(nextLeft, nextTop);
-      }
+    if (this.positioned) {
+      this.moveTo(this.currentLeft(), this.currentTop());
+      return;
     }
+    const stored = this.dragStorageKey ? this.readStoredPosition() : null;
+    this.moveTo(
+      stored?.left ?? container.clientWidth - this.host.offsetWidth - this.dragDefaultRight,
+      stored?.top ?? this.dragDefaultTop,
+    );
+    // An unpersisted panel follows the right edge through sidebar transitions until dragged.
+    this.positioned = !!this.dragStorageKey;
   }
 
   private applyPosition(left: number, top: number): void {

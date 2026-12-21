@@ -6,7 +6,10 @@ import { logger } from '../shared/logger';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { mapSportTypeToCategory } from '../shared/activity-category';
 import { calculateBounds } from '../strava/route-coordinate-utils';
-import { computeRouteDistanceMeters } from '../shared/formatters/route-distance';
+import {
+  computeCumulativeDistancesMeters,
+  computeRouteDistanceMeters,
+} from '../shared/formatters/route-distance';
 import { ElevationService } from '../shared/elevation.service';
 import type { RoutingProfileId } from './routing/routing.models';
 
@@ -37,8 +40,7 @@ export function deriveWaypointIndices(
   if (waypoints.length < 2 || coordinates.length < waypoints.length) {
     return null;
   }
-  const key = (coord: [number, number]): string =>
-    `${coord[0].toFixed(6)},${coord[1].toFixed(6)}`;
+  const key = (coord: [number, number]): string => `${coord[0].toFixed(6)},${coord[1].toFixed(6)}`;
   const indices: number[] = [];
   let cursor = 0;
   for (const waypoint of waypoints) {
@@ -122,6 +124,9 @@ export class TrailCreatorService {
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly elevationService = inject(ElevationService);
 
+  private readonly _saving = signal(false);
+  readonly saving = this._saving.asReadonly();
+  private importedId: string | null = null;
   private readonly _mode = signal<TrailCreatorMode>('idle');
   private readonly _coordinates = signal<[number, number][]>([]);
   private readonly _canUndo = signal<boolean>(false);
@@ -130,7 +135,7 @@ export class TrailCreatorService {
   /**
    * The user's waypoints. With routing on these are the positions the routed geometry passes
    * through (provider-snapped joints — see {@link deriveWaypointIndices}); with routing off the
-   * controller does not set them and saves omit `waypointIndices`.
+   * controller retains these for mixed routes and omits them for all-direct drawings.
    */
   private readonly _waypoints = signal<[number, number][]>([]);
   /** Live click positions shown while a route segment is still being resolved. Never persisted alone. */
@@ -158,6 +163,17 @@ export class TrailCreatorService {
    * `null`. Invalidated by any geometry update that arrives without fresh elevations.
    */
   private readonly _routeElevations = signal<number[] | null>(null);
+
+  readonly canRedo = signal(false);
+  readonly hasFallback = signal(false);
+  readonly elevations = this._routeElevations.asReadonly();
+  readonly ascent = computed(() => {
+    const heights = this.elevations();
+    return heights ? computeElevationGainMeters(heights) : undefined;
+  });
+  readonly elevationDistances = computed(() =>
+    this.elevations() ? computeCumulativeDistancesMeters(this.coordinates()) : undefined,
+  );
 
   /** Current drawing mode. `'idle'` when the creator is not active. */
   readonly mode = this._mode.asReadonly();
@@ -190,6 +206,10 @@ export class TrailCreatorService {
   readonly isEditing = computed(() => this._editingRoute() !== null);
   /** The planned route currently being edited, or `null`. */
   readonly editingRoute = this._editingRoute.asReadonly();
+  readonly editedActivityId = computed(() => {
+    const route = this.editingRoute();
+    return route ? (this.importedId ?? route.id) : null;
+  });
 
   /** Total in-progress length in metres. 0 when fewer than two points have been drawn. */
   readonly distanceMeters = computed(() => computeRouteDistanceMeters(this._coordinates()));
@@ -199,6 +219,15 @@ export class TrailCreatorService {
 
   /** True when the in-progress geometry has at least two points (the minimum for a route). */
   readonly canSave = computed(() => this._coordinates().length >= 2);
+
+  readonly geometryChanged = computed(() => {
+    const original = this._editingRoute()?.coordinates ?? [];
+    const current = this._coordinates();
+    return (
+      original.length !== current.length ||
+      original.some(([x, y], i) => x !== current[i][0] || y !== current[i][1])
+    );
+  });
 
   /** True when the user has drawn anything that would be lost on cancel/reset. */
   readonly isDirty = computed(() => this._coordinates().length > 0);
@@ -215,6 +244,7 @@ export class TrailCreatorService {
    * Routing state (`routingEnabled`, `routingProfileId`) is session-scoped and kept.
    */
   begin(mode: Exclude<TrailCreatorMode, 'idle'>): void {
+    this.importedId = null;
     this._coordinates.set([]);
     this._waypoints.set([]);
     this._drawingRoutePoints.set([]);
@@ -225,6 +255,8 @@ export class TrailCreatorService {
     this._routePointEditing.set(false);
     this._hideOtherRoutes.set(false);
     this._canUndo.set(false);
+    this.canRedo.set(false);
+    this.hasFallback.set(false);
     this._mode.set(mode);
     this._editingRoute.set(null);
   }
@@ -236,7 +268,9 @@ export class TrailCreatorService {
    * creating a new one. Seeding waypoints keeps a no-geometry-change re-save from stripping
    * `waypointIndices` from the record.
    */
-  beginEdit(route: PlannedRouteRecord): void {
+  beginEdit(route: PlannedRouteRecord, importedId: string | null = null): void {
+    this.begin('linestring');
+    this.importedId = importedId;
     this._coordinates.set(route.coordinates);
     this._waypoints.set(waypointsFromRecord(route));
     this._drawingRoutePoints.set([]);
@@ -244,6 +278,8 @@ export class TrailCreatorService {
     this._editRoutePoints.set([]);
     this._routePointEditing.set(true);
     this._canUndo.set(false);
+    this.canRedo.set(false);
+    this.hasFallback.set(false);
     this._mode.set('linestring');
     this._editingRoute.set(route);
   }
@@ -264,7 +300,7 @@ export class TrailCreatorService {
 
   /**
    * Replaces the in-progress waypoints (the draw controller's committed click positions, snapped
-   * to the routed geometry). Only called while routing is enabled.
+   * to the routed geometry, including the direct legs of a mixed route).
    */
   setWaypoints(waypoints: [number, number][]): void {
     this._waypoints.set(waypoints);
@@ -334,6 +370,8 @@ export class TrailCreatorService {
     this._routePointEditing.set(false);
     this._hideOtherRoutes.set(false);
     this._canUndo.set(false);
+    this.canRedo.set(false);
+    this.hasFallback.set(false);
   }
 
   /**
@@ -342,6 +380,7 @@ export class TrailCreatorService {
    * Routing preferences are session-scoped and survive this (see {@link _routingEnabled}).
    */
   reset(): void {
+    this.importedId = null;
     this._mode.set('idle');
     this._coordinates.set([]);
     this._waypoints.set([]);
@@ -353,6 +392,8 @@ export class TrailCreatorService {
     this._routePointEditing.set(false);
     this._hideOtherRoutes.set(false);
     this._canUndo.set(false);
+    this.canRedo.set(false);
+    this.hasFallback.set(false);
     this._editingRoute.set(null);
   }
 
@@ -362,6 +403,16 @@ export class TrailCreatorService {
    * On success, emits a data-refresh and resets the session to idle.
    */
   async save(input: SavePlannedRouteInput): Promise<PlannedRouteRecord | null> {
+    if (this.saving() || this.routingPendingSegments() > 0) return null;
+    this._saving.set(true);
+    try {
+      return await this.persist(input);
+    } finally {
+      this._saving.set(false);
+    }
+  }
+
+  private async persist(input: SavePlannedRouteInput): Promise<PlannedRouteRecord | null> {
     const trimmedName = input.name.trim();
     if (!trimmedName || !this.canSave()) {
       return null;
@@ -373,6 +424,8 @@ export class TrailCreatorService {
     // When editing an existing route, keep its id and creation date so the update overwrites the
     // same record; otherwise create a brand-new one.
     const editing = this._editingRoute();
+    const importedId = this.importedId;
+    const distanceMeters = this.distanceMeters();
     // Elevation is best-effort and never blocks the save. Provider elevations are used when they
     // are still 1:1 with the geometry (routing on, every segment returned heights, or a pristine
     // edit session seeded from the record); otherwise fall back to the Open-Meteo lookup, which
@@ -389,7 +442,8 @@ export class TrailCreatorService {
       coordinates,
       sportType: input.sportType,
       activityCategory: mapSportTypeToCategory(input.sportType),
-      distanceMeters: this.distanceMeters(),
+      distanceMeters,
+      plannedDate: input.date || undefined,
       pointCount: coordinates.length,
       elevations: hasElevations ? elevations : undefined,
       elevationGainMeters: hasElevations ? computeElevationGainMeters(elevations) : undefined,
@@ -400,7 +454,11 @@ export class TrailCreatorService {
     };
 
     try {
-      await this.repositories.plannedRoutes.put(record);
+      if (importedId) {
+        await this.repositories.plannedRoutes.removeImportedPlan(importedId, record);
+      } else {
+        await this.repositories.plannedRoutes.put(record);
+      }
       this.dataRefresh.emitRefresh();
       this.reset();
       return record;

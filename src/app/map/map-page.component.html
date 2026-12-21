@@ -9,6 +9,7 @@
 
 <section
   class="map-page-layout"
+  [class.map-page-layout--planning]="creatorMode()"
   [class.map-page-layout--panel-open]="panelReady() && panelExpanded()"
   aria-labelledby="map-title"
 >
@@ -184,6 +185,7 @@
           [savedPlaces]="savedPlaces()"
           [showSavedPlaceMarkers]="leftPanelView() !== 'activities'"
           [creatorModeActive]="creatorMode()"
+          [attr.inert]="trailCreatorService.saving() ? '' : null"
           (basemapLoadFailed)="showBasemapError()"
           (routeSelected)="selectRoute($event)"
           (fullscreenChanged)="mapFullscreen.set($event)"
@@ -202,18 +204,36 @@
         @defer (when creatorMode()) {
           @if (creatorMode()) {
             <!-- Floating, draggable creator panel. `appDraggable` positions it absolutely inside the
-                 map container, restricts dragging to the header, clamps it to the map area, persists
-                 its position, and disables map panning while a drag is in progress. -->
+                 map container, restricts dragging to the header, keeps the toolbar clear,
+                 and disables map panning while a drag is in progress. -->
+            @if (creatorMap(); as map) {
+              <app-creator-waypoints [map]="map" [points]="trailCreatorService.routePoints()"
+                [highlight]="highlightedPoint()" [disabled]="trailCreatorService.saving() || (!trailCreatorService.isRoutePointEditing() && trailCreatorService.routingPendingSegments() > 0)"
+                (moved)="onCreatorMovePoint($event)" />
+            }
             <app-trail-creator-panel
+              #creatorPanel
+              [initialDate]="creatorDate()"
+              [saving]="trailCreatorService.saving()"
               appDraggable
               dragHandle=".creator-panel__header"
-              dragStorageKey="trailroam.trailCreator.panelPosition"
+              [dragRightInset]="CREATOR_PANEL_DEFAULT_RIGHT"
+              [style.max-width]="'calc(100% - ' + CREATOR_PANEL_DEFAULT_RIGHT + 'px)'"
               [dragDefaultTop]="CREATOR_PANEL_DEFAULT_TOP"
               [dragDefaultRight]="CREATOR_PANEL_DEFAULT_RIGHT"
               (dragStarted)="onCreatorPanelDragStarted()"
               (dragEnded)="onCreatorPanelDragEnded()"
               [distanceMeters]="trailCreatorService.distanceMeters()"
-              [pointCount]="trailCreatorService.pointCount()"
+              [pointCount]="trailCreatorService.routePoints().length || trailCreatorService.pointCount()"
+              [elevations]="trailCreatorService.elevations()"
+              [distances]="trailCreatorService.elevationDistances()"
+              [ascent]="trailCreatorService.ascent()"
+              [hasFallback]="trailCreatorService.hasFallback()"
+              [canRedo]="trailCreatorService.canRedo()"
+              (redo)="onCreatorRedo()"
+              (editPoints)="onCreatorEditPoints()"
+              (focusPoint)="onCreatorFocusPoint($event)"
+              (highlightPoint)="highlightedPoint.set($event)"
               [isDirty]="trailCreatorService.isDirty()"
               [canSave]="trailCreatorService.canSave()"
               [canUndo]="trailCreatorService.canUndo()"
@@ -242,7 +262,7 @@
         }
 
         @if (selectedRoute(); as route) {
-          @if (!detailPanelOpen()) {
+          @if (!creatorMode() && !detailPanelOpen()) {
             <app-activity-card
               [route]="route"
               [geometry]="selectedRouteGeometry()"
@@ -259,7 +279,7 @@
       </div>
       <div
         class="detail-panel-wrapper"
-        [class.detail-panel-wrapper--open]="detailPanelOpen()"
+        [class.detail-panel-wrapper--open]="!creatorMode() && detailPanelOpen()"
         [class.detail-panel-wrapper--expanded]="detailPanelOpen() && detailPanelExpanded()"
       >
         @if (detailPanelOpen()) {

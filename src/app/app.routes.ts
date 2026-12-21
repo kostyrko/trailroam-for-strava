@@ -21,6 +21,7 @@ export const routes: Routes = [
   {
     path: 'map',
     component: MapPage,
+    canDeactivate: [(page: MapPage) => page.canLeaveCreator()],
   },
   {
     path: 'settings',

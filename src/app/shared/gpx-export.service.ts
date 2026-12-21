@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { plannedStartDate } from './formatters';
 import JSZip from 'jszip';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { environment } from '../../environments/environment';
@@ -241,7 +242,7 @@ export class GpxExportService {
     const gpx = buildTrailGpx(route.name, [
       {
         name: route.name,
-        startDate: route.createdAt,
+        startDate: plannedStartDate(route),
         coordinates: route.coordinates,
         elevations: route.elevations,
       },

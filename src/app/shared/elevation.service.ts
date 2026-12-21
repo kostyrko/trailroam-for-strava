@@ -28,6 +28,8 @@ export class ElevationService {
     if (coordinates.length === 0) {
       return [];
     }
+    // One deadline for the entire lookup, including all batches and response bodies.
+    const signal = AbortSignal.timeout(8000);
     const elevations: number[] = [];
     try {
       for (let i = 0; i < coordinates.length; i += ELEVATION_BATCH_SIZE) {
@@ -36,7 +38,7 @@ export class ElevationService {
           latitude: batch.map(([, lat]) => lat.toFixed(5)).join(','),
           longitude: batch.map(([lng]) => lng.toFixed(5)).join(','),
         });
-        const response = await fetch(`${OPEN_METEO_ELEVATION_ENDPOINT}?${params.toString()}`);
+        const response = await fetch(`${OPEN_METEO_ELEVATION_ENDPOINT}?${params.toString()}`, { signal });
         if (!response.ok) {
           logger.error(`ElevationService: HTTP ${response.status}`);
           return [];

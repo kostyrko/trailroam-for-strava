@@ -243,6 +243,8 @@ export interface PlannedRouteRecord {
    * {@link elevations} — no schema version bump required.
    */
   waypointIndices?: number[];
+  /** Local calendar date chosen in Trail Creator (yyyy-MM-dd). Legacy routes use createdAt. */
+  plannedDate?: string;
   /** ISO 8601 UTC timestamp. */
   createdAt: string;
   /** ISO 8601 UTC timestamp. */

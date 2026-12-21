@@ -405,6 +405,51 @@ describe('TrailDrawController', () => {
       expect(setData).toHaveBeenCalledWith(expect.objectContaining({ type: 'FeatureCollection' }));
     });
 
+    it('extends the last snapped point without straightening the route when switching modes', async () => {
+      await controller.init(makeMockMap());
+      const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      const path: [number, number][] = [[0, 0], [1, 2], [2, 1]];
+      routeSegment.mockResolvedValueOnce({coordinates: path});
+      const clicks: [number, number][] = [[0, 0], [2, 0.9]];
+      mockGetSnapshot.mockReturnValue([lineStringFeature(clicks)]);
+      change();
+      await Promise.resolve();
+      controller.setRoutingEnabled(false);
+      expect(trailCreatorService.coordinates()).toEqual(path);
+      mockGetSnapshot.mockReturnValue([lineStringFeature([...clicks, [1, 1]])]);
+      change();
+      expect(trailCreatorService.coordinates()).toEqual([...path, [1, 1]]);
+      expect(trailCreatorService.routePoints()).toEqual([[0, 0], [2, 1], [1, 1]]);
+      expect(trailCreatorService.hasFallback()).toBe(false);
+      expect(routeSegment).toHaveBeenCalledTimes(1);
+
+      controller.setRoutingEnabled(true);
+      mockGetSnapshot.mockReturnValue([lineStringFeature([...clicks, [1, 1], [1, 3]])]);
+      change();
+      await Promise.resolve();
+      expect(routeSegment).toHaveBeenCalledTimes(2);
+      expect(trailCreatorService.coordinates()).toEqual([...path, [1, 1], [1, 3]]);
+    });
+
+    it('keeps prior segments pending across rapid clicks and cancels only undone segments', async () => {
+      await controller.init(makeMockMap());
+      const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      routeSegment.mockResolvedValueOnce({coordinates: [[0, 0], [0.2, 0.3], [1, 1]]});
+      mockGetSnapshot.mockReturnValue([lineStringFeature([[0, 0], [1, 1]])]);
+      change();
+      mockGetSnapshot.mockReturnValue([lineStringFeature([[0, 0], [1, 1], [2, 2]])]);
+      change();
+      expect(trailCreatorService.routingPendingSegments()).toBe(2);
+      mockGetSnapshot.mockReturnValue([lineStringFeature([[0, 0], [1, 1]])]);
+      change();
+      expect(trailCreatorService.routingPendingSegments()).toBe(1);
+      expect(routeSegment.mock.calls[0][3].signal.aborted).toBe(false);
+      expect(routeSegment.mock.calls[1][3].signal.aborted).toBe(true);
+      await Promise.resolve();
+      expect(trailCreatorService.coordinates()).toEqual([[0, 0], [0.2, 0.3], [1, 1]]);
+      expect(trailCreatorService.routingPendingSegments()).toBe(0);
+    });
+
     it('keeps a straight fallback and notifies the user when routing fails', async () => {
       routeSegment.mockRejectedValue(new Error('offline'));
       await controller.init(makeMockMap());
@@ -1135,6 +1180,46 @@ describe('TrailDrawController', () => {
       );
     });
 
+    it('previews an endpoint move on a four-waypoint route and cancels superseded requests', async () => {
+      const map = makeMockMap();
+      const setData = vi.fn();
+      (map.getSource as ReturnType<typeof vi.fn>).mockReturnValue({ setData });
+      await controller.init(map);
+      const points: [number, number][] = [
+        [13, 52],
+        [13.05, 52],
+        [13.1, 52],
+        [13.15, 52],
+      ];
+      trailCreatorService.setCoordinates(points);
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points));
+      controller.startEdit(points, [0, 1, 2, 3]);
+      routeSegment.mockImplementation(() => new Promise(() => {}));
+      const change = mockOn.mock.calls.find((call) => call[0] === 'change')![1] as () => void;
+      const move = (end: [number, number]) => {
+        mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', [...points.slice(0, 3), end]));
+        change();
+      };
+
+      move([13.16, 52]);
+      expect(trailCreatorService.routePoints()[3]).toEqual([13.16, 52]);
+      expect(trailCreatorService.coordinates()).toEqual(points);
+      expect(setData.mock.lastCall![0].features[0].geometry.coordinates).toEqual(
+        points.slice(0, 3),
+      );
+      expect(routeSegment).toHaveBeenCalledTimes(1);
+      expect(routeSegment.mock.calls[0][0]).toEqual(points[2]);
+
+      move([13.17, 52]);
+      expect(routeSegment.mock.calls[0][3].signal.aborted).toBe(true);
+      expect(trailCreatorService.routePoints()[3]).toEqual([13.17, 52]);
+      move(points[3]);
+      expect(routeSegment).toHaveBeenCalledTimes(2);
+      expect(routeSegment.mock.calls[1][3].signal.aborted).toBe(true);
+      expect(trailCreatorService.routingPendingSegments()).toBe(0);
+      expect(setData.mock.lastCall![0].features[0].geometry.coordinates).toEqual(points);
+    });
+
     it('ignores a stale edit-routing response after a newer waypoint drag', async () => {
       await controller.init(makeMockMap());
       const pending: Array<{
@@ -1173,8 +1258,20 @@ describe('TrailDrawController', () => {
       change();
 
       expect(routeSegment).toHaveBeenCalledTimes(4);
-      pending[2].resolve({ coordinates: [[0, 0], [1, 2]], distanceMeters: 1 });
-      pending[3].resolve({ coordinates: [[1, 2], [2, 0]], distanceMeters: 1 });
+      pending[2].resolve({
+        coordinates: [
+          [0, 0],
+          [1, 2],
+        ],
+        distanceMeters: 1,
+      });
+      pending[3].resolve({
+        coordinates: [
+          [1, 2],
+          [2, 0],
+        ],
+        distanceMeters: 1,
+      });
       await vi.waitFor(() =>
         expect(trailCreatorService.waypoints()).toEqual([
           [0, 0],
@@ -1183,8 +1280,20 @@ describe('TrailDrawController', () => {
         ]),
       );
 
-      pending[0].resolve({ coordinates: [[0, 0], [1, 1]], distanceMeters: 1 });
-      pending[1].resolve({ coordinates: [[1, 1], [2, 0]], distanceMeters: 1 });
+      pending[0].resolve({
+        coordinates: [
+          [0, 0],
+          [1, 1],
+        ],
+        distanceMeters: 1,
+      });
+      pending[1].resolve({
+        coordinates: [
+          [1, 1],
+          [2, 0],
+        ],
+        distanceMeters: 1,
+      });
       await Promise.resolve();
 
       expect(trailCreatorService.waypoints()).toEqual([
@@ -1192,6 +1301,27 @@ describe('TrailDrawController', () => {
         [1, 2],
         [2, 0],
       ]);
+    });
+
+    it('appends point 31 after point 30 on a retraced route in direct edit mode', async () => {
+      const map = makeMockMap();
+      await controller.init(map);
+      const points: [number, number][] = Array.from({length: 27}, (_, i) => [i, 0]);
+      points.push([29, 0], [28, 0], [27, 0]);
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points));
+      controller.startEdit(points, points.map((_, i) => i));
+      controller.setRoutingEnabled(false);
+      controller.beginAddingRoutePoint();
+      const click = (map.on as ReturnType<typeof vi.fn>).mock.calls.find(([event]) => event === 'click')![1];
+      click({lngLat: {lng: 26.1, lat: 0.1}});
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString', coordinates: [...points, [26.1, 0.1]],
+      });
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', [...points, [26.1, 0.1]]));
+      const change = mockOn.mock.calls.find((c) => c[0] === 'change')![1] as () => void;
+      change();
+      expect(trailCreatorService.coordinates().slice(-2)).toEqual([[27, 0], [26.1, 0.1]]);
+      expect(routeSegment).not.toHaveBeenCalled();
     });
 
     it('keeps edits direct after Follow trails is disabled', async () => {

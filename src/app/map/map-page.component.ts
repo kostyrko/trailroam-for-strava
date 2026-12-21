@@ -74,6 +74,7 @@ import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { TrailsService } from '../storage/trails.service';
 import type { SidebarTrailItem } from './map-activity-panel.component';
 import { TrailDetailPanelComponent } from './trail-detail-panel.component';
+import { CreatorWaypointsComponent } from '../trail-creator/creator-waypoints.component';
 import { TrailCreatorPanelComponent } from '../trail-creator/trail-creator-panel.component';
 import { DraggableDirective } from '../shared/draggable.directive';
 import { TrailCreatorService } from '../trail-creator/trail-creator.service';
@@ -98,6 +99,7 @@ const CREATOR_PANEL_DEFAULT_RIGHT = 76;
 
 @Component({
   selector: 'app-map-page',
+  providers: [TrailCreatorService, TrailDrawController],
   imports: [
     MapLibreMapComponent,
     LoadingSpinnerComponent,
@@ -109,6 +111,7 @@ const CREATOR_PANEL_DEFAULT_RIGHT = 76;
     MapPlacesPanelComponent,
     MapAllPanelComponent,
     TrailDetailPanelComponent,
+    CreatorWaypointsComponent,
     TrailCreatorPanelComponent,
     DraggableDirective,
     IconComponent,
@@ -222,12 +225,31 @@ export class MapPage implements AfterViewInit {
 
   /** Cached planned routes from the last load — used for lookups such as GPX export. */
   private readonly plannedRoutesCache = signal<PlannedRouteRecord[]>([]);
-  /**
-   * Id of the imported activity being converted into a Trail Creator planned route, or `null`.
-   * Set when editing an imported activity marked as planned; on save the activity is deleted and
-   * replaced by the saved planned route, on cancel it is left untouched.
-   */
-  private readonly convertingActivityId = signal<string | null>(null);
+  @ViewChild('creatorPanel') private creatorPanel?: TrailCreatorPanelComponent;
+  protected readonly highlightedPoint = signal<number | null>(null);
+  protected creatorMap() {
+    return this.mapComponent?.getMapInstance();
+  }
+
+  protected onCreatorFocusPoint(point: [number, number]): void {
+    this.creatorMap()?.easeTo({center: point, duration: 350});
+  }
+
+  protected onCreatorEditPoints(): void {
+    this.trailDrawController.editDraft();
+  }
+
+  protected onCreatorRedo(): void {
+    this.trailDrawController.redo();
+  }
+
+  private panelBeforeCreator: boolean | null = null;
+  private startingCreator = false;
+
+  protected onCreatorMovePoint(event: {index: number; point: [number, number]}): void {
+    this.trailDrawController.moveWaypoint(event.index, event.point);
+  }
+  private confirmingDiscard = false;
 
   /** True when the currently selected route is a planned route (drawn in the Trail Creator). */
   protected readonly selectedRouteIsPlanned = computed(
@@ -450,9 +472,12 @@ export class MapPage implements AfterViewInit {
   });
 
   /** Routes supplied to the map renderer; sidebar filters remain intact while planning in isolation. */
-  private readonly renderedRoutes = computed(() =>
-    this.trailCreatorService.hideOtherRoutes() ? [] : this.filteredRoutes(),
-  );
+  private readonly renderedRoutes = computed(() => {
+    if (this.trailCreatorService.hideOtherRoutes()) return [];
+    const editingId = this.trailCreatorService.editedActivityId();
+    const routes = this.filteredRoutes();
+    return editingId ? routes.filter((route) => route.activityId !== editingId) : routes;
+  });
 
   protected readonly visibleRouteCount = computed(() => this.filteredRoutes().length);
 
@@ -633,7 +658,10 @@ export class MapPage implements AfterViewInit {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.retryDestroyed.set(true));
+    this.destroyRef.onDestroy(() => {
+      this.retryDestroyed.set(true);
+      if (this.creatorMode() || this.startingCreator) this.exitCreatorMode();
+    });
     this.loadRoutes().then(() => this.restorePanelState());
     void this.savedPlacesService.load();
     void this.trailsService.load();
@@ -1157,7 +1185,7 @@ export class MapPage implements AfterViewInit {
    */
   private async confirmAndDeletePlannedRoute(id: string, name: string): Promise<void> {
     const confirmed = await this.confirmService.confirm({
-      title: 'Delete this trail?',
+      title: 'Delete this planned route?',
       message: `"${name}" will be permanently deleted.`,
       confirmLabel: 'Delete',
       danger: true,
@@ -1166,7 +1194,11 @@ export class MapPage implements AfterViewInit {
       return;
     }
     try {
-      await this.repositories.plannedRoutes.delete(id);
+      if (id.startsWith('planned:')) {
+        await this.repositories.plannedRoutes.delete(id);
+      } else {
+        await this.repositories.plannedRoutes.removeImportedPlan(id);
+      }
       this.toastService.show(`"${name}" was deleted.`);
       // If the deleted route was selected, clear it so the map and panels reset.
       if (this.selectedRoute()?.activityId === id) {
@@ -1180,6 +1212,10 @@ export class MapPage implements AfterViewInit {
 
   /** Deletes a planned route from the left-panel list (after confirmation) and refreshes the map. */
   protected async onDeletePlannedRouteFromPanel(route: MapRouteFeature): Promise<void> {
+    if (this.creatorMode()) {
+      this.toastService.show('Finish planning before deleting a route.');
+      return;
+    }
     await this.confirmAndDeletePlannedRoute(route.activityId, route.activity.name);
   }
 
@@ -1195,6 +1231,10 @@ export class MapPage implements AfterViewInit {
 
   /** User clicked "Edit route" on the activity card: opens the node editor for that route. */
   protected async onEditPlannedRoute(route: MapRouteFeature): Promise<void> {
+    if (this.creatorMode() || this.startingCreator) {
+      this.toastService.show('Finish planning before editing another route.');
+      return;
+    }
     const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
     if (!planned) {
       // Imported activities marked as planned are not Trail Creator routes; convert them on edit.
@@ -1212,7 +1252,7 @@ export class MapPage implements AfterViewInit {
     // Close the right-side detail panel (and any trail selection) so the editor has the full map.
     this.closeDetailPanel();
     this.clearSelectedTrail();
-    void this.enterEditMode(planned);
+    await this.enterEditMode(planned);
   }
 
   /**
@@ -1245,6 +1285,7 @@ export class MapPage implements AfterViewInit {
       // distinct from the imported activity it was converted from.
       id: `planned:${generateId()}`,
       name: activity.name,
+      plannedDate: fmtDate(new Date(activity.startDate)),
       coordinates,
       sportType: activity.sportType,
       activityCategory: activity.activityCategory,
@@ -1254,8 +1295,7 @@ export class MapPage implements AfterViewInit {
       createdAt: now,
       updatedAt: now,
     };
-    this.convertingActivityId.set(activity.id);
-    await this.enterEditMode(seed);
+    await this.enterEditMode(seed, activity.id);
   }
 
   /** User clicked "Edit route" in the activity detail panel menu: opens the node editor. */
@@ -1275,39 +1315,77 @@ export class MapPage implements AfterViewInit {
   /** Toggles the Trail Creator on. Initialises the draw controller against the live map and
    *  auto-starts point-to-point drawing — the only mode in v2.0.0. */
   protected async enterCreatorMode(): Promise<void> {
+    await this.startCreator();
+  }
+
+  private async startCreator(route?: PlannedRouteRecord, importedId: string | null = null): Promise<void> {
+    if (this.creatorMode() || this.startingCreator || this.destroyRef.destroyed) return;
     const map = this.mapComponent?.getMapInstance();
-    if (!map) {
+    if (!map || !this.mapComponent?.styleReady()) {
       this.toastService.show('Map is not ready yet — try again in a moment.');
       return;
     }
+    this.startingCreator = true;
     try {
       await this.trailDrawController.init(map);
-      this.trailCreatorService.begin('linestring');
-      this.creatorSportType.set('Ride');
-      await this.applyRoutingProfileForSport('Ride');
-      this.trailDrawController.start('linestring');
+      if (this.destroyRef.destroyed) {
+        this.trailDrawController.teardown();
+        return;
+      }
+      if (route) this.trailCreatorService.beginEdit(route, importedId);
+      else this.trailCreatorService.begin('linestring');
+      const sport = route?.sportType ?? 'Ride';
+      this.creatorSportType.set(sport);
+      await this.applyRoutingProfileForSport(sport);
+      if (this.destroyRef.destroyed) return;
+      if (route) {
+        this.trailDrawController.startEdit(route.coordinates, route.waypointIndices);
+        if (!route.waypointIndices && this.trailCreatorService.routingEnabled()) {
+          this.trailDrawController.setRoutingEnabled(true);
+        }
+      } else {
+        this.trailDrawController.start('linestring');
+      }
+      this.panelBeforeCreator = this.panelExpanded();
+      this.panelExpanded.set(false);
       this.creatorMode.set(true);
       this.registerCreatorKeyHandler();
     } catch {
+      this.exitCreatorMode();
       this.toastService.show('Could not start the Trail Creator. Please try again.');
+    } finally {
+      this.startingCreator = false;
     }
   }
 
-  /**
-   * Cancels the creator: if there is an in-progress route, ask for confirmation before discarding
-   * it; otherwise exit immediately. Drives both the toolbar Cancel button and the Esc shortcut.
-   */
-  protected async onCreatorCancel(): Promise<void> {
-    if (this.trailCreatorService.isDirty()) {
-      const confirmed = await this.confirmService.confirm({
+  protected readonly creatorDate = computed(() => {
+    const route = this.trailCreatorService.editingRoute();
+    return route ? route.plannedDate || fmtDate(new Date(route.createdAt)) : '';
+  });
+
+  private hasDraftChanges(): boolean {
+    return this.creatorMode() && (this.trailCreatorService.geometryChanged() ||
+      !!this.creatorPanel?.detailsChanged());
+  }
+
+  async canLeaveCreator(): Promise<boolean> {
+    if (this.trailCreatorService.saving() || this.confirmingDiscard) return false;
+    if (!this.hasDraftChanges()) return true;
+    this.confirmingDiscard = true;
+    try {
+      return await this.confirmService.confirm({
         title: 'Discard the route in progress?',
         message: 'Your unsaved drawing will be lost.',
         confirmLabel: 'Discard',
         danger: true,
       });
-      if (!confirmed) return;
+    } finally {
+      this.confirmingDiscard = false;
     }
-    this.exitCreatorMode();
+  }
+
+  protected async onCreatorCancel(): Promise<void> {
+    if (await this.canLeaveCreator()) this.exitCreatorMode();
   }
 
   /** Exits creator mode: stops drawing, drops in-progress geometry, restores map behaviour. */
@@ -1315,7 +1393,9 @@ export class MapPage implements AfterViewInit {
     this.trailDrawController.teardown();
     this.unregisterCreatorKeyHandler();
     this.trailCreatorService.reset();
-    this.convertingActivityId.set(null);
+    this.highlightedPoint.set(null);
+    if (this.panelBeforeCreator !== null) this.panelExpanded.set(this.panelBeforeCreator);
+    this.panelBeforeCreator = null;
     this.creatorMode.set(false);
   }
 
@@ -1325,23 +1405,8 @@ export class MapPage implements AfterViewInit {
    * The edited coordinates stream into {@link TrailCreatorService} in real time and are persisted
    * when the user saves from the panel.
    */
-  protected async enterEditMode(route: PlannedRouteRecord): Promise<void> {
-    const map = this.mapComponent?.getMapInstance();
-    if (!map) {
-      this.toastService.show('Map is not ready yet — try again in a moment.');
-      return;
-    }
-    try {
-      await this.trailDrawController.init(map);
-      this.trailCreatorService.beginEdit(route);
-      this.creatorSportType.set(route.sportType);
-      await this.applyRoutingProfileForSport(route.sportType);
-      this.trailDrawController.startEdit(route.coordinates, route.waypointIndices);
-      this.creatorMode.set(true);
-      this.registerCreatorKeyHandler();
-    } catch {
-      this.toastService.show('Could not open the route editor. Please try again.');
-    }
+  protected async enterEditMode(route: PlannedRouteRecord, importedId: string | null = null): Promise<void> {
+    await this.startCreator(route, importedId);
   }
 
   /** Dragging the floating creator panel must not pan the map underneath it. */
@@ -1363,8 +1428,20 @@ export class MapPage implements AfterViewInit {
     if (this.creatorKeyCleanup) return;
     const renderer = this.renderer;
     const remove = renderer.listen('window', 'keydown', (event: KeyboardEvent) => {
-      if (!this.creatorMode()) return;
+      if (!this.creatorMode() || this.trailCreatorService.saving() || this.confirmingDiscard) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' &&
+          !(event.target instanceof HTMLInputElement) && !this.isNativeEnterControl(event.target)) {
+        event.preventDefault();
+        if (event.shiftKey) this.onCreatorRedo();
+        else this.onCreatorUndo();
+        return;
+      }
       if (event.key === 'Escape') {
+        if (this.trailCreatorService.addingRoutePoint()) {
+          this.trailCreatorService.setAddingRoutePoint(false);
+          event.preventDefault();
+          return;
+        }
         event.preventDefault();
         void this.onCreatorCancel();
         return;
@@ -1384,7 +1461,13 @@ export class MapPage implements AfterViewInit {
         }
       }
     });
-    this.creatorKeyCleanup = remove;
+    const removeUnload = renderer.listen('window', 'beforeunload', (event: BeforeUnloadEvent) => {
+      if (this.hasDraftChanges() || this.trailCreatorService.saving()) event.preventDefault();
+    });
+    this.creatorKeyCleanup = () => {
+      remove();
+      removeUnload();
+    };
   }
 
   /** Whether an Enter keydown targets a control whose native Enter behaviour must win. */
@@ -1412,7 +1495,13 @@ export class MapPage implements AfterViewInit {
   }
 
   /** User clicked Clear: removes the drawn track from the map and resets the service state. */
-  protected onCreatorClear(): void {
+  protected async onCreatorClear(): Promise<void> {
+    if (!(await this.confirmService.confirm({
+      title: 'Clear this drawing?',
+      message: 'All points in the current drawing will be removed.',
+      confirmLabel: 'Clear',
+      danger: true,
+    }))) return;
     this.trailDrawController.clear();
     this.trailCreatorService.clear();
   }
@@ -1479,34 +1568,12 @@ export class MapPage implements AfterViewInit {
   }): Promise<void> {
     // Read this before save(), which resets the editing state on success.
     const wasEditing = this.trailCreatorService.isEditing();
-    const convertingId = this.convertingActivityId();
+    if (!this.creatorMode() || this.trailCreatorService.saving() || this.trailCreatorService.routingPendingSegments()) return;
     try {
       const saved = await this.trailCreatorService.save(input);
       if (saved) {
-        if (convertingId) {
-          // The imported activity was converted: remove it (and its route/geometry records) so
-          // the saved planned route replaces it instead of duplicating it on the map.
-          try {
-            await Promise.all([
-              this.repositories.activities.delete(convertingId),
-              this.repositories.activityRoutes.delete(convertingId),
-              this.repositories.routeGeometry.delete(convertingId),
-            ]);
-            this.toastService.show(`"${saved.name}" was converted to an editable planned route.`);
-          } catch (err) {
-            logger.error('Failed to remove converted imported activity:', err);
-            this.toastService.show(
-              `"${saved.name}" was saved, but the original imported activity could not be removed.`,
-            );
-          }
-        } else {
-          this.toastService.show(
-            wasEditing ? `"${saved.name}" was updated.` : `"${saved.name}" was saved.`,
-          );
-        }
+        this.toastService.show(wasEditing ? `"${saved.name}" was updated.` : `"${saved.name}" was saved.`);
         this.exitCreatorMode();
-      } else {
-        this.toastService.show('Draw at least 2 points before saving.');
       }
     } catch {
       this.toastService.show('Could not save the planned route. Please try again.');
@@ -1901,6 +1968,7 @@ export class MapPage implements AfterViewInit {
   }
 
   protected onPanelExpandedChange(expanded: boolean): void {
+    if (this.creatorMode()) this.panelBeforeCreator = null;
     this.panelExpanded.set(expanded);
     this.persistPanelState(expanded);
   }
@@ -1938,7 +2006,8 @@ export class MapPage implements AfterViewInit {
     }
     this.panelLoaded = true;
     const settings = await this.repositories.settings.getOrCreateDefault();
-    this.panelExpanded.set(settings.mapExplorerPanelExpanded ?? true);
+    if (this.creatorMode()) this.panelBeforeCreator = settings.mapExplorerPanelExpanded ?? true;
+    else this.panelExpanded.set(settings.mapExplorerPanelExpanded ?? true);
     this.panelReady.set(true);
   }
 

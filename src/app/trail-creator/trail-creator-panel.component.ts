@@ -8,15 +8,17 @@ import {
   computed,
   effect,
   input,
+  afterRenderEffect,
   ViewChild,
   ElementRef,
-  AfterViewChecked,
+  output,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { IconComponent } from '../shared/icon.component';
 import { formatSportType, SPORT_TYPES } from '../shared/activity-category';
 import { sportTypeEmojiFromString } from '../shared/activity-display';
-import { formatDistance, formatDateInput } from '../shared/formatters';
+import { ElevationProfileComponent } from '../map/elevation-profile.component';
+import { formatDistance, formatElevation, fmtDate } from '../shared/formatters';
 import type { RoutingProfileId } from './routing/routing.models';
 
 /** Result emitted when the user confirms the form. Mirrors SavePlannedRouteInput on the service. */
@@ -41,11 +43,11 @@ const MAX_NAME_LENGTH = 50;
 @Component({
   selector: 'app-trail-creator-panel',
   standalone: true,
-  imports: [FormsModule, IconComponent],
+  imports: [FormsModule, IconComponent, ElevationProfileComponent],
   templateUrl: './trail-creator-panel.component.html',
   styleUrl: './trail-creator-panel.component.scss',
 })
-export class TrailCreatorPanelComponent implements AfterViewChecked {
+export class TrailCreatorPanelComponent {
   /** Live route distance in metres. */
   @Input() distanceMeters = 0;
 
@@ -120,23 +122,49 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
   protected readonly MAX_NAME_LENGTH = MAX_NAME_LENGTH;
   protected readonly SPORT_TYPES = SPORT_TYPES;
   protected readonly formatDistance = formatDistance;
-  protected readonly formatDateInput = formatDateInput;
+  protected readonly formatElevation = formatElevation;
+  readonly elevations = input<number[] | null>(null);
+  readonly distances = input<number[]>();
+  readonly ascent = input<number>();
+  readonly hasFallback = input(false);
+  protected readonly showElevation = signal(false);
+  @ViewChild('pointList') private pointList?: ElementRef<HTMLOListElement>;
+  readonly canRedo = input(false);
+  readonly redo = output<void>();
+  readonly editPoints = output<void>();
+  readonly focusPoint = output<[number, number]>();
+  readonly highlightPoint = output<number | null>();
+  readonly saving = input(false);
+  readonly initialDate = input('');
+  private readonly today = fmtDate(new Date());
+  readonly detailsChanged = computed(
+    () =>
+      this.name() !== this.initialName() ||
+      this.sportType() !== (this.initialSportType() || 'Ride') ||
+      this.date() !== (this.initialDate() || this.today),
+  );
   protected readonly formatSportType = formatSportType;
   protected readonly sportTypeEmojiFromString = sportTypeEmojiFromString;
 
   protected readonly name = signal<string>('');
   protected readonly sportType = signal<string>('Ride');
   /** Planned date as `yyyy-MM-dd`; defaults to today. */
-  protected readonly date = signal<string>(formatDateInput(new Date().toISOString()) ?? '');
+  protected readonly date = signal<string>(this.today);
   protected readonly error = signal<string | null>(null);
 
-  /** Tracks whether auto-compact is currently forcing the pill. */
-  protected readonly autoCollapsed = signal<boolean>(false);
-  /** Prevents later panel updates from stealing focus away from native controls such as selects. */
-  private nameInputAutoFocused = false;
+  protected readonly minimized = signal(false);
+  private expandedManually = false;
+  protected get collapsed(): boolean {
+    return (
+      this.minimized() ||
+      (this.autoCompactWhileDrawing && this.isDirty && !this.canSave && !this.expandedManually)
+    );
+  }
 
-  /** True when the panel should render as the compact distance pill (auto-compact only). */
-  protected readonly collapsed = computed<boolean>(() => this.autoCollapsed());
+  protected showDetails(): void {
+    const input = this.nameInput?.nativeElement;
+    input?.focus({ preventScroll: true });
+  }
 
   /**
    * Exposes the collapsed state on the host element so `:host` styles can shrink the floating
@@ -145,7 +173,7 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
    */
   @HostBinding('class.trail-creator-collapsed')
   protected get hostCollapsed(): boolean {
-    return this.collapsed();
+    return this.collapsed;
   }
 
   /** The panel transitions through three progressive states. */
@@ -166,13 +194,20 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
 
   /** Existing routes and promoted drafts both expose the route-point editing controls. */
   protected canEditRoutePoints(): boolean {
-    return this.editing() || this.routePointsEditable();
+    return this.routePointsEditable();
   }
 
   /** Whether the form is valid AND the geometry is savable. Plain getter — `canSave` is an
    *  `@Input` (not a signal), so a `computed()` would not re-evaluate when it changes. */
   protected get canSubmit(): boolean {
-    return this.canSave && this.name().trim().length > 0;
+    return (
+      this.canSave &&
+      !this.saving() &&
+      !this.routingPendingSegments() &&
+      !!this.date() &&
+      this.name().trim().length > 0 &&
+      this.name().trim().length <= MAX_NAME_LENGTH
+    );
   }
 
   /**
@@ -180,7 +215,9 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
    * (no helper needed). Keeps users oriented: "never leave them wondering why it's disabled."
    */
   protected get saveDisabledReason(): string | null {
-    if (this.canSubmit) return null;
+    if (this.canSubmit || this.saving()) return null;
+    if (this.routingPendingSegments()) return 'Waiting for routing…';
+    if (!this.date()) return 'Choose a planned date.';
     if (!this.canSave) return 'Draw a route to enable saving.';
     return 'Add a name to save.';
   }
@@ -200,17 +237,12 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
 
   protected onSubmit(): void {
     const trimmed = this.name().trim();
-    if (trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH || !this.canSave) return;
+    if (!this.canSubmit) return;
     this.saveRequested.emit({
       name: trimmed,
       sportType: this.sportType(),
       date: this.date(),
     });
-  }
-
-  /** Routing only affects a meaningful route once it has at least two points. */
-  protected get routingControlsDisabled(): boolean {
-    return !this.canSave;
   }
 
   protected onRoutingEnabledChange(event: Event): void {
@@ -232,41 +264,30 @@ export class TrailCreatorPanelComponent implements AfterViewChecked {
 
   /** Expand on demand — used by the collapsed pill's click handler and keyboard activation. */
   protected expand(): void {
-    this.autoCollapsed.set(false);
+    this.expandedManually = true;
+    this.minimized.set(false);
   }
 
   constructor() {
+    // Follow newly appended points without resetting the list on a drag or deletion.
+    let previousCount = 0;
+    afterRenderEffect(() => {
+      const count = this.routeWaypoints().length;
+      const list = this.pointList?.nativeElement;
+      if (list && count > previousCount && !this.routePointsEditable()) {
+        list.scrollTop = list.scrollHeight;
+      }
+      previousCount = count;
+    });
+
     // Seed the form from the edited route (edit mode). Runs once on mount when the inputs arrive;
     // afterwards the signals follow the user's own edits.
     effect(() => {
+      this.date.set(this.initialDate() || this.today);
       const name = this.initialName();
       if (name) this.name.set(name);
       const sport = this.initialSportType();
       if (sport) this.sportType.set(sport);
     });
-  }
-
-  ngAfterViewChecked(): void {
-    // Re-evaluate auto-compact against the current drawing state. When the host opts in and the
-    // user is actively drawing (dirty, not yet savable), collapse to the pill; relax once savable
-    // so the form can be filled in.
-    const shouldAutoCompact = this.autoCompactWhileDrawing && this.isDirty && !this.canSave;
-    if (shouldAutoCompact !== this.autoCollapsed()) {
-      this.autoCollapsed.set(shouldAutoCompact);
-    }
-    // Focus the name input once when the ready-to-save form reveals, so the user can type
-    // immediately without an extra tab/click. Do not repeat it on later change detection runs:
-    // doing so steals focus from the native routing-profile dropdown and closes it.
-    if (!this.isReadyToSave) {
-      this.nameInputAutoFocused = false;
-      return;
-    }
-    if (this.nameInput && !this.nameInput.nativeElement.value && !this.nameInputAutoFocused) {
-      const el = this.nameInput.nativeElement;
-      if (document.activeElement !== el) {
-        el.focus({ preventScroll: true });
-      }
-      this.nameInputAutoFocused = true;
-    }
   }
 }

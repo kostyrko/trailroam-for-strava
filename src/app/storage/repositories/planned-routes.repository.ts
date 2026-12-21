@@ -13,6 +13,25 @@ export class PlannedRoutesRepository {
     return this.db.planned_routes.put(route);
   }
 
+  /** Delete an imported plan, optionally replacing it with a new creator route atomically. */
+  async removeImportedPlan(id: string, replacement?: PlannedRouteRecord): Promise<void> {
+    const db = this.db;
+    await db.transaction(
+      'rw',
+      [db.activities, db.activity_routes, db.route_geometry, db.planned_routes],
+      async () => {
+        const activity = await db.activities.get(id);
+        if (activity?.provider !== 'local' || activity.activityStatus !== 'planned') {
+          throw new Error('Imported planned activity no longer available');
+        }
+        if (replacement) await db.planned_routes.add(replacement);
+        await db.activity_routes.delete(id);
+        await db.route_geometry.delete(id);
+        await db.activities.delete(id);
+      },
+    );
+  }
+
   async get(id: string): Promise<PlannedRouteRecord | undefined> {
     return this.db.planned_routes.get(id);
   }

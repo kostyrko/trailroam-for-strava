@@ -104,6 +104,8 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   @Output()
   readonly placeSelected = new EventEmitter<SearchSelectedPayload>();
 
+  readonly styleReady = signal(false);
+
   /** Emits when the user clicks the "Create a planned route" toggle button. */
   @Output()
   readonly createRouteRequested = new EventEmitter<void>();
@@ -249,6 +251,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
       // so saved-place markers are always present after switching basemaps.
       void this.reconcileSavedPlaceMarkers();
     });
+    this.styleReady.set(false);
     map.setStyle(config.styleUrl!);
   }
 
@@ -376,6 +379,8 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     }
 
     this.mapInstance = map;
+    this.styleReady.set(map.isStyleLoaded() === true);
+    map.on('style.load', () => this.styleReady.set(true));
     this.routeRendererService.init(map);
     this.stravaHeatmapService.init(map);
 

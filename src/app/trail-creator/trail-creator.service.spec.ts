@@ -391,6 +391,22 @@ describe('TrailCreatorService', () => {
   });
 
   describe('save()', () => {
+    it('blocks pending routing and concurrent saves and persists the chosen date', async () => {
+      service.begin('linestring');
+      service.setCoordinates([[10, 20], [11, 21]]);
+      const input = { name: 'Loop', sportType: 'Ride', date: '2031-04-15' };
+      service.setRoutingPendingSegments(1);
+      expect(await service.save(input)).toBeNull();
+      service.setRoutingPendingSegments(0);
+      const first = service.save(input);
+      expect(service.saving()).toBe(true);
+      expect(await service.save(input)).toBeNull();
+      expect((await first)?.plannedDate).toBe(input.date);
+      expect(plannedRoutesApi.put).toHaveBeenCalledTimes(1);
+      expect(service.saving()).toBe(false);
+    });
+
+
     beforeEach(setup);
 
     it('returns null and does not persist when name is empty', async () => {
@@ -567,6 +583,16 @@ describe('TrailCreatorService', () => {
         updatedAt: '2026-01-01T00:00:00.000Z',
       };
     }
+
+    it('does not carry imported activity deletion over to the next edit', async () => {
+      const first = makeRoute();
+      service.beginEdit(first, 'local:import');
+      service.beginEdit({ ...first, id: 'planned:other' });
+      expect(service.geometryChanged()).toBe(false);
+      const saved = await service.save({ name: 'Other', sportType: 'Ride', date: '2031-04-15' });
+      expect(saved?.id).toBe('planned:other');
+      expect(plannedRoutesApi.put).toHaveBeenCalledOnce();
+    });
 
     it('beginEdit seeds the coordinates and marks the session as editing', () => {
       const route = makeRoute();

@@ -80,6 +80,11 @@ export function formatDateWithTime(
     ' at ' + d.toLocaleTimeString(options?.locale, { hour: '2-digit', minute: '2-digit' });
 }
 
+// A planned day has no time of day. Use local noon to keep it on the chosen calendar day.
+export function plannedStartDate(route: { plannedDate?: string; createdAt: string }): string {
+  return route.plannedDate ? new Date(route.plannedDate + 'T12:00:00').toISOString() : route.createdAt;
+}
+
 export function formatDateInput(iso: string | null): string {
   if (!iso) { return ''; }
   const d = new Date(iso);

@@ -41,6 +41,47 @@ describe('PlannedRoutesRepository', () => {
     await db.delete();
   });
 
+  it('replaces only an imported plan and rolls back if the new id is already used', async () => {
+    const route = makeRoute({ plannedDate: '2031-04-15' });
+    const id = 'local:1';
+    await db.activities.put({
+      id,
+      provider: 'local',
+      providerActivityId: id,
+      name: 'Import',
+      activityStatus: 'planned',
+      startDate: route.createdAt,
+      importedAt: route.createdAt,
+      updatedAt: route.createdAt,
+      sportType: 'Ride',
+      activityCategory: 'ride',
+      hasRoute: true,
+      routeSyncStatus: 'route_synced',
+    });
+    const data = {
+      activityId: id,
+      providerActivityId: id,
+      syncedAt: route.createdAt,
+      updatedAt: route.createdAt,
+    };
+    await db.activity_routes.put({
+      ...data,
+      simplifiedCoordinates: route.coordinates,
+      pointCount: 2,
+      simplifiedPointCount: 2,
+    });
+    await db.route_geometry.put({ ...data, coordinates: route.coordinates });
+    await repo.put(route);
+    await expect(repo.removeImportedPlan(id, route)).rejects.toThrow();
+    expect(await db.activities.get(id)).toBeDefined();
+    await repo.removeImportedPlan(id, { ...route, id: 'planned:2' });
+    expect((await repo.get('planned:2'))?.plannedDate).toBe('2031-04-15');
+    expect(await db.activities.get(id)).toBeUndefined();
+    expect(await db.activity_routes.get(id)).toBeUndefined();
+    expect(await db.route_geometry.get(id)).toBeUndefined();
+    await expect(repo.removeImportedPlan(id)).rejects.toThrow();
+  });
+
   describe('put() & get()', () => {
     it('inserts a route and retrieves it by id', async () => {
       await repo.put(makeRoute());

@@ -234,6 +234,7 @@
         <button
           class="map-search-btn"
           type="button"
+          [disabled]="!styleReady()"
           (click)="createRouteRequested.emit()"
           data-tooltip="Plan a new route"
           aria-label="Create a planned route"

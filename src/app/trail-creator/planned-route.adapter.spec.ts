@@ -19,6 +19,13 @@ function plannedRoute(): PlannedRouteRecord {
 }
 
 describe('plannedRouteToActivityRecord', () => {
+  it('keeps the planned calendar day separate from the creation timestamp', () => {
+    const route = plannedRoute();
+    const activity = plannedRouteToActivityRecord({ ...route, plannedDate: '2031-04-15' });
+    expect(new Date(activity.startDate)).toEqual(new Date(2031, 3, 15, 12));
+    expect(activity.importedAt).toBe(route.createdAt);
+  });
+
   it('shapes a planned route into a planned ActivityRecord with the same id', () => {
     const record = plannedRouteToActivityRecord(plannedRoute());
 

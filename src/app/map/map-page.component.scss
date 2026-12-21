@@ -498,8 +498,15 @@
 //
 // The pencil toggle lives inside MapLibreMapComponent (under the search button). The creator
 // panel itself is now a floating, draggable window: `appDraggable` (see
-// trail-creator-panel.component.html) positions it absolutely inside the map container, starts
-// drags only from the panel header, clamps it to the map area and persists its position in
-// localStorage. The panel's own :host styles own the width and stacking (see
-// trail-creator-panel.component.scss); nothing is pinned to the right edge here anymore.
+// map-page.component.html) keeps the panel beside the map toolbar until its header is dragged.
 // ═════════════════════════════════════════════════════════════════
+
+// Keep browsing controls mounted so their local filters survive the drawing session.
+.map-page-layout--planning {
+  > app-map-filter-overlay,
+  > .map-empty-overlay,
+  > .map-loading-overlay,
+  .detail-panel-wrapper {
+    display: none;
+  }
+}

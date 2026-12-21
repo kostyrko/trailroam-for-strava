@@ -76,6 +76,13 @@ test.afterAll(async () => {
 });
 
 test.describe('Trail Creator flow', () => {
+  // Exercise real MapLibre and Terra Draw without depending on external basemap availability.
+  test.beforeEach(async ({ page }) => {
+    await page.route('https://tiles.openfreemap.org/styles/liberty', (route) =>
+      route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+    );
+  });
+
   test('uses mocked BRouter geometry and can switch routing off', async ({ page }) => {
     let routedRequests = 0;
     await page.route('https://brouter.de/brouter**', async (route) => {
@@ -113,17 +120,157 @@ test.describe('Trail Creator flow', () => {
     await canvas.click({ position: { x: 500, y: 220 } });
 
     await expect.poll(() => routedRequests).toBeGreaterThan(0);
-    await expect(page.locator('app-trail-creator-panel .creator-stat').nth(1)).toContainText(/3/);
-    const routingToggle = page.locator('app-trail-creator-panel .creator-switch input');
+    await expect(page.locator('app-trail-creator-panel .creator-stat').nth(1)).toContainText(/2/);
+    await expect(page.locator('.creator-routing__pending')).toHaveCount(0);
+    const routingToggle = page.getByRole('checkbox', { name: 'Follow trails' });
     await expect(routingToggle).toBeEnabled();
-    await routingToggle.uncheck();
+    const markers = page.locator('app-creator-waypoints span');
+    const snappedEnd = await markers.nth(1).boundingBox();
+    await page.locator('.creator-switch').filter({ has: routingToggle }).click();
+    await expect(routingToggle).not.toBeChecked();
     await canvas.click({ position: { x: 560, y: 260 } });
+    await expect(markers).toHaveCount(3);
+    expect(await markers.nth(1).boundingBox()).toEqual(snappedEnd);
     await expect.poll(() => routedRequests).toBe(1);
+  });
+
+  test('dragging a draft waypoint reroutes both legs and supports undo and redo', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    let requests = 0;
+    let release!: () => void;
+    const waitForDropCheck = new Promise<void>((resolve) => (release = resolve));
+    await page.route('https://brouter.de/brouter**', async (route) => {
+      requests++;
+      if (requests > 4) await waitForDropCheck;
+      const [a, b] = new URL(route.request().url()).searchParams
+        .get('lonlats')!
+        .split('|')
+        .map((pair) => pair.split(',').map(Number));
+      await route.fulfill({
+        json: {
+          type: 'FeatureCollection',
+          features: [
+            {
+              type: 'Feature',
+              properties: { 'track-length': '150' },
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [...a, 100],
+                  [a[0], b[1], 120],
+                  [...b, 110],
+                ],
+              },
+            },
+          ],
+        },
+      });
+    });
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    await expect(page.locator('.creator-panel')).toBeVisible();
+    const canvas = page.locator('.maplibregl-canvas').first();
+    for (const [x, y] of [
+      [255, 180],
+      [490, 370],
+      [748, 215],
+    ]) {
+      await canvas.click({ position: { x, y } });
+    }
+    await expect(page.locator('app-creator-waypoints span')).toHaveCount(3);
+    await expect(page.locator('.creator-routing__pending')).toHaveCount(0);
+    await expect(page.locator('.creator-elevation')).toBeVisible();
+    const stat = page.locator('.creator-stat__value').first();
+    const original = await stat.innerText();
+    const point = page.locator('app-creator-waypoints span').nth(1);
+    const box = (await point.boundingBox())!;
+    await page.mouse.move(box.x + 10, box.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 90, box.y + 95, { steps: 6 });
+    await page.mouse.up();
+    await expect(stat).not.toHaveText(original);
+    await expect(page.locator('.creator-routing__pending')).toHaveCount(0);
+    await expect(page.locator('.creator-elevation')).toBeVisible();
+    expect(requests).toBe(4);
+    const changed = await stat.innerText();
+    await page.getByRole('button', { name: 'Undo last change' }).click();
+    await expect(stat).toHaveText(original);
+    await page.getByRole('button', { name: 'Redo' }).click();
+    await expect(stat).toHaveText(changed);
+
+    // Drag the native map handle beneath the numbered marker, holding back the network
+    // response to check feedback independently of provider latency.
+    const end = page.locator('app-creator-waypoints span').last();
+    const before = (await end.boundingBox())!;
+    const x = before.x + before.width / 2;
+    const y = before.y + before.height + 8;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 75, y + 100, { steps: 16 });
+    expect(requests).toBe(4);
+    await page.mouse.up();
+    await expect(page.locator('.creator-routing__pending')).toBeVisible();
+    await expect.poll(() => requests).toBe(5);
+    expect((await end.boundingBox())!.x).toBeGreaterThan(before.x + 50);
+    await expect(stat).toHaveText(changed);
+    release();
+    await expect(page.locator('.creator-routing__pending')).toHaveCount(0);
+    await expect(stat).not.toHaveText(changed);
+    expect(requests).toBe(5);
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await expect(page.locator('.creator-submit')).toBeInViewport({ ratio: 1 });
+    for (const selector of ['.creator-panel', '.creator-body']) {
+      expect(await page.locator(selector).evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(
+        0,
+      );
+    }
+    await expect(page.locator('.creator-panel__footer').getByText('Cancel')).toHaveCount(0);
+  });
+
+  test('opens beside the layer controls and keeps them clear after resizing or dragging', async ({
+    page,
+  }) => {
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.evaluate(() =>
+      localStorage.setItem('trailroam.trailCreator.panelPosition', '{"left":400,"top":40}'),
+    );
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+    const open = page.getByRole('button', { name: 'Create a planned route' });
+    await open.click();
+    const panel = page.locator('app-trail-creator-panel');
+    const controls = page.locator('.map-layer-btn-group');
+    const gap = async () => {
+      const box = (await panel.boundingBox())!;
+      return (await controls.boundingBox())!.x - box.x - box.width;
+    };
+    // The map shell border and subpixel rounding can shift the nominal 16px gap slightly.
+    const expectBesideControls = () =>
+      expect.poll(async () => Math.abs((await gap()) - 16)).toBeLessThanOrEqual(2);
+    await expect(panel).toBeVisible();
+    await expectBesideControls();
+    await page.setViewportSize({ width: 1680, height: 900 });
+    await expectBesideControls();
+    const header = (await panel.locator('.creator-panel__header').boundingBox())!;
+    await page.mouse.move(header.x + 60, header.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(header.x + 220, header.y + 12, { steps: 4 });
+    await expectBesideControls();
+    await page.mouse.move(header.x - 180, header.y + 12, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(gap).toBeGreaterThan(200);
+    await page.getByRole('button', { name: 'Cancel and close route creator' }).click();
+    await open.click();
+    await expectBesideControls();
   });
 
   test('enter creator mode, draw a point-to-point route, save, and see it render', async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.route('https://api.open-meteo.com/**', (route) => route.abort());
     await page.goto(`http://localhost:${PORT}/`);
     await page.getByText('Map Explorer').first().click();
     await page.waitForURL('**/map');
@@ -143,7 +290,23 @@ test.describe('Trail Creator flow', () => {
     // user-visible contracts before any waypoint is drawn.
     const creatorPanel = page.getByRole('region', { name: 'Create route panel' });
     await expect(creatorPanel).toBeVisible({ timeout: 10000 });
-    await expect(creatorPanel.getByText(/click on the map to start drawing your route/i)).toBeVisible();
+    await expect(
+      creatorPanel.getByText(/click on the map to start drawing your route/i),
+    ).toBeVisible();
+
+    const expandPanel = page.getByRole('button', { name: 'Expand activities panel' });
+    await expect(expandPanel).toBeVisible();
+    await expandPanel.click();
+    await expect(page.locator('.panel-source-filter')).toBeInViewport();
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+    await expect(expandPanel).toBeVisible();
+    await expect(page.locator('#creator-sport')).toBeVisible();
+    await creatorPanel
+      .locator('.creator-switch')
+      .filter({
+        has: page.getByRole('checkbox', { name: 'Follow trails' }),
+      })
+      .click();
 
     // Draw a small route: click twice on the map canvas to place two waypoints. Terra Draw reacts
     // to MapLibre click events dispatched from the canvas. Click toward the centre-right of the
@@ -157,8 +320,29 @@ test.describe('Trail Creator flow', () => {
     const pointsStat = page.locator('app-trail-creator-panel .creator-stat').nth(1);
     await expect(pointsStat).toContainText(/Waypoints\s*[2-9]/, { timeout: 8000 });
 
-    // Name the route and save.
+    await expect(page.locator('app-creator-waypoints span')).toHaveCount(2);
+    for (let i = 1; i <= 4; i++) {
+      await canvas.click({ position: { x: 500 + i * 60, y: 220 + i * 45 } });
+    }
+    const list = creatorPanel.locator('.creator-route-points__list');
+    await expect(list.locator('li')).toHaveCount(6);
+    await expect(list.locator('li').last()).toBeInViewport({ ratio: 1 });
+    await list.hover();
+    await page.mouse.wheel(0, -400);
+    await expect(list.locator('li').first()).toBeInViewport({ ratio: 1 });
+    await expect(creatorPanel.getByRole('button', { name: 'Next points' })).toHaveCount(0);
+    await expect(page.locator('#creator-name')).not.toBeFocused();
+    await expect(page.locator('.creator-submit')).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Minimize route panel' }).click();
+    await page.getByRole('button', { name: /Expand route panel/ }).click();
+    await page.getByRole('button', { name: 'Edit points' }).click();
+    await expect(page.getByRole('button', { name: 'Add point' })).toBeVisible();
+    await page.locator('.creator-submit-help').click();
     await page.locator('#creator-name').fill('E2E Test Loop');
+    await page.locator('#creator-date').fill('2031-04-15');
+    await page.getByText('Logbook', { exact: true }).first().click();
+    await expect(page.getByText('Discard the route in progress?')).toBeVisible();
+    await page.locator('.dialog-cancel-btn').click();
     await page.getByRole('button', { name: 'Save Route' }).click();
 
     // On save the creator exits and the route renders on the map. The panel unmounts and the
@@ -167,5 +351,12 @@ test.describe('Trail Creator flow', () => {
     await expect(page.getByRole('button', { name: 'Create a planned route' })).toBeVisible({
       timeout: 5000,
     });
+    await expandPanel.click();
+    await expect(page.locator('.panel-source-filter')).toBeInViewport();
+    await page.getByRole('button', { name: 'More actions for E2E Test Loop' }).click();
+    await page.getByRole('menuitem', { name: 'Edit route' }).click();
+    await expect(page.locator('#creator-date')).toHaveValue('2031-04-15');
+    await page.getByRole('button', { name: 'Cancel and close route creator' }).click();
+    await expect(creatorPanel).toBeHidden();
   });
 });

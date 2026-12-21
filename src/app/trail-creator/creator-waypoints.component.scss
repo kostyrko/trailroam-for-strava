@@ -1,0 +1,51 @@
+@use 'variables' as *;
+
+:host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+}
+
+span {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 8px));
+  min-width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 1px 5px $shadow-dropdown;
+  background: #24599e;
+  color: white;
+}
+
+.start {
+  background: $green-primary;
+}
+.finish {
+  background: $text-primary;
+  border-radius: 6px;
+}
+.highlighted {
+  outline: 4px solid #ffc43d;
+  z-index: 1;
+}
+
+span {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.moving {
+  z-index: 2;
+  cursor: grabbing;
+}
+.disabled {
+  cursor: wait;
+}

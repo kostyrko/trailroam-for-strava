@@ -33,6 +33,8 @@ const ICONS: Record<string, string> = {
   map: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>',
   'map-pin':
     '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+  'map-pin-off':
+    '<path d="M2 2l20 20M5.6 5.6A9 9 0 0 0 3 12c1.2 5.5 9 11 9 11s2.7-1.9 5.1-4.7M9 2a9 9 0 0 1 11 12M9 9a3 3 0 0 0 4 4"/>',
   pencil: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   'more-horizontal':
     '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',

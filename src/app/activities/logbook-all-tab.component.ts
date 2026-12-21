@@ -27,6 +27,7 @@ export class LogbookAllTabComponent {
 
   readonly sort = output<'date' | 'name'>();
   readonly selectActivity = output<ActivityRecord>();
+  readonly viewActivityOnMap = output<ActivityRecord>();
   readonly selectPlace = output<SavedPlaceRecord>();
   readonly pageChange = output<number>();
   readonly pageSizeChange = output<number>();

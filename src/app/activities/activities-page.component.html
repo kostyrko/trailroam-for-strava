@@ -302,15 +302,6 @@
           }
         }
       }
-      @if (selectedActivity(); as selActivity) {
-        <app-activity-detail-panel
-          [activity]="selActivity"
-          [route]="selectedRoute()"
-          [expanded]="activityDetailExpanded()"
-          (panelExpand)="activityDetailExpanded.set($event)"
-          (close)="clearSelectedActivity()"
-        />
-      }
       @if (selectedTrailPanelItem(); as trailItem) {
         <app-trail-detail-panel
           [trail]="trailItem"
@@ -399,7 +390,8 @@
         [pageSizeMenuOpen]="pageSizeMenuOpen()"
         [pageSizeOptions]="PAGE_SIZE_OPTIONS"
         (sort)="onAllSort($event)"
-        (selectActivity)="navigateToMapFromTable($event)"
+        (selectActivity)="navigateToActivity($event)"
+        (viewActivityOnMap)="navigateToMapFromTable($event)"
         (selectPlace)="onSelectPlace($event, 'all')"
         (pageChange)="goToPage($event)"
         (pageSizeChange)="onPageSizeChange($event)"
@@ -407,5 +399,14 @@
         (pageSizeMenuClose)="pageSizeMenuOpen.set(false)"
       />
     }
+  }
+  @if (logbookView() !== 'places' && selectedActivity(); as selActivity) {
+    <app-activity-detail-panel
+      [activity]="selActivity"
+      [route]="selectedRoute()"
+      [expanded]="activityDetailExpanded()"
+      (panelExpand)="activityDetailExpanded.set($event)"
+      (close)="clearSelectedActivity()"
+    />
   }
 </section>

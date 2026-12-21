@@ -3,6 +3,7 @@ import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { ActivityDetailPanelComponent } from './activity-detail-panel.component';
 import { ActivitiesPageComponent } from './activities-page.component';
 import {
   TRAILROAM_DATABASE,
@@ -773,6 +774,25 @@ describe('ActivitiesPageComponent — Logbook tabs', () => {
       providers: [provideActivatedRoute(), { provide: TRAILROAM_REPOSITORIES, useValue: repos }],
     });
   }
+
+  it('opens activity details in All without leaving the tab for a trackless activity', async () => {
+    const workout = createActivity({ hasRoute: false, routeSyncStatus: 'no_route' });
+    setupWithPlaces([workout], [], 1);
+    // Exercise the page's panel binding without creating a WebGL map in jsdom.
+    TestBed.overrideTemplate(ActivityDetailPanelComponent, '{{ activity()?.name }}');
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.componentInstance['logbookView'].set('all');
+    fixture.detectChanges();
+
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLElement>('.logbook-all-row--activity')!.click();
+    fixture.detectChanges();
+
+    expect(page.querySelector('app-logbook-all-tab')).toBeTruthy();
+    expect(page.querySelector('app-activity-detail-panel')?.textContent).toContain(workout.name);
+  });
 
   describe('filteredPlaces', () => {
     it('returns all places when search query is empty, sorted by date descending', async () => {

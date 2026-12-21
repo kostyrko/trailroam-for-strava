@@ -29,4 +29,18 @@ describe('ActivitiesTableComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Morning ride');
     expect(selected).toHaveBeenCalledWith(activity);
   });
+
+  it('shows a track indicator in place of the map action and keeps the menu available', () => {
+    const fixture = TestBed.createComponent(ActivitiesTableComponent);
+    const workout = { ...activity, hasRoute: false, routeSyncStatus: 'no_route' } as const;
+    fixture.componentRef.setInput('groups', [{ kind: 'single', activity: workout }] satisfies DisplayGroup[]);
+    fixture.componentRef.setInput('sortColumn', 'date');
+    fixture.componentRef.setInput('sortDirection', -1);
+    fixture.detectChanges();
+
+    const actions: HTMLElement = fixture.nativeElement.querySelector('.activity-actions-cell');
+    expect(actions.querySelector('[aria-label="No recorded track"] svg path')).toBeTruthy();
+    expect(actions.querySelector('.map-nav-btn')).toBeNull();
+    expect(actions.querySelector('button[aria-label="More actions"]')).toBeTruthy();
+  });
 });

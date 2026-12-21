@@ -183,6 +183,24 @@ describe('App', () => {
       expect(summary.textContent).not.toContain('Failed');
     });
 
+    it('shows retry guidance instead of a successful sync when Strava limits requests', async () => {
+      configureApp(() => ({
+        id: 'default',
+        status: 'failed',
+        rateLimitedCount: 1,
+        lastErrorCode: 'STRAVA_RATE_LIMITED',
+        lastErrorMessage: 'Try “Sync missing routes” later.',
+      }));
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await flushMicrotasks();
+      fixture.detectChanges();
+      const summary = fixture.nativeElement.querySelector('.sync-summary') as HTMLElement;
+      expect(summary.textContent).toContain('Sync paused');
+      expect(summary.textContent).toContain('Try “Sync missing routes” later.');
+      expect(summary.textContent).not.toContain('Sync completed');
+    });
+
     it('should dismiss sync summary when dismiss button is clicked', async () => {
       configureApp(() => ({
         id: 'default',

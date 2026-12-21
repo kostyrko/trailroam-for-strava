@@ -329,7 +329,8 @@ export class App {
         return;
       }
       const settings = await this.repositories.settings.get();
-      if (settings?.dismissedSyncAt && summary.lastSuccessfulSyncAt && settings.dismissedSyncAt >= summary.lastSuccessfulSyncAt) {
+      const summaryTime = summary.completedAt ?? summary.lastSuccessfulSyncAt;
+      if (settings?.dismissedSyncAt && summaryTime && settings.dismissedSyncAt >= summaryTime) {
         this.syncSummary.set(null);
         return;
       }

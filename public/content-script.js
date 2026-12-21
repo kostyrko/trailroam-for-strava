@@ -46,6 +46,7 @@ function getUrlParam(name) {
 async function fetchActivityList(page, perPage) {
   var url = '/athlete/training_activities?new_activity_only=false&per_page=' + perPage + '&page=' + page;
   var response = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+  if (response.status === 429) return rateLimit(response);
   if (!response.ok) return null;
   try {
     var data = await response.json();
@@ -58,185 +59,133 @@ async function fetchActivityList(page, perPage) {
 async function fetchActivityRoute(activityId) {
   var url = '/api/v3/activities/' + activityId + '/streams?keys=latlng,altitude,distance,heartrate,velocity_smooth,temp,time&key_by_type=true';
   var response = await fetch(url);
+  if (response.status === 429) return rateLimit(response);
   if (!response.ok) return null;
   return response.json();
 }
 
+function rateLimit(response) {
+  var retry = response.headers.get('Retry-After');
+  var time = /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry);
+  return { limited: true, retryAt: time > Date.now() && time <= 8640000000000000 ? time : 0 };
+}
+
+function pauseMessage(limit, action) {
+  var when = limit.retryAt ? 'after ' + new Date(limit.retryAt).toLocaleString() : 'later';
+  return 'Strava temporarily limited requests. Try “' + action + '” ' + when + '.';
+}
+
 async function runSync() {
-  log('Sync started');
   setStatus('Fetching your activities from Strava...');
-
-  var syncedIds = new Set();
-  var routeSyncedIds = new Set();
-
   try {
     var meta = await new Promise(function (resolve) {
       chrome.runtime.sendMessage({ type: 'TRAILROAM_GET_SYNCED_IDS' }, function (response) {
         resolve(response || {});
       });
     });
-    syncedIds = new Set(meta.syncedIds || []);
-    routeSyncedIds = new Set(meta.routeSyncedIds || []);
-    log('Known synced IDs: ' + syncedIds.size + ', route-synced IDs: ' + routeSyncedIds.size);
-  } catch (err) {
-    log('Failed to get synced IDs, will fetch all', err);
-  }
-
-  try {
-    var page = 1;
-    var perPage = 20;
-    var rawActivities = [];
+    var syncedIds = new Set(meta.syncedIds || []);
+    var activities = [];
+    var seen = 0;
     var total = Infinity;
-    var foundExisting = false;
-
-    while (rawActivities.length < total && !foundExisting) {
+    var perPage = 20;
+    for (var page = 1; seen < total; page++) {
       var result = await fetchActivityList(page, perPage);
-      if (!result || !Array.isArray(result.models) || result.models.length === 0) break;
-      for (var i = 0; i < result.models.length; i++) {
-        var activityId = String(result.models[i].id);
-        if (syncedIds.has(activityId)) {
-          foundExisting = true;
-          log('Found already synced activity ' + activityId + ' on page ' + page + ', stopping pagination');
-          break;
-        }
-        rawActivities.push(result.models[i]);
+      if (result && result.limited) {
+        await sendImport(activities, [], { pause: pauseMessage(result, 'Sync activities') + ' Then run “Sync missing routes”.', resumeList: true, rateLimited: true });
+        return;
       }
-      if (result.total !== undefined) total = result.total;
-      page++;
-      setStatus('Fetching your activities from Strava (' + rawActivities.length + '/' + total + ')...');
-    }
-
-    if (foundExisting) {
-      log('Stopped pagination early at page ' + (page - 1) + ' with ' + rawActivities.length + ' new activities');
-    }
-
-    log('Fetched ' + rawActivities.length + ' activities from Strava');
-    setStatus('Fetched ' + rawActivities.length + ' activities. Now fetching routes...');
-
-    var needRouteFetch = rawActivities.length;
-    var activitiesWithRoutes = [];
-    var noGpsCount = 0;
-    var CONCURRENCY = 3;
-
-    for (var k = 0; k < rawActivities.length; k += CONCURRENCY) {
-      var batch = rawActivities.slice(k, k + CONCURRENCY);
-      var batchResults = await Promise.all(batch.map(function (a) {
-        return fetchActivityRoute(a.id).then(function (routeData) {
-          var hasGps = routeData && routeData.latlng && Array.isArray(routeData.latlng.data) && routeData.latlng.data.length > 0;
-          return { activity: a, routeData: hasGps ? routeData : null, hasGps: hasGps };
-        });
-      }));
-
-      for (var r = 0; r < batchResults.length; r++) {
-        var br = batchResults[r];
-        activitiesWithRoutes.push(br);
-        if (!br.hasGps) noGpsCount++;
-      }
-
-      setStatus('Fetched routes for ' + Math.min(k + CONCURRENCY, needRouteFetch) + '/' + needRouteFetch + ' activities');
-    }
-
-    var routeCount = activitiesWithRoutes.length - noGpsCount;
-    log('Fetched routes: ' + routeCount + ' with GPS, ' + noGpsCount + ' without GPS');
-    setStatus('Sending all data to Trailroam...');
-
-    return new Promise(function (resolve, reject) {
-      chrome.runtime.sendMessage({
-        type: 'TRAILROAM_IMPORT',
-        activities: activitiesWithRoutes.map(function (item) { return item.activity; }),
-        routes: activitiesWithRoutes.map(function (item) {
-          return { activityId: item.activity.id, routeData: item.hasGps ? item.routeData : null };
-        })
-      }, function (response) {
-        if (chrome.runtime.lastError) {
-          log('Send error', chrome.runtime.lastError);
-          setStatus('Error: could not send data.');
-          reject(chrome.runtime.lastError);
+      if (!result || !result.models.length) {
+        if (!result || Number.isFinite(total)) {
+          await sendImport(activities, [], { pause: 'Strava returned an incomplete activity list. Try “Sync activities” later, then run “Sync missing routes”.', resumeList: true });
           return;
         }
-        log('Background response', response);
-        if (response && response.ok) {
-          setStatus('Sync complete! ' + response.importedCount + ' activities' + (routeCount > 0 ? ', ' + routeCount + ' with routes' : '') + (noGpsCount > 0 ? ', ' + noGpsCount + ' without GPS' : '') + '. You can close this tab and reload Trailroam.');
-        } else {
-          setStatus('Sync completed with issues. Check the background console for details.');
-        }
-        resolve();
-      });
-    });
+        break;
+      }
+      if (result.total != null) total = Number(result.total);
+      seen += result.models.length;
+      for (var activity of result.models) {
+        if (!syncedIds.has(String(activity.id))) activities.push(activity);
+      }
+      // A partial import can have a synced first page but still lack older activities.
+      if (!meta.resumeList && activities.length < seen &&
+          (!Number.isFinite(total) || syncedIds.size + activities.length >= total)) break;
+      setStatus('Checking Strava activities (' + seen + (Number.isFinite(total) ? '/' + total : '') + ')...');
+    }
+    await importRoutes(activities, activities.map(function (a) { return a.id; }));
   } catch (err) {
-    log('Sync error', err);
     setStatus('Sync error: ' + err.message);
   }
 }
 
 async function runMissingRoutesSync() {
-  log('Missing routes sync started');
   setStatus('Getting list of activities needing routes...');
-
   try {
-    var activityIds = await new Promise(function (resolve) {
+    var ids = await new Promise(function (resolve) {
       chrome.runtime.sendMessage({ type: 'TRAILROAM_GET_MISSING_ACTIVITIES' }, function (response) {
         resolve((response && response.activityIds) || []);
       });
     });
-
-    log('Need routes for ' + activityIds.length + ' activities');
-    if (activityIds.length === 0) {
-      setStatus('All activities already have routes. Nothing to sync.');
-      return;
-    }
-
-    var CONCURRENCY = 3;
-    var fetchedRoutes = [];
-    var noGpsCount = 0;
-
-    setStatus('Fetching routes for ' + activityIds.length + ' activities...');
-
-    for (var k = 0; k < activityIds.length; k += CONCURRENCY) {
-      var batch = activityIds.slice(k, k + CONCURRENCY);
-      var batchResults = await Promise.all(batch.map(function (id) {
-        return fetchActivityRoute(id).then(function (routeData) {
-          var hasGps = routeData && routeData.latlng && Array.isArray(routeData.latlng.data) && routeData.latlng.data.length > 0;
-          return { activityId: id, routeData: hasGps ? routeData : null, hasGps: hasGps };
-        });
-      }));
-
-      for (var r = 0; r < batchResults.length; r++) {
-        var br = batchResults[r];
-        fetchedRoutes.push(br);
-        if (!br.hasGps) noGpsCount++;
-      }
-
-      setStatus('Fetched routes for ' + Math.min(k + CONCURRENCY, activityIds.length) + '/' + activityIds.length + ' activities');
-    }
-
-    var routeCount = fetchedRoutes.length - noGpsCount;
-    log('Fetched routes: ' + routeCount + ' with GPS, ' + noGpsCount + ' without GPS');
-    setStatus('Sending routes to Trailroam...');
-
-    chrome.runtime.sendMessage({
-      type: 'TRAILROAM_IMPORT',
-      activities: [],
-      routes: fetchedRoutes.map(function (item) {
-        return { activityId: item.activityId, routeData: item.hasGps ? item.routeData : null };
-      })
-    }, function (response) {
-      if (chrome.runtime.lastError) {
-        log('Send error', chrome.runtime.lastError);
-        setStatus('Error: could not send data.');
-        return;
-      }
-      log('Background response', response);
-      if (response && response.ok) {
-        setStatus('Sync complete! ' + routeCount + ' routes synced' + (noGpsCount > 0 ? ', ' + noGpsCount + ' without GPS' : '') + '. You can close this tab and reload Trailroam.');
-      } else {
-        setStatus('Sync completed with issues. Check the background console for details.');
-      }
-    });
+    await importRoutes([], ids);
   } catch (err) {
-    log('Missing routes sync error', err);
     setStatus('Sync error: ' + err.message);
   }
+}
+
+async function importRoutes(activities, ids) {
+  var routes = [];
+  var concurrency = 3;
+  var sent = 0;
+  var routeCount = 0;
+  for (var k = 0; k < ids.length; k += concurrency) {
+    var batch = ids.slice(k, k + concurrency);
+    var results = await Promise.all(batch.map(fetchActivityRoute));
+    var limit = null;
+    for (var i = 0; i < results.length; i++) {
+      var data = results[i];
+      if (data && data.limited) {
+        if (!limit || data.retryAt > limit.retryAt) limit = data;
+        continue;
+      }
+      var hasGps = data && data.latlng && Array.isArray(data.latlng.data) && data.latlng.data.length;
+      if (hasGps) routeCount++;
+      routes.push({ activityId: batch[i], routeData: hasGps ? data : null });
+    }
+    if (limit || k + concurrency >= ids.length) {
+      var paused = await sendImport(sent ? [] : activities, routes, {
+        isFirstBatch: !sent,
+        pause: limit ? pauseMessage(limit, 'Sync missing routes') : undefined,
+        rateLimited: !!limit
+      });
+      if (!paused) {
+        setStatus('Sync complete! ' + activities.length + ' new activities, ' + routeCount + ' routes. You can close this tab.');
+      }
+      return;
+    }
+    // Bound the size of the message to the background worker, even for long histories.
+    if (routes.length >= 15) {
+      await sendImport(sent ? [] : activities, routes, { isFirstBatch: !sent, isFinalBatch: false });
+      sent += routes.length;
+      routes = [];
+    }
+    setStatus('Fetched routes for ' + (sent + routes.length) + '/' + ids.length + ' activities');
+  }
+  if (!await sendImport(activities, [], {})) setStatus('Nothing new to sync. You can close this tab.');
+}
+
+async function sendImport(activities, routes, options) {
+  setStatus('Sending data to TrailRoam...');
+  var response = await chrome.runtime.sendMessage({
+    type: 'TRAILROAM_IMPORT',
+    activities: activities,
+    routes: routes,
+    isFirstBatch: true,
+    isFinalBatch: true,
+    ...options
+  });
+  if (!response || !response.ok) throw new Error('Keep TrailRoam open and try again.');
+  var pause = response.pause || options.pause;
+  if (pause) setStatus(pause + ' Keep your local data.');
+  return pause;
 }
 
 function setStatus(msg) {

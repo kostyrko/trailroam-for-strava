@@ -78,6 +78,30 @@ describe('ExtensionBridgeService', () => {
     (globalThis as any).chrome = originalChrome;
   });
 
+  it('saves partial results only once and skips automatic retries when Strava pauses sync', async () => {
+    const addListener = vi.fn();
+    vi.stubGlobal('chrome', { runtime: { onMessage: { addListener } } });
+    try {
+      configure();
+      const listener = addListener.mock.calls[0][0];
+      const store = (payload: unknown) => new Promise(resolve =>
+        listener({ type: 'TRAILROAM_STORE_ACTIVITIES', payload }, {}, resolve));
+      mockRepositories.activities.list.mockResolvedValue([{ providerActivityId: '4', routeSyncStatus: 'not_attempted' }]);
+      mockRepositories.syncState.get.mockResolvedValueOnce({ lastSuccessfulSyncAt: '2026-01-01' });
+      await store({ activities: [{ id: 4 }], isFirstBatch: true, isFinalBatch: false });
+      expect(onSyncDone).not.toHaveBeenCalled();
+      const pause = 'Try “Sync missing routes” later.';
+      expect(await store({ pause, rateLimited: true, isFinalBatch: true })).toEqual({ ok: true, pause });
+      expect(TestBed.inject(StravaSessionService).fetchActivityRoute).not.toHaveBeenCalled();
+      expect(mockRepositories.syncState.put).toHaveBeenCalledWith(expect.objectContaining({
+        importedCount: 1, rateLimitedCount: 1, lastErrorMessage: pause, lastSuccessfulSyncAt: '2026-01-01',
+      }));
+      expect(onSyncDone).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('should handle GET_SYNCED_IDS and return response', async () => {
     mockRepositories.activities.list.mockResolvedValue([
       { providerActivityId: '100', routeSyncStatus: 'route_synced' },

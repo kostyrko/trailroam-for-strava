@@ -6,6 +6,8 @@
         <div class="settings-main">
 
           <h2 class="section-title">Sync</h2>
+          <p class="settings-subtitle">Strava may temporarily limit large imports. Keep your local data and follow the retry time shown, if available.
+            Try “Sync activities” again for missing activities or “Sync missing routes” for GPS tracks.</p>
           <div class="action-grid">
             <article class="action-card">
               <div class="action-card-top">
@@ -129,7 +131,11 @@
                       <td>{{ formatDate(entry.completedAt) }}</td>
                       <td>{{ formatTrigger(entry.trigger) }}</td>
                       <td>
-                        <span class="status-dot status-dot-green"></span>{{ entry.status }}
+                        @if (entry.rateLimitedCount) {
+                          <span class="status-dot status-dot-amber"></span>Rate limited
+                        } @else {
+                          <span class="status-dot" [class.status-dot-green]="entry.status === 'completed'" [class.status-dot-red]="entry.status === 'failed'"></span>{{ entry.status }}
+                        }
                       </td>
                       <td>{{ entry.totalActivitiesAfter }}</td>
                       <td>{{ entry.importedCount }}</td>

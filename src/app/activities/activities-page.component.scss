@@ -252,25 +252,12 @@ app-logbook-nav {
   }
 }
 
-.trail-detail-panel {
-  background: $bg-white;
-  border-left: 3px solid $border-light;
-  box-shadow: -4px 0 24px $shadow-lg;
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
+app-trail-detail-panel {
   position: fixed;
-  right: 0;
-  top: 0;
-  transform: translateX(100%);
-  transition: transform 0.25s ease;
+  inset: 0 0 0 auto;
   width: 520px;
+  max-width: 100vw;
   z-index: 110;
-
-  &.panel-visible {
-    transform: translateX(0);
-  }
 
   &.tdp-expanded {
     width: 842px;

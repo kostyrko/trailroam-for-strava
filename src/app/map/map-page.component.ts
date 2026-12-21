@@ -25,6 +25,7 @@ import {
 } from '../shared/filters.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { MatDialog } from '@angular/material/dialog';
+import { CreateTrailDialog } from '../activities/create-trail-dialog.component';
 import { EditActivityDialog } from '../shared/edit-activity-dialog.component';
 import { SavePlaceDialog, type SavePlaceDialogData } from '../shared/save-place-dialog.component';
 import type { SearchSelectedPayload } from './map-search-panel.component';
@@ -952,7 +953,6 @@ export class MapPage implements AfterViewInit {
     const members = trail.activityIds
       .map((id) => allActivities.find((activity) => activity.id === id))
       .filter((activity): activity is NonNullable<typeof activity> => !!activity);
-    const { CreateTrailDialog } = await import('../activities/create-trail-dialog.component');
     const result = await this.dialog.open(CreateTrailDialog, {
       ...formDialogs.trail,
       data: { activities: members, allActivities, suggestedName: trail.name, trail },

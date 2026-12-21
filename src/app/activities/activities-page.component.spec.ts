@@ -1,8 +1,10 @@
 import Dexie from 'dexie';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
+import { MatDialog } from '@angular/material/dialog';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { CreateTrailDialog } from './create-trail-dialog.component';
 import { ActivityDetailPanelComponent } from './activity-detail-panel.component';
 import { ActivitiesPageComponent } from './activities-page.component';
 import {
@@ -122,6 +124,33 @@ function mockDatabaseProviders(): any[] {
 }
 
 describe('ActivitiesPageComponent', () => {
+  it('opens the trail dialog immediately with selected activities in chronological order', async () => {
+    const first = createActivity();
+    const second = createActivity({ id: 'strava:101', startDate: '2026-05-02T08:00:00Z' });
+    const open = vi.fn(() => ({ afterClosed: () => of(undefined) }));
+    TestBed.configureTestingModule({
+      imports: [ActivitiesPageComponent],
+      providers: [
+        ...mockDatabaseProviders(),
+        { provide: MatDialog, useValue: { open } },
+        { provide: TRAILROAM_REPOSITORIES, useValue: createMockRepositories([second, first], 2) },
+      ],
+    });
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    const page = fixture.componentInstance;
+    page['toggleSelection'](second.id);
+    page['toggleSelection'](first.id);
+
+    const closed = page['onCreateTrail']();
+    expect(open).toHaveBeenCalledWith(
+      CreateTrailDialog,
+      expect.objectContaining({ data: expect.objectContaining({ activities: [first, second] }) }),
+    );
+    await closed;
+  });
+
   it('should render loading state initially', () => {
     TestBed.configureTestingModule({
       imports: [ActivitiesPageComponent],
@@ -616,6 +645,27 @@ describe('trail row sort', () => {
       updatedAt: new Date().toISOString(),
     };
   }
+
+  it('resets the expanded trail pane when closed', async () => {
+    const repos = createMockRepositories([createActivity(), createActivity({ id: 'strava:101' })], 2);
+    const trail = makeTrailRec('trail:1', 'Weekend ride', ['strava:100', 'strava:101']);
+    repos.trails.list.mockResolvedValue([trail]);
+    TestBed.configureTestingModule({
+      imports: [ActivitiesPageComponent],
+      providers: [provideActivatedRoute(), { provide: TRAILROAM_REPOSITORIES, useValue: repos }],
+    });
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    const page = fixture.componentInstance;
+    page['onSelectTrail'](trail);
+    page['trailMapExpanded'].set(true);
+    page['clearSelectedTrail']();
+    expect(page['selectedTrail']()).toBeNull();
+    expect(page['trailMapExpanded']()).toBe(false);
+  });
 
   it('sorts two trail rows by distance (aggregate)', async () => {
     const activities = [

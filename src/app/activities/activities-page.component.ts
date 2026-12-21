@@ -18,6 +18,7 @@ import {
   typicalSpeedMs,
 } from '../shared/activity-parser.service';
 import { ImportActivityDialog } from '../shared/import-activity-dialog.component';
+import { CreateTrailDialog } from './create-trail-dialog.component';
 import { EditActivityDialog } from '../shared/edit-activity-dialog.component';
 import { generateId } from '../shared/uuid';
 import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
@@ -2170,6 +2171,7 @@ export class ActivitiesPageComponent {
 
   protected clearSelectedTrail(): void {
     this.selectedTrail.set(null);
+    this.trailMapExpanded.set(false);
   }
 
   protected async onCreateTrail(): Promise<void> {
@@ -2185,7 +2187,6 @@ export class ActivitiesPageComponent {
       .filter((a) => selectedIds.has(a.id))
       .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
 
-    const { CreateTrailDialog } = await import('./create-trail-dialog.component');
     const ref = this.dialog.open(CreateTrailDialog, {
       ...formDialogs.trail,
       data: {
@@ -2227,7 +2228,6 @@ export class ActivitiesPageComponent {
       .filter((a): a is ActivityRecord => a !== undefined)
       .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
 
-    const { CreateTrailDialog } = await import('./create-trail-dialog.component');
     const ref = this.dialog.open(CreateTrailDialog, {
       ...formDialogs.trail,
       data: {

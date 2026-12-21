@@ -304,6 +304,7 @@
       }
       @if (selectedTrailPanelItem(); as trailItem) {
         <app-trail-detail-panel
+          [class.tdp-expanded]="trailMapExpanded()"
           [trail]="trailItem"
           [allRoutes]="trailItem.memberActivities"
           [trailGeometry]="trailGeometry()"

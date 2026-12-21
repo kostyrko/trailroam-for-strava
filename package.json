@@ -12,7 +12,7 @@
     "test:base": "ng test",
     "test:stress": "ng test -- --include src/app/shared/property-stress.spec.ts",
     "test:e2e": "npm run build && npx playwright test",
-    "typecheck": "ng build --configuration development",
+    "typecheck": "ng build --configuration development --output-path dist/typecheck",
     "check": "npm run typecheck && npm run build"
   },
   "private": true,

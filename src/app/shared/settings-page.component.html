@@ -163,29 +163,34 @@
             <div class="privacy-highlight">
               <app-icon name="shield" strokeWidth="2" [class]="'privacy-highlight-icon'"></app-icon>
               <div>
-                <p class="privacy-highlight-title">Your data stays private</p>
-                <p class="privacy-highlight-text">All data is stored locally and never sent to our servers.</p>
+                <p class="privacy-highlight-title">Your library is stored locally</p>
+                <p class="privacy-highlight-text">TrailRoam has no cloud account, backend or analytics. Some features contact external services.</p>
               </div>
             </div>
 
             <div class="privacy-row">
               <app-icon name="database" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
-              <p class="privacy-row-text">Imported tours and GPS routes are stored only in the browser's IndexedDB.</p>
+              <p class="privacy-row-text">Activities, routes, places and preferences are saved in this browser. Sync uses your signed-in Strava session.</p>
             </div>
 
             <div class="privacy-row">
               <app-icon name="eye" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
-              <p class="privacy-row-text">No route or tour data is uploaded to TrailRoam servers.</p>
+              <p class="privacy-row-text">Map providers receive tile requests for the area you view. The Strava heatmap uses Strava cookies to request tiles.</p>
             </div>
 
             <div class="privacy-row">
               <app-icon name="external-link" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
-              <p class="privacy-row-text">Map place searches are sent to Photon (Komoot) to resolve names. Coordinate searches stay local.</p>
+              <p class="privacy-row-text">Photon (Komoot) receives place searches and coordinates for suggested place names. Entering coordinates in the search box works locally.</p>
             </div>
 
             <div class="privacy-row">
               <app-icon name="route" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
-              <p class="privacy-row-text">When trail following is enabled, route-planning waypoint coordinates are sent to BRouter, a public OpenStreetMap-based routing service.</p>
+              <p class="privacy-row-text">With Follow trails on, waypoint coordinates are sent to BRouter with your routing profile.</p>
+            </div>
+
+            <div class="privacy-row">
+              <app-icon name="external-link" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
+              <p class="privacy-row-text">When elevations are missing, saving a planned route sends route coordinates to Open-Meteo. Turn off Fetch elevation data in Create Route to skip this lookup. Existing elevations are kept.</p>
             </div>
 
             <div class="privacy-row">

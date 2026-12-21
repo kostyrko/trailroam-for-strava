@@ -4,6 +4,7 @@ import {
   normalizeRouteCoordinates,
   simplifyCoordinates,
   simplifyCoordinatesForEditing,
+  simplifyTrackForEditing,
   selectAnchorIndices,
 } from './route-coordinate-utils';
 import { computeRouteDistanceMeters } from '../shared/formatters/route-distance';
@@ -74,6 +75,16 @@ describe('selectAnchorIndices', () => {
     expect(fine.length).toBeGreaterThanOrEqual(coarse.length);
     expect(coarse[0]).toBe(0);
     expect(coarse[coarse.length - 1]).toBe(coords.length - 1);
+  });
+});
+
+describe('simplifyTrackForEditing', () => {
+  it('keeps the height of each retained point when simplifying an imported route', () => {
+    const coords = straightLine(63_000);
+    const heights = coords.map((_, i) => i);
+    const track = simplifyTrackForEditing(coords, heights);
+    expect(track.elevations).toEqual([0, coords.length - 1]);
+    expect(simplifyTrackForEditing(coords, [1]).elevations).toBeUndefined();
   });
 });
 

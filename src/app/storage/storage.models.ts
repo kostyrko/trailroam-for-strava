@@ -120,6 +120,7 @@ export interface SettingsRecord {
   mapExplorerPanelExpanded?: boolean;
   /** Explicit routing-profile choices, remembered separately for each selected sport type. */
   routingProfileBySportType?: Record<string, string>;
+  fetchElevationData?: boolean;
   lastSeenVersion?: string;
   createdAt: string;
   updatedAt: string;

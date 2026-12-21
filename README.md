@@ -1,11 +1,11 @@
 # Trailroam for Strava
 
-Chrome extension MVP for importing Strava activity data using the user's logged-in browser session, storing it locally, and showing routes on a map.
+Explore your Strava activities on one map, plan new routes and export GPX files. TrailRoam stores your library in the current Chrome profile.
 
 ## Install as unpacked extension
 
 1. Run `npm install` to install dependencies.
-2. Run `npm run build && npm run package:extension` to build and prepare the extension.
+2. Run `npm run build` to build and prepare the extension.
 3. Open Chrome and navigate to `chrome://extensions`.
 4. Enable **Developer mode** (toggle in top-right).
 5. Click **Load unpacked** and select the `dist/trailroam-for-strava/browser` directory.
@@ -23,23 +23,23 @@ Click **Sync activities** from any of these locations:
 - **Activities page** empty state
 - **Map page** empty state
 - **Settings page** — Sync activities card
-- **Header** — Sync dropdown → Sync new activities or Sync missing routes
+- **Header** — Sync dropdown → Sync activities or Sync missing routes
 
 This opens `strava.com/dashboard` with a sync parameter. The extension fetches activity metadata and GPS routes directly in the Strava tab and saves them locally.
 
 Already-synced activities are detected during pagination so only new activities are fetched.
 
-## OpenFreeMap default map
+## Create Route
 
-The map uses [OpenFreeMap](https://openfreemap.org) as the built-in basemap — no API key is required. MapLibre GL JS renders the map with route lines overlaid. Later basemap providers (MapTiler, Geoapify, Stadia Maps) can be configured in Settings with user-provided API keys stored locally.
+In Map Explorer, choose **Create Route**. **Follow trails** sends waypoint coordinates and a routing profile to BRouter. Switch it off to connect points with straight lines.
+
+**Fetch elevation data** is on by default. When you save a route with missing elevations, TrailRoam sends route coordinates to Open-Meteo. This setting is independent of routing and is remembered locally. Turning it off keeps any available elevations that still match the route.
 
 ## Known limitations
 
-- **MVP beta** — this is an early release. Features are limited and UI may change.
-- **No cloud sync** — all data stays in your browser's IndexedDB. Clearing browser data will remove it.
-- **No standalone OAuth** — you must be logged into Strava in your browser for sync to work.
-- **Large route sets** — rendering hundreds of routes on the map may be slow. Use date and category filters to reduce visible routes.
-- **Strava session required** — the extension cannot sync if you are logged out of Strava.
+- Back up your library before removing the extension or clearing its storage.
+- Strava sync requires an active Strava session. If a large sync pauses, keep your data and follow the retry guidance.
+- Use date and sport filters to reduce the number of routes on the map.
 
 ## Development
 
@@ -53,56 +53,43 @@ npm run check      # Build + package extension
 
 ## Extension permissions
 
-The manifest requests only what is necessary:
+The [manifest](public/manifest.json) requests the following permissions and host access.
 
-| Permission | Reason |
+| Permission or host | Purpose |
 |---|---|
-| `storage` | IndexedDB (via Dexie.js) — stores activities, routes, settings locally. |
-| `tabs` | Open Strava dashboard in a new tab via `chrome.tabs.create` when sync is triggered. |
-| `https://strava.com/*` | Content script runs on strava.com to fetch same-origin API data during sync. |
-| `https://tiles.openfreemap.org/*` | OpenFreeMap tile server for the default map basemap. |
+| `cookies` | Read Strava heatmap signing cookies to check tile access. |
+| `declarativeNetRequest` | Set authentication and response headers for Strava heatmap images. |
+| `www.strava.com`, `strava.com` | Sync activities and recorded tracks with the signed-in Strava session. |
+| `content-a.strava.com` | Check and display Strava heatmap tiles. |
+| `tiles.openfreemap.org`, `tile.opentopomap.org`, `tiles.versatiles.org`, `server.arcgisonline.com` | Load map styles and tiles. |
+| `photon.komoot.io` | Search for places and suggest names for selected coordinates. |
+| `brouter.de` | Calculate paths for the selected sport and profile. |
 
-No `<all_urls>` is used. No unnecessary hosts are requested.
+The extension also requests missing elevations directly from `api.open-meteo.com` when enabled. This service is outside the manifest host permission list.
 
 ## Privacy
 
-Activity and GPS route data is stored only in this browser's IndexedDB. No data is uploaded to Trailroam servers. See [PRIVACY.md](PRIVACY.md) for the full privacy policy.
+Your activity library is stored locally. [Read the privacy policy](PRIVACY.md) for what each online feature sends, when it happens and how to control it.
 
 ## Chrome Web Store listing
 
-**Short description** (132 characters):
+**Short description**
 
-> Import Strava routes locally and view them together on one map. All data stays in your browser.
+> Explore Strava activities on one map, plan routes and export GPX files. Your library is stored locally in Chrome.
 
-**Full description:**
+**Full description**
 
-> TrailRoam for Strava lets you import your Strava activities and view their GPS routes together on a single interactive map — without uploading your data anywhere.
+> See where you’ve been and plan where to go next. Sync with your existing Strava session or import GPX, FIT and TCX files.
 >
-> **Features:**
+> - Explore activities on one map, filter by sport or date and compare routes with the Strava heatmap.
+> - Review activity details and elevation profiles. Group activities into multi-stage trails.
+> - Plan routes with sport-specific routing or straight lines, edit waypoints and export GPX files.
+> - Back up and restore your library using local files.
 >
-> - **Local-first:** All imported activities and GPS routes are stored in your browser's IndexedDB. Nothing is uploaded to any server.
-> - **Full-page map:** Explore all your routes on a MapLibre map with OpenFreeMap — no API key required.
-> - **Smart sync:** Opens Strava in a new tab and imports activities using your existing browser session. No separate OAuth setup needed.
-> - **Incremental:** Only new activities are fetched during each sync — already-synced data is detected and skipped.
-> - **Filter & find:** Filter routes by activity type and date. Click an activity to zoom to its route on the map.
-> - **Route clustering:** At zoomed-out levels, routes are clustered into count circles for a clean overview.
-> - **GPX export:** Download individual routes as GPX files for use in Garmin, Komoot, or other navigation apps.
-> - **Share bundles:** Generate a shareable ZIP with a map screenshot + GPX files of selected routes.
+> TrailRoam stores your library in your browser. There is no TrailRoam account, cloud sync or analytics.
 >
-> **How it works:**
+> Sync and heatmap features connect to Strava. Map providers receive tile requests for the area you view. Photon receives place searches and coordinates for suggested place names.
 >
-> 1. Install the extension and log into Strava in your browser.
-> 2. Click **Sync activities** — a Strava tab opens and imports your activities.
-> 3. Open the TrailRoam app to see all your routes on the map.
-> 4. Click any route to see details or filter by type and date.
+> Follow trails sends waypoints and your routing profile to BRouter. Fetch elevation data sends route coordinates to Open-Meteo when you save a planned route with missing elevations. This option is on by default. You can turn either lookup off independently in Create Route.
 >
-> **Permissions explained:**
->
-> - `storage` — stores activities and routes locally in IndexedDB.
-> - `tabs` — opens the Strava dashboard in a new tab when you start a sync.
-> - `strava.com` — the content script fetches activity data same-origin during sync.
-> - `tiles.openfreemap.org` — loads the free map background tiles.
->
-> **Privacy:** No data leaves your browser. See the full privacy policy at [PRIVACY.md](PRIVACY.md).
->
-> **Known limitations:** MVP beta release. Requires a logged-in Strava session. No cloud backup. Large route sets may be slow — use filters to limit visible routes.
+> Privacy policy https://github.com/kostyrko/trailroam-for-strava/blob/main/PRIVACY.md

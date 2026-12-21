@@ -173,7 +173,7 @@
             Start a sync to import Strava activities and show available route lines on this map.
           </p>
           <p class="privacy-note">
-            Your data stays private — everything is stored locally in your browser.
+            Your activity library is stored in this browser. See Settings for privacy details.
           </p>
           <button class="primary-action" type="button" (click)="syncActivities()">
             Sync activities
@@ -253,6 +253,7 @@
               [routingRetryAttempt]="routingRetryAttempt()"
               [routeWaypoints]="trailCreatorService.routePoints()"
               [addingRoutePoint]="trailCreatorService.addingRoutePoint()"
+              [fetchElevationData]="trailCreatorService.fetchElevationData()"
               [hideOtherRoutes]="trailCreatorService.hideOtherRoutes()"
               [editing]="trailCreatorService.isEditing()"
               [routePointsEditable]="trailCreatorService.isRoutePointEditing()"
@@ -265,6 +266,7 @@
               (sportTypeChange)="onCreatorSportTypeChange($event)"
               (addRoutePoint)="onCreatorAddRoutePoint()"
               (removeRoutePoint)="onCreatorRemoveRoutePoint($event)"
+              (fetchElevationDataChange)="onFetchElevationDataChange($event)"
               (hideOtherRoutesChange)="onCreatorHideOtherRoutesChange($event)"
               (cancel)="onCreatorCancel()"
               (saveRequested)="onCreatorSave($event)"

@@ -56,7 +56,7 @@ import {
   computeRouteDistanceMeters,
 } from '../shared/formatters/route-distance';
 import { generateId } from '../shared/uuid';
-import { calculateBounds, simplifyCoordinatesForEditing } from '../strava/route-coordinate-utils';
+import { calculateBounds, simplifyTrackForEditing } from '../strava/route-coordinate-utils';
 import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { GpxExportService } from '../shared/gpx-export.service';
@@ -1267,10 +1267,12 @@ export class MapPage implements AfterViewInit {
    */
   private async enterImportedPlannedEdit(route: MapRouteFeature): Promise<void> {
     let coordinates = route.coordinates as [number, number][];
+    let heights: number[] | undefined;
     if (route.fullGeometryId) {
       const geometry = await this.repositories.routeGeometry.get(route.fullGeometryId);
       if (geometry && geometry.coordinates.length >= 2) {
         coordinates = geometry.coordinates as [number, number][];
+        heights = geometry.elevations;
       }
     }
     if (coordinates.length < 2) {
@@ -1280,7 +1282,8 @@ export class MapPage implements AfterViewInit {
     // Imported tracks often carry thousands of recorded points, which makes the node editor
     // unusable. Simplify geometry-aware: corners stay draggable, straight runs collapse — the
     // user can re-add nodes where needed.
-    coordinates = simplifyCoordinatesForEditing(coordinates);
+    const track = simplifyTrackForEditing(coordinates, heights);
+    coordinates = track.coordinates;
     const activity = route.activity;
     const now = new Date().toISOString();
     const seed: PlannedRouteRecord = {
@@ -1288,6 +1291,7 @@ export class MapPage implements AfterViewInit {
       // distinct from the imported activity it was converted from.
       id: `planned:${generateId()}`,
       name: activity.name,
+      elevations: track.elevations,
       plannedDate: fmtDate(new Date(activity.startDate)),
       coordinates,
       sportType: activity.sportType,
@@ -1340,6 +1344,14 @@ export class MapPage implements AfterViewInit {
       const sport = route?.sportType ?? 'Ride';
       this.creatorSportType.set(sport);
       await this.applyRoutingProfileForSport(sport);
+      try {
+        const settings = await this.repositories.settings.get();
+        this.trailCreatorService.setFetchElevationData(settings?.fetchElevationData ?? true);
+      } catch {
+        // A failed read must not silently override an opt-out.
+        this.trailCreatorService.setFetchElevationData(false);
+        this.toastService.show('Could not load preferences. Elevation lookup is off for this route.');
+      }
       if (this.destroyRef.destroyed) return;
       if (route) {
         this.trailDrawController.startEdit(route.coordinates, route.waypointIndices);
@@ -1534,6 +1546,20 @@ export class MapPage implements AfterViewInit {
   /** Applies the panel's routing toggle while keeping MapPage as the UI/state orchestrator. */
   protected onCreatorRoutingEnabledChange(enabled: boolean): void {
     this.trailDrawController.setRoutingEnabled(enabled);
+  }
+
+  protected async onFetchElevationDataChange(enabled: boolean): Promise<void> {
+    this.trailCreatorService.setFetchElevationData(enabled);
+    try {
+      const settings = await this.repositories.settings.getOrCreateDefault();
+      await this.repositories.settings.put({
+        ...settings,
+        fetchElevationData: enabled,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch {
+      this.toastService.show('Elevation preference changed for this route only. Could not save the setting.');
+    }
   }
 
   /** Applies and remembers an explicit routing-profile choice for the selected sport. */

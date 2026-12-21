@@ -146,6 +146,8 @@ export class TrailCreatorService {
    * session (T-225 wires the UI).
    */
   private readonly _routingEnabled = signal<boolean>(true);
+  /** Only controls the external elevation lookup when saving a planned route. */
+  private readonly _fetchElevationData = signal(true);
   /** Routing profile for the session; T-225 syncs it from the chosen sport type. */
   private readonly _routingProfileId = signal<RoutingProfileId>('trekking');
   /** Number of provider segments currently being resolved for draw or edit mode. */
@@ -185,6 +187,7 @@ export class TrailCreatorService {
   readonly drawingRoutePoints = this._drawingRoutePoints.asReadonly();
   /** Whether snap-to-road routing is enabled for the current creator session. */
   readonly routingEnabled = this._routingEnabled.asReadonly();
+  readonly fetchElevationData = this._fetchElevationData.asReadonly();
   /** Routing profile used while the creator session routes segments. */
   readonly routingProfileId = this._routingProfileId.asReadonly();
   /** Number of route segments currently waiting for the routing provider. */
@@ -289,7 +292,7 @@ export class TrailCreatorService {
    * snapshot changes. Coordinates must be `[lng, lat]` pairs. `elevations` may carry the routing
    * provider's per-point heights; they are kept only while strictly 1:1 with the geometry — any
    * geometry update without fresh elevations drops them, and {@link save} then falls back to the
-   * Open-Meteo lookup.
+   * Open-Meteo lookup if enabled.
    */
   setCoordinates(coordinates: [number, number][], elevations?: number[]): void {
     this._coordinates.set(coordinates);
@@ -314,6 +317,10 @@ export class TrailCreatorService {
   /** Toggles snap-to-road routing for the creator session (session-scoped, survives resets). */
   setRoutingEnabled(enabled: boolean): void {
     this._routingEnabled.set(enabled);
+  }
+
+  setFetchElevationData(enabled: boolean): void {
+    this._fetchElevationData.set(enabled);
   }
 
   /** Sets the routing profile used for the creator session. */
@@ -426,15 +433,11 @@ export class TrailCreatorService {
     const editing = this._editingRoute();
     const importedId = this.importedId;
     const distanceMeters = this.distanceMeters();
-    // Elevation is best-effort and never blocks the save. Provider elevations are used when they
-    // are still 1:1 with the geometry (routing on, every segment returned heights, or a pristine
-    // edit session seeded from the record); otherwise fall back to the Open-Meteo lookup, which
-    // returns [] on failure so the route simply saves without an elevation profile.
-    const routeElevations = this._routeElevations();
-    const elevations =
-      routeElevations !== null && routeElevations.length === coordinates.length
-        ? routeElevations
-        : await this.elevationService.getElevations(coordinates);
+    // Existing heights belong to the geometry. Only missing heights need an external request.
+    let elevations = this._routeElevations() ?? [];
+    if (elevations.length !== coordinates.length && this.fetchElevationData()) {
+      elevations = await this.elevationService.getElevations(coordinates);
+    }
     const hasElevations = elevations.length === coordinates.length && coordinates.length > 0;
     const record: PlannedRouteRecord = {
       id: editing?.id ?? `planned:${generateId()}`,

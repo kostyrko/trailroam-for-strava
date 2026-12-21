@@ -70,6 +70,7 @@ export class TrailCreatorPanelComponent {
 
   /** Whether newly added route segments follow the routing network. */
   readonly routingEnabled = input(true);
+  readonly fetchElevationData = input(true);
   /** The selectable routing profile; the host derives its initial value from the sport type. */
   readonly routingProfileId = input<RoutingProfileId>('trekking');
   /** Number of requested route segments which have not yet returned from the provider. */
@@ -113,6 +114,7 @@ export class TrailCreatorPanelComponent {
   /** Cancel the creator (the host decides whether to confirm-when-dirty). */
   @Output() cancel = new EventEmitter<void>();
   /** Requests a routing on/off change; the host owns the service/controller transition. */
+  @Output() fetchElevationDataChange = new EventEmitter<boolean>();
   @Output() routingEnabledChange = new EventEmitter<boolean>();
   /** Requests an explicit routing-profile override. */
   @Output() routingProfileChange = new EventEmitter<RoutingProfileId>();

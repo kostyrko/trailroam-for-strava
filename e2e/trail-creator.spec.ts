@@ -436,7 +436,11 @@ test.describe('Trail Creator flow', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
-    await page.route('https://api.open-meteo.com/**', (route) => route.abort());
+    let elevationRequests = 0;
+    await page.route('https://api.open-meteo.com/**', (route) => {
+      elevationRequests++;
+      return route.abort();
+    });
     await page.goto(`http://localhost:${PORT}/`);
     await page.getByText('Map Explorer').first().click();
     await page.waitForURL('**/map');
@@ -473,6 +477,11 @@ test.describe('Trail Creator flow', () => {
         has: page.getByRole('checkbox', { name: 'Follow trails' }),
       })
       .click();
+
+    const fetchElevation = creatorPanel.getByRole('checkbox', { name: 'Fetch elevation data' });
+    await expect(fetchElevation).toBeChecked();
+    await creatorPanel.getByText('Fetch elevation data', { exact: true }).click();
+    await expect(fetchElevation).not.toBeChecked();
 
     // Draw a small route: click twice on the map canvas to place two waypoints. Terra Draw reacts
     // to MapLibre click events dispatched from the canvas. Click toward the centre-right of the
@@ -566,6 +575,8 @@ test.describe('Trail Creator flow', () => {
     await page.getByRole('button', { name: 'More actions for E2E Test Loop' }).click();
     await page.getByRole('menuitem', { name: 'Edit route' }).click();
     await expect(page.locator('#creator-date')).toHaveValue('2031-04-15');
+    await expect(fetchElevation).not.toBeChecked();
+    expect(elevationRequests).toBe(0);
     await page.getByRole('button', { name: 'Cancel and close route creator' }).click();
     await expect(creatorPanel).toBeHidden();
   });

@@ -194,12 +194,29 @@
   gap: 6px;
 }
 
-.creator-route-visibility {
-  align-items: center;
+.creator-route-options {
   border-top: 1px solid $border-table;
-  display: flex;
-  justify-content: space-between;
   padding-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 16px;
+
+  .creator-routing__hint {
+    grid-column: 1 / -1;
+  }
+}
+
+.creator-route-option {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+
+  .creator-routing__label {
+    text-wrap: balance;
+    line-height: 1.15;
+  }
 }
 
 .creator-route-points {
@@ -863,7 +880,7 @@ summary {
 .creator-submit {
   min-height: 38px;
 }
-@media (max-height: 760px) {
+@media (max-height: 800px) {
   :host {
     max-height: calc(100% - 16px);
   }
@@ -894,5 +911,21 @@ summary {
   }
   .creator-route-points__list {
     margin-top: 8px;
+  }
+}
+
+
+@media (max-height: 700px) {
+  .creator-route-options {
+    padding-top: 3px;
+  }
+
+  // A complete elevation profile needs no lookup. Keep the description for screen readers.
+  .creator-route-options .heights-available {
+    display: none;
+  }
+
+  .creator-panel__footer {
+    margin-top: 0;
   }
 }

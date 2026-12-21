@@ -212,6 +212,23 @@ export function simplifyCoordinatesForEditing(coordinates: NormalizedCoordinate[
   return simplified;
 }
 
+/** The editor retains an ordered subset of the original points, including on looped tracks. */
+export function simplifyTrackForEditing(points: NormalizedCoordinate[], heights?: number[]) {
+  const coordinates = simplifyCoordinatesForEditing(points);
+  if (!heights || heights.length !== points.length || !heights.every(Number.isFinite)) {
+    return { coordinates, elevations: undefined };
+  }
+  const elevations: number[] = [];
+  let next = 0;
+  for (const point of coordinates) {
+    const index = points.indexOf(point, next);
+    if (index < 0) return { coordinates, elevations: undefined };
+    elevations.push(heights[index]);
+    next = index + 1;
+  }
+  return { coordinates, elevations };
+}
+
 export function normalizeRouteCoordinates(
   rawCoordinates: [number, number][],
 ): NormalizeRouteResult {

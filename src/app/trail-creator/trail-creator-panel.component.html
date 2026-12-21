@@ -115,6 +115,7 @@
                 Follow trails <app-icon name="info" [size]="13" />
               </summary>
               <p class="creator-routing__hint">
+                BRouter receives waypoint coordinates and the routing profile.
                 TrailRoam sends one request at a time and waits up to {{ timeoutSeconds }} seconds
                 per attempt. If BRouter is busy, TrailRoam retries after {{ retryDelays[0] }} second
                 and then after {{ retryDelays[1] }} seconds. For long routes, add intermediate points.
@@ -150,20 +151,41 @@
         </label>
       </section>
 
-      <section class="creator-route-visibility" aria-label="Other route visibility">
-        <div>
-          <span class="creator-routing__label">Hide other routes</span>
-        </div>
-        <label class="creator-switch">
-          <input
-            type="checkbox"
-            [checked]="hideOtherRoutes()"
-            (change)="onHideOtherRoutesChange($event)"
-            aria-label="Hide other routes while planning"
-          />
-          <span class="creator-switch__track" aria-hidden="true"></span>
+      <div class="creator-route-options">
+        <label class="creator-route-option">
+          <span class="creator-routing__label">Fetch elevation data</span>
+          <span class="creator-switch">
+            <input
+              #fetchElevation
+              type="checkbox"
+              [checked]="fetchElevationData()"
+              [disabled]="saving()"
+              (change)="fetchElevationDataChange.emit(fetchElevation.checked)"
+              aria-describedby="creator-fetch-hint"
+            />
+            <span class="creator-switch__track" aria-hidden="true"></span>
+          </span>
         </label>
-      </section>
+        <label class="creator-route-option">
+          <span class="creator-routing__label">Hide other routes</span>
+          <span class="creator-switch">
+            <input
+              type="checkbox"
+              [checked]="hideOtherRoutes()"
+              (change)="onHideOtherRoutesChange($event)"
+              aria-label="Hide other routes while planning"
+            />
+            <span class="creator-switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+        <p id="creator-fetch-hint" class="creator-routing__hint" [class.heights-available]="elevations()">
+          @if (fetchElevationData()) {
+            Saving sends route coordinates to Open-Meteo if elevations are missing.
+          } @else {
+            No Open-Meteo lookup. Existing elevations are kept.
+          }
+        </p>
+      </div>
 
       @if (isDrawing) {
         <section class="creator-stats" aria-live="polite" aria-label="Live route statistics">

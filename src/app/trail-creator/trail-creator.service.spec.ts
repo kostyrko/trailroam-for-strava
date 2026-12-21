@@ -296,6 +296,24 @@ describe('TrailCreatorService', () => {
   describe('setCoordinates() provider elevations (T-223)', () => {
     beforeEach(setup);
 
+    it('saves without requesting missing elevation data when the lookup is off', async () => {
+      service.setFetchElevationData(false);
+      service.setCoordinates([[0, 0], [0.001, 0]]);
+      const result = await service.save({ name: 'Flat', sportType: 'Ride', date: '' });
+      expect(getElevations).not.toHaveBeenCalled();
+      expect(result).not.toBeNull();
+      expect(result!.elevations).toBeUndefined();
+      expect(result!.elevationGainMeters).toBeUndefined();
+    });
+
+    it('retains existing heights with the external lookup off', async () => {
+      service.setFetchElevationData(false);
+      service.setCoordinates([[0, 0], [0.001, 0]], [10, 12]);
+      const result = await service.save({ name: 'Hill', sportType: 'Ride', date: '' });
+      expect(result!.elevations).toEqual([10, 12]);
+      expect(getElevations).not.toHaveBeenCalled();
+    });
+
     it('uses provider elevations at save time when they are 1:1 with the geometry', async () => {
       service.setCoordinates(
         [

@@ -402,7 +402,7 @@ export class App {
         <p class="about-section-title">Privacy</p>
         <div class="privacy-callout">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <p>All data is stored locally in your browser. Nothing is sent to external servers except map tile requests to OpenFreeMap.</p>
+          <p>TrailRoam stores your library in this browser. Sync, maps, place searches, routing and elevation lookups use external services. See Settings → Privacy &amp; Data for details.</p>
         </div>
 
         <p class="about-section-title">Third-Party Licenses</p>

@@ -210,6 +210,9 @@
 
         @defer (when creatorMode()) {
           @if (creatorMode()) {
+            @if (trailCreatorService.routingPendingSegments() > 0) {
+              <app-loading-spinner class="creator-routing-spinner" size="compact" />
+            }
             <!-- Floating, draggable creator panel. `appDraggable` positions it absolutely inside the
                  map container, restricts dragging to the header, keeps the toolbar clear,
                  and disables map panning while a drag is in progress. -->
@@ -247,6 +250,7 @@
               [routingEnabled]="trailCreatorService.routingEnabled()"
               [routingProfileId]="trailCreatorService.routingProfileId()"
               [routingPendingSegments]="trailCreatorService.routingPendingSegments()"
+              [routingRetryAttempt]="routingRetryAttempt()"
               [routeWaypoints]="trailCreatorService.routePoints()"
               [addingRoutePoint]="trailCreatorService.addingRoutePoint()"
               [hideOtherRoutes]="trailCreatorService.hideOtherRoutes()"

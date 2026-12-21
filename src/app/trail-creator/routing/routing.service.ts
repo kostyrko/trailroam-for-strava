@@ -1,6 +1,12 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { BrouterRoutingProvider } from './brouter-routing.provider';
-import { type RoutingProfileId, type RoutingRouteOptions, type RoutedSegment } from './routing.models';
+import {
+  BUSY_RETRY_DELAYS_SECONDS,
+  RoutingError,
+  type RoutingProfileId,
+  type RoutingRouteOptions,
+  type RoutedSegment,
+} from './routing.models';
 
 /**
  * Cache-key precision: 6 decimals ≈ 0.1 m, matching the app-wide coordinate precision (the draw
@@ -44,6 +50,9 @@ const DEFAULT_PROFILE: RoutingProfileId = 'trekking';
  */
 @Injectable({ providedIn: 'root' })
 export class RoutingService {
+  private readonly retry = signal(0);
+  readonly retryAttempt = this.retry.asReadonly();
+  private queueTail: Promise<void> = Promise.resolve();
   private readonly provider: BrouterRoutingProvider;
   private readonly segmentCache = new Map<string, RoutedSegment>();
   private readonly inFlightSegments = new Map<string, Promise<RoutedSegment>>();
@@ -82,17 +91,45 @@ export class RoutingService {
       }
     }
 
-    const request = this.provider
-      .route([from, to], profile, opts)
-      .then((segment) => {
-        this.storeInCache(key, segment);
-        return segment;
-      })
-      .finally(() => {
-        if (!opts?.signal) this.inFlightSegments.delete(key);
-      });
+    // Serialize provider work, including backoff. An aborted or failed leg must
+    // release the queue so the next live request can proceed.
+    const request = this.queueTail.then(async () => {
+      if (opts?.signal?.aborted) throw new RoutingError('aborted');
+      const completed = this.segmentCache.get(key);
+      if (completed) return completed;
+      const segment = await this.requestWithRetry([from, to], profile, opts);
+      this.storeInCache(key, segment);
+      return segment;
+    }).finally(() => {
+      if (!opts?.signal) this.inFlightSegments.delete(key);
+    });
+    this.queueTail = request.then(() => undefined, () => undefined);
     if (!opts?.signal) this.inFlightSegments.set(key, request);
     return request;
+  }
+
+  private async requestWithRetry(
+    points: [number, number][],
+    profile: RoutingProfileId,
+    opts?: RoutingRouteOptions,
+  ): Promise<RoutedSegment> {
+    try {
+      for (let attempt = 0; ; attempt++) {
+        if (opts?.signal?.aborted) throw new RoutingError('aborted');
+        try {
+          return await this.provider.route(points, profile, opts);
+        } catch (error) {
+          const delay = BUSY_RETRY_DELAYS_SECONDS[attempt];
+          if (!(error instanceof RoutingError) || error.kind !== 'busy' || delay === undefined) {
+            throw error;
+          }
+          this.retry.set(attempt + 1);
+          await waitForRetry(delay * 1000, opts?.signal);
+        }
+      }
+    } finally {
+      this.retry.set(0);
+    }
   }
 
   private storeInCache(key: string, segment: RoutedSegment): void {
@@ -115,4 +152,19 @@ function segmentCacheKey(
   const fromKey = `${from[0].toFixed(CACHE_KEY_PRECISION)},${from[1].toFixed(CACHE_KEY_PRECISION)}`;
   const toKey = `${to[0].toFixed(CACHE_KEY_PRECISION)},${to[1].toFixed(CACHE_KEY_PRECISION)}`;
   return `${profile}|${fromKey}->${toKey}`;
+}
+
+function waitForRetry(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new RoutingError('aborted'));
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      reject(new RoutingError('aborted'));
+    }
+    signal?.addEventListener('abort', cancel, { once: true });
+  });
 }

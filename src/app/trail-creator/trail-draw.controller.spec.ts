@@ -8,6 +8,7 @@ import {
 import { TrailCreatorService } from './trail-creator.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from '../shared/data-refresh.service';
+import { RoutingError } from './routing/routing.models';
 import { RoutingService } from './routing/routing.service';
 import { ToastService } from '../shared/toast.service';
 
@@ -479,7 +480,7 @@ describe('TrailDrawController', () => {
         [1, 1],
       ]);
       expect(showToast).toHaveBeenCalledWith(
-        "Couldn't follow trails for the last segment — using a straight line; try clicking closer to a trail",
+        expect.stringContaining('Points kept with a straight line'), 6000,
       );
     });
 
@@ -755,6 +756,40 @@ describe('TrailDrawController', () => {
       expect(controller.getEditedCoordinates()).toEqual(coords);
     });
 
+    it('splits the clicked straight leg and ignores a chord across a routed bend', async () => {
+      const map = makeMockMap();
+      Object.assign(map, {
+        project: ([x, y]: [number, number]) => ({
+          x, y, dist: (p: { x: number; y: number }) => Math.hypot(x - p.x, y - p.y),
+        }),
+        unproject: ([lng, lat]: [number, number]) => ({ lng, lat }),
+      });
+      await controller.init(map);
+      const full: [number, number][] = [[0, 0], [25, 30], [50, 0], [100, 0]];
+      const anchors = [full[0], full[2], full[3]];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', anchors));
+      controller.startEdit(full, [0, 2, 3]);
+      const click = (map.on as ReturnType<typeof vi.fn>).mock.calls.find(([type]) => type === 'click')![1];
+      click({ point: { x: 25, y: 0 } });
+      click({ point: { x: 75, y: 12 } });
+      click({ point: { x: 51, y: 0 } });
+      expect(mockUpdateFeatureGeometry).not.toHaveBeenCalled();
+
+      click({ point: { x: 75, y: 3 } });
+      const split: [number, number][] = [[0, 0], [50, 0], [75, 0], [100, 0]];
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
+        type: 'LineString', coordinates: split,
+      });
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', split));
+      const change = mockOn.mock.calls.find(([event]) => event === 'change')![1] as () => void;
+      change();
+      await vi.waitFor(() => expect(trailCreatorService.routingPendingSegments()).toBe(0));
+      expect(routeSegment.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+        [split[1], split[2]], [split[2], split[3]],
+      ]);
+      expect(trailCreatorService.coordinates()).toEqual([...full.slice(0, 3), [75, 0], [100, 0]]);
+    });
+
     it('appends a new finish when double-clicking near an earlier segment', async () => {
       await controller.init(makeMockMap());
       const coords: [number, number][] = [
@@ -912,7 +947,42 @@ describe('TrailDrawController', () => {
       await vi.waitFor(() => expect(trailCreatorService.routingPendingSegments()).toBe(0));
       expect(trailCreatorService.coordinates()).toEqual([...full, ...additions]);
       expect(trailCreatorService.routePoints()).toEqual(anchors);
+      expect(routeSegment).toHaveBeenCalledTimes(2);
       expect(trailCreatorService.addingRoutePoint()).toBe(true);
+    });
+
+    it('keeps new points, dense neighboring legs and the fallback warning across undo and redo', async () => {
+      await controller.init(makeMockMap());
+      const full: [number, number][] = [[0, 0], [1, 1], [2, 0]];
+      const anchors = [full[0], full[2]];
+      trailCreatorService.setCoordinates(full);
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', anchors));
+      controller.startEdit(full, [0, 2]);
+      const change = mockOn.mock.calls.find(([event]) => event === 'change')![1] as () => void;
+      const points: [number, number][] = [...anchors, [3, 0], [4, 0]];
+      routeSegment.mockRejectedValueOnce(new RoutingError('busy')).mockResolvedValueOnce({
+        coordinates: [[3, 0], [3.5, 1], [4, 0]], distanceMeters: 100,
+      });
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points));
+      change();
+      await vi.waitFor(() => expect(trailCreatorService.routingPendingSegments()).toBe(0));
+      expect(trailCreatorService.routePoints()).toEqual(points);
+      expect(trailCreatorService.coordinates()).toEqual([...full, [3, 0], [3.5, 1], [4, 0]]);
+      expect(trailCreatorService.hasFallback()).toBe(true);
+      expect(showToast).toHaveBeenCalledWith(expect.stringContaining('still busy'), 6000);
+
+      controller.undo();
+      expect(trailCreatorService.hasFallback()).toBe(false);
+      expect(trailCreatorService.coordinates()).toEqual(full);
+      controller.redo();
+      expect(trailCreatorService.hasFallback()).toBe(true);
+      expect(trailCreatorService.waypoints()).toEqual(points);
+
+      controller.removeEditWaypoint(3);
+      expect(trailCreatorService.hasFallback()).toBe(true);
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points.slice(0, 3)));
+      controller.removeEditWaypoint(2);
+      expect(trailCreatorService.hasFallback()).toBe(false);
     });
 
     it('trims both ends in sequence, preserving the remaining path, elevations and history', async () => {

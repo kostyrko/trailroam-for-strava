@@ -110,12 +110,27 @@
             <app-icon name="route" [size]="16" strokeWidth="2"></app-icon>
           </span>
           <div>
-            <span class="creator-routing__label">Follow trails</span>
+            <details class="creator-routing__limits">
+              <summary class="creator-routing__label" title="Routing limits">
+                Follow trails <app-icon name="info" [size]="13" />
+              </summary>
+              <p class="creator-routing__hint">
+                TrailRoam sends one request at a time and waits up to {{ timeoutSeconds }} seconds
+                per attempt. If BRouter is busy, TrailRoam retries after {{ retryDelays[0] }} second
+                and then after {{ retryDelays[1] }} seconds. For long routes, add intermediate points.
+              </p>
+            </details>
             <p class="creator-routing__hint">
               @if (routingPendingSegments() > 0) {
-                <span class="creator-routing__pending" aria-live="polite"> Routing… </span>
+                <span class="creator-routing__pending" role="status">
+                  @if (routingRetryAttempt()) {
+                    Routing server busy. Retrying {{ routingRetryAttempt() }} of {{ retryDelays.length }}…
+                  } @else {
+                    Routing…
+                  }
+                </span>
               } @else if (hasFallback()) {
-                <span class="creator-warning" role="status">Some segments are straight.</span>
+                <span class="creator-warning" role="status">Some segments are straight. Check before saving.</span>
               } @else if (!routingEnabled()) {
                 Connect points with straight lines.
               } @else {
@@ -226,15 +241,20 @@
           (mousedown)="$event.stopPropagation()"
           (click)="$event.stopPropagation()"
         >
-          <summary>Route points ({{ routeWaypoints().length }})</summary>
+          <summary>
+            Route points ({{ routeWaypoints().length }})
+            @if (scrollDirection()) {
+              <span class="creator-route-points__hint" aria-hidden="true">Scroll {{ scrollDirection() }}</span>
+            }
+          </summary>
           <div class="creator-route-points__header">
             <div>
               <p>
                 {{
                   addingRoutePoint()
-                    ? 'Click the map to add points. Press Esc to stop.'
+                    ? 'Click a straight line to split it or click elsewhere to extend. Esc stops adding.'
                     : canEditRoutePoints()
-                      ? 'Drag a number to move it. Add points to extend the route.'
+                      ? 'Click a straight line to insert a point. Drag a number to move it.'
                       : 'Click the map to add points. Drag a number to move it.'
                 }}
               </p>
@@ -261,7 +281,12 @@
               </button>
             }
           </div>
-          <ol #pointList class="creator-route-points__list">
+          <ol
+            #pointList
+            class="creator-route-points__list"
+            aria-label="Route points"
+            (scroll)="updateScrollHint(pointList)"
+          >
             @for (waypoint of routeWaypoints(); track $index; let index = $index, first = $first, last = $last) {
               <li>
                 <button

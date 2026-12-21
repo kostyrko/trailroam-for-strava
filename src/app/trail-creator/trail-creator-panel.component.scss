@@ -121,6 +121,13 @@
   font-weight: 700;
 }
 
+.creator-routing__limits > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
 .creator-routing__hint {
   color: $text-secondary;
   font-size: 0.75rem;
@@ -251,6 +258,17 @@
   }
 }
 
+.creator-route-points__hint {
+  color: $green-primary;
+  font-size: 0.75rem;
+  font-weight: 500;
+  margin-left: 6px;
+}
+
+.creator-route-points:not([open]) .creator-route-points__hint {
+  display: none;
+}
+
 .creator-route-points__list {
   display: flex;
   flex-direction: column;
@@ -262,6 +280,22 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0;
+
+  // An explicit width keeps the track visible on Chromium with overlay scrollbars.
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: $bg-green-light;
+    border-radius: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: $green-pagination;
+    border: 1px solid $bg-green-light;
+    border-radius: 4px;
+  }
 
   li {
     align-items: center;
@@ -733,7 +767,9 @@
   flex-direction: column;
   gap: 9px;
   min-height: 0;
-  padding: 2px 4px;
+  // Keep the 2px focus outline and its 2px offset inside the scrollable area.
+  padding: 2px 4px 4px;
+  margin-bottom: -2px;
   overflow-y: auto;
 }
 

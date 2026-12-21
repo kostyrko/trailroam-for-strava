@@ -10,6 +10,7 @@ import {
   input,
   afterRenderEffect,
   ViewChild,
+  viewChild,
   ElementRef,
   output,
 } from '@angular/core';
@@ -19,7 +20,11 @@ import { formatSportType, SPORT_TYPES } from '../shared/activity-category';
 import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { ElevationProfileComponent } from '../map/elevation-profile.component';
 import { formatDistance, formatElevation, fmtDate } from '../shared/formatters';
-import type { RoutingProfileId } from './routing/routing.models';
+import {
+  BUSY_RETRY_DELAYS_SECONDS,
+  ROUTING_TIMEOUT_SECONDS,
+  type RoutingProfileId,
+} from './routing/routing.models';
 
 /** Result emitted when the user confirms the form. Mirrors SavePlannedRouteInput on the service. */
 export interface TrailCreatorPanelResult {
@@ -69,6 +74,9 @@ export class TrailCreatorPanelComponent {
   readonly routingProfileId = input<RoutingProfileId>('trekking');
   /** Number of requested route segments which have not yet returned from the provider. */
   readonly routingPendingSegments = input(0);
+  readonly routingRetryAttempt = input(0);
+  protected readonly retryDelays = BUSY_RETRY_DELAYS_SECONDS;
+  protected readonly timeoutSeconds = ROUTING_TIMEOUT_SECONDS;
   /** The saved routing waypoints, distinct from dense road geometry, shown in edit mode only. */
   readonly routeWaypoints = input<[number, number][]>([]);
   /** Whether map clicks append points to the route. */
@@ -128,7 +136,8 @@ export class TrailCreatorPanelComponent {
   readonly ascent = input<number>();
   readonly hasFallback = input(false);
   protected readonly showElevation = signal(false);
-  @ViewChild('pointList') private pointList?: ElementRef<HTMLOListElement>;
+  private readonly pointList = viewChild<ElementRef<HTMLOListElement>>('pointList');
+  protected readonly scrollDirection = signal('');
   readonly canRedo = input(false);
   readonly redo = output<void>();
   readonly editPoints = output<void>();
@@ -268,15 +277,30 @@ export class TrailCreatorPanelComponent {
     this.minimized.set(false);
   }
 
+  protected updateScrollHint(list: HTMLOListElement): void {
+    const above = list.scrollTop > 1;
+    const below = list.scrollHeight - list.clientHeight - list.scrollTop > 1;
+    this.scrollDirection.set(above && below ? '↕' : above ? '↑' : below ? '↓' : '');
+  }
+
   constructor() {
+    afterRenderEffect((cleanup) => {
+      const list = this.pointList()?.nativeElement;
+      if (!list || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => this.updateScrollHint(list));
+      observer.observe(list);
+      cleanup(() => observer.disconnect());
+    });
+
     // Follow newly appended points without resetting the list on a drag or deletion.
     let previousCount = 0;
     afterRenderEffect(() => {
       const count = this.routeWaypoints().length;
-      const list = this.pointList?.nativeElement;
+      const list = this.pointList()?.nativeElement;
       if (list && count > previousCount && !this.routePointsEditable()) {
         list.scrollTop = list.scrollHeight;
       }
+      if (list) this.updateScrollHint(list);
       previousCount = count;
     });
 

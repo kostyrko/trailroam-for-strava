@@ -170,7 +170,7 @@ describe('BrouterRoutingProvider', () => {
     );
   });
 
-  it('maps a watchdog kill (waypoint far from any routable way) to a no-route failure', async () => {
+  it('recognizes a busy server even when the watchdog returns HTTP 400', async () => {
     fetchSpy.mockResolvedValue(
       textResponse('operation killed by thread-priority-watchdog after 2 seconds', 400),
     );
@@ -183,7 +183,7 @@ describe('BrouterRoutingProvider', () => {
         ],
         'trekking',
       ),
-      'no-route',
+      'busy',
     );
   });
 

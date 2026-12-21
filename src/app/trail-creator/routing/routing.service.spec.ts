@@ -153,12 +153,76 @@ describe('RoutingService', () => {
         signal: secondAbort.signal,
       });
 
-      expect(route).toHaveBeenCalledTimes(2);
+      await Promise.resolve();
+      expect(route).toHaveBeenCalledTimes(1);
       firstAbort.abort();
       await expect(first).rejects.toMatchObject({ kind: 'aborted' });
+      await vi.waitFor(() => expect(route).toHaveBeenCalledTimes(2));
       resolvers[1](segment(88));
 
       await expect(second).resolves.toMatchObject({ distanceMeters: 88 });
+    });
+
+    it('queues other legs through both busy retries and skips cancelled work', async () => {
+      vi.useFakeTimers();
+      try {
+        route.mockRejectedValueOnce(new RoutingError('busy'))
+          .mockRejectedValueOnce(new RoutingError('busy'))
+          .mockResolvedValue(segment(100));
+        const first = service.routeSegment([1, 2], [3, 4], 'trekking');
+        const cancel = new AbortController();
+        const skipped = service.routeSegment([3, 4], [5, 6], 'trekking', { signal: cancel.signal });
+        const cancelled = expect(skipped).rejects.toMatchObject({ kind: 'aborted' });
+        cancel.abort();
+        const last = service.routeSegment([3, 4], [6, 7], 'trekking');
+        await vi.advanceTimersByTimeAsync(999);
+        expect(route).toHaveBeenCalledTimes(1);
+        expect(service.retryAttempt()).toBe(1);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(route).toHaveBeenCalledTimes(2);
+        expect(service.retryAttempt()).toBe(2);
+        await vi.advanceTimersByTimeAsync(1);
+        await Promise.all([first, cancelled, last]);
+        expect(route).toHaveBeenCalledTimes(4);
+        expect(service.retryAttempt()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('stops after two retries and releases the queue after a busy failure', async () => {
+      vi.useFakeTimers();
+      try {
+        route.mockRejectedValue(new RoutingError('busy'));
+        const failed = expect(service.routeSegment([1, 2], [3, 4], 'trekking'))
+          .rejects.toMatchObject({ kind: 'busy' });
+        await vi.runAllTimersAsync();
+        await failed;
+        expect(route).toHaveBeenCalledTimes(3);
+        expect(service.retryAttempt()).toBe(0);
+        route.mockResolvedValue(segment(30));
+        await expect(service.routeSegment([1, 2], [3, 4], 'trekking')).resolves.toEqual(segment(30));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('cancels a retry delay immediately when the edit is superseded', async () => {
+      vi.useFakeTimers();
+      try {
+        const cancel = new AbortController();
+        route.mockRejectedValue(new RoutingError('busy'));
+        const result = service.routeSegment([1, 2], [3, 4], 'trekking', { signal: cancel.signal });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(service.retryAttempt()).toBe(1);
+        cancel.abort();
+        await expect(result).rejects.toMatchObject({ kind: 'aborted' });
+        expect(vi.getTimerCount()).toBe(0);
+        expect(service.retryAttempt()).toBe(0);
+        expect(route).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('rejects with the typed aborted failure and leaves nothing cached', async () => {

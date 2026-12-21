@@ -316,6 +316,24 @@ describe('TrailCreatorPanelComponent', () => {
       expect(root.textContent).toMatch(/click the map to add points/i);
     });
 
+    it('indicates which way the route point list can scroll only when it overflows', () => {
+      setInputAndRender({ routeWaypoints: [[0, 0], [1, 0], [2, 0], [3, 0]] });
+      const root = fixture.nativeElement as HTMLElement;
+      const list = root.querySelector<HTMLOListElement>('.creator-route-points__list')!;
+      Object.defineProperty(list, 'scrollHeight', { value: 118 });
+      const hint = (top: number, height = 88) => {
+        Object.defineProperty(list, 'clientHeight', { value: height, configurable: true });
+        list.scrollTop = top;
+        list.dispatchEvent(new Event('scroll'));
+        fixture.detectChanges();
+        return root.querySelector('.creator-route-points__hint')?.textContent?.trim();
+      };
+      expect(hint(0)).toBe('Scroll ↓');
+      expect(hint(15)).toBe('Scroll ↕');
+      expect(hint(30)).toBe('Scroll ↑');
+      expect(hint(0, 118)).toBeUndefined();
+    });
+
     it('labels only the final route point as Finish', () => {
       setInputAndRender({
         editing: false,

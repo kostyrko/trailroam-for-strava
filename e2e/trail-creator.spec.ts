@@ -134,6 +134,97 @@ test.describe('Trail Creator flow', () => {
     await expect.poll(() => routedRequests).toBe(1);
   });
 
+  test('clicking a straight leg inserts a point without moving the finish', async ({ page }) => {
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    await page.locator('.creator-switch').filter({
+      has: page.getByRole('checkbox', { name: 'Follow trails' }),
+    }).click();
+    const canvas = page.locator('.maplibregl-canvas').first();
+    const markers = page.locator('app-creator-waypoints span');
+    const click = (x: number, y: number) => canvas.click({ position: { x, y } });
+    await click(420, 160);
+    await click(620, 160);
+    await click(620, 320);
+    await expect(markers).toHaveCount(3);
+    const finish = await markers.last().boundingBox();
+    await click(520, 162);
+    await expect(markers).toHaveCount(4);
+    expect(await markers.last().boundingBox()).toEqual(finish);
+    expect((await markers.nth(1).boundingBox())!.x).toBeLessThan((await markers.nth(2).boundingBox())!.x);
+    await page.keyboard.press('Escape');
+    await click(620, 240);
+    await expect(markers).toHaveCount(5);
+    expect(await markers.last().boundingBox()).toEqual(finish);
+    await page.getByRole('button', { name: 'Undo last change' }).click();
+    await expect(markers).toHaveCount(4);
+    await page.getByRole('button', { name: 'Redo' }).click();
+    await expect(markers).toHaveCount(5);
+    await page.getByRole('button', { name: 'Add points' }).click();
+    await click(470, 160);
+    await expect(markers).toHaveCount(6);
+    expect(await markers.last().boundingBox()).toEqual(finish);
+  });
+
+  test('explains routing limits and keeps the new finish when BRouter stays busy', async ({ page }) => {
+    let requests = 0;
+    await page.route('https://brouter.de/brouter**', async (route) => {
+      requests++;
+      await route.fulfill({
+        status: 400,
+        body: 'operation killed by thread-priority-watchdog after 0 seconds',
+      });
+    });
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    const info = page.getByTitle('Routing limits');
+    await info.click();
+    await expect(page.getByText(/one request at a time.*15 seconds/)).toBeVisible();
+    await info.click();
+    const toggle = page.locator('.creator-switch').filter({
+      has: page.getByRole('checkbox', { name: 'Follow trails' }),
+    });
+    await toggle.click();
+    const canvas = page.locator('.maplibregl-canvas').first();
+    await canvas.click({ position: { x: 420, y: 160 } });
+    await canvas.click({ position: { x: 500, y: 220 } });
+    await page.getByRole('button', { name: 'Edit points' }).click();
+    await toggle.click();
+    await page.getByRole('button', { name: 'Add points' }).click();
+    await canvas.click({ position: { x: 600, y: 280 } });
+    const status = page.locator('.creator-routing__pending');
+    await expect(status).toContainText('Retrying 1 of 2');
+    await expect(status).toContainText('Retrying 2 of 2');
+    await expect(page.locator('.creator-warning')).toContainText('straight');
+    await expect(page.locator('.creator-routing-spinner')).toHaveCount(0);
+    await expect(page.locator('app-creator-waypoints span')).toHaveCount(3);
+    expect(requests).toBe(3);
+
+    // Splitting the failed leg should retry just the two shorter sections.
+    const legs: string[][] = [];
+    await page.route('https://brouter.de/brouter**', async (route) => {
+      const pair = new URL(route.request().url()).searchParams.get('lonlats')!.split('|');
+      legs.push(pair);
+      const coordinates = pair.map((point) => point.split(',').map(Number));
+      await route.fulfill({ json: {
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          properties: { 'track-length': '150' },
+          geometry: { type: 'LineString', coordinates },
+        }],
+      } });
+    });
+    await canvas.click({ position: { x: 550, y: 250 } });
+    await expect(page.locator('app-creator-waypoints span')).toHaveCount(4);
+    await expect(page.locator('.creator-warning')).toHaveCount(0);
+    await expect(page.locator('.creator-routing-spinner')).toHaveCount(0);
+    expect(legs).toHaveLength(2);
+    expect(legs[0][1]).toBe(legs[1][0]);
+  });
+
   test('dragging a draft waypoint reroutes both legs and supports undo and redo', async ({
     page,
   }) => {
@@ -213,11 +304,19 @@ test.describe('Trail Creator flow', () => {
     expect(requests).toBe(4);
     await page.mouse.up();
     await expect(page.locator('.creator-routing__pending')).toBeVisible();
+    const spinner = page.locator('.creator-routing-spinner');
+    await expect(spinner.getByRole('status')).toBeVisible();
+    await expect(spinner).toHaveCSS('pointer-events', 'none');
+    const bounds = (await spinner.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(viewport.width / 2, 0);
+    expect(bounds.y + bounds.height / 2).toBeCloseTo(viewport.height / 2, 0);
     await expect.poll(() => requests).toBe(5);
     expect((await end.boundingBox())!.x).toBeGreaterThan(before.x + 50);
     await expect(stat).toHaveText(changed);
     release();
     await expect(page.locator('.creator-routing__pending')).toHaveCount(0);
+    await expect(spinner).toHaveCount(0);
     await expect(stat).not.toHaveText(changed);
     expect(requests).toBe(5);
     await page.setViewportSize({ width: 1280, height: 650 });
@@ -250,6 +349,43 @@ test.describe('Trail Creator flow', () => {
     }
   });
 
+  test('keeps Strava heatmap options above the route creator', async ({ page }) => {
+    await page.route('https://content-a.strava.com/**', (route) =>
+      route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      }),
+    );
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    await expect(page.locator('.creator-panel')).toBeVisible();
+    const heatmap = page.getByRole('button', { name: 'Show Strava global heatmap' });
+    await heatmap.click();
+    await page.getByRole('button', { name: 'Log in to Strava' }).click({ trial: true });
+    await heatmap.click();
+
+    // Simulate extension auth without a real Strava session or tile requests.
+    await page.evaluate(() => {
+      Reflect.set(window, 'chrome', {
+        cookies: { get: async () => ({ value: 'test' }) },
+        declarativeNetRequest: { updateDynamicRules: async () => {} },
+      });
+    });
+    await heatmap.click();
+    const options = page.locator('.map-layer-menu-item');
+    await expect(options.first()).toBeVisible();
+    for (const option of await options.all()) {
+      await option.click({ position: { x: 16, y: 20 }, trial: true });
+    }
+    await options.filter({ hasText: 'Ride' }).click();
+    await page.getByRole('slider', { name: 'Adjust Strava heatmap opacity' }).click();
+    await expect(page.locator('.creator-panel')).toBeVisible();
+  });
+
   test('opens beside the layer controls and keeps them clear after resizing or dragging', async ({
     page,
   }) => {
@@ -271,6 +407,16 @@ test.describe('Trail Creator flow', () => {
       expect.poll(async () => Math.abs((await gap()) - 16)).toBeLessThanOrEqual(2);
     await expect(panel).toBeVisible();
     await expectBesideControls();
+    const layers = page.getByRole('button', { name: 'Switch map layer' });
+    await layers.click();
+    const options = controls.locator('.map-layer-menu-item');
+    await expect(options.first()).toBeVisible();
+    // Test the side overlapping the creator without switching basemaps.
+    for (const option of await options.all()) {
+      await option.click({ position: { x: 16, y: 20 }, trial: true });
+    }
+    await layers.click();
+    await expect(options).toHaveCount(0);
     await page.setViewportSize({ width: 1680, height: 900 });
     await expectBesideControls();
     const header = (await panel.locator('.creator-panel__header').boundingBox())!;
@@ -341,14 +487,20 @@ test.describe('Trail Creator flow', () => {
     await expect(pointsStat).toContainText(/Waypoints\s*[2-9]/, { timeout: 8000 });
 
     await expect(page.locator('app-creator-waypoints span')).toHaveCount(2);
+    const scrollHint = creatorPanel.locator('.creator-route-points__hint');
+    await expect(scrollHint).toHaveCount(0);
     for (let i = 1; i <= 4; i++) {
       await canvas.click({ position: { x: 500 + i * 60, y: 220 + i * 45 } });
     }
     const list = creatorPanel.locator('.creator-route-points__list');
     await expect(list.locator('li')).toHaveCount(6);
     await expect(list.locator('li').last()).toBeInViewport({ ratio: 1 });
+    await expect(scrollHint).toHaveText('Scroll ↑');
     await list.hover();
+    await page.mouse.wheel(0, -30);
+    await expect(scrollHint).toHaveText('Scroll ↕');
     await page.mouse.wheel(0, -400);
+    await expect(scrollHint).toHaveText('Scroll ↓');
     await expect(list.locator('li').first()).toBeInViewport({ ratio: 1 });
     await expect(creatorPanel.getByRole('button', { name: 'Next points' })).toHaveCount(0);
     await expect(page.locator('#creator-name')).not.toBeFocused();
@@ -389,6 +541,14 @@ test.describe('Trail Creator flow', () => {
     await expect(markers).toHaveCount(6);
     await page.locator('.creator-submit-help').click();
     await page.locator('#creator-name').fill('E2E Test Loop');
+    const focusFits = await page.locator('#creator-name').evaluate((input) => {
+      const body = input.closest('.creator-body')!;
+      const style = getComputedStyle(input);
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      return input.matches(':focus-visible') &&
+        input.getBoundingClientRect().bottom + ring <= body.getBoundingClientRect().bottom;
+    });
+    expect(focusFits).toBe(true);
     await page.locator('#creator-date').fill('2031-04-15');
     await page.getByText('Logbook', { exact: true }).first().click();
     await expect(page.getByText('Discard the route in progress?')).toBeVisible();

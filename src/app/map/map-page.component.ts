@@ -141,6 +141,7 @@ export class MapPage implements AfterViewInit {
   private readonly routingPreferences = inject(RoutingPreferencesService);
   private readonly trailDrawController = inject(TrailDrawController);
   private readonly routingService = inject(RoutingService);
+  protected readonly routingRetryAttempt = this.routingService.retryAttempt;
 
   protected readonly CATEGORY_COLORS = CATEGORY_COLORS;
   /** Default placement for the floating Trail Creator panel (see constants above). */

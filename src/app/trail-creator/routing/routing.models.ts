@@ -29,6 +29,10 @@ export interface RoutedSegment {
   ascentMeters?: number;
 }
 
+/** TrailRoam limits, independent of the public server's shared capacity. */
+export const ROUTING_TIMEOUT_SECONDS = 15;
+export const BUSY_RETRY_DELAYS_SECONDS = [1, 3] as const;
+
 /** Options for a routing request. */
 export interface RoutingRouteOptions {
   /** Aborts the request; the provider rejects with a `RoutingError` of kind `'aborted'`. */
@@ -53,6 +57,7 @@ export interface RoutingProvider {
 export type RoutingFailureKind =
   | 'endpoint'
   | 'no-route'
+  | 'busy'
   | 'timeout'
   | 'network'
   | 'aborted'
@@ -64,6 +69,7 @@ export type RoutingFailureEndpoint = 'first' | 'via' | 'last';
 const DEFAULT_FAILURE_MESSAGES: Record<RoutingFailureKind, string> = {
   endpoint: 'a waypoint could not be mapped onto the routing network',
   'no-route': 'no route could be found between the waypoints',
+  busy: 'the routing server is busy',
   timeout: 'the routing engine timed out',
   network: 'the routing service could not be reached',
   aborted: 'routing request aborted',

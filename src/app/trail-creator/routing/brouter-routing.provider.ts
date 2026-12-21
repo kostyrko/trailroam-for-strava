@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { logger } from '../../shared/logger';
 import {
   RoutingError,
+  ROUTING_TIMEOUT_SECONDS,
   type RoutingProfileId,
   type RoutingProvider,
   type RoutingRouteOptions,
@@ -56,7 +57,7 @@ export class BrouterRoutingProvider implements RoutingProvider {
       `${BROUTER_ENDPOINT}?lonlats=${lonlats}&profile=${profile}` +
       '&format=geojson&alternativeidx=0';
 
-    const timeout = AbortSignal.timeout(15000);
+    const timeout = AbortSignal.timeout(ROUTING_TIMEOUT_SECONDS * 1000);
     const signal = opts?.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
     let response: Response;
     try {
@@ -137,6 +138,9 @@ function parseNumericProperty(properties: Record<string, unknown>, key: string):
  * "position not mapped" texts still occur closer to datafile edges.
  */
 function mapFailureText(text: string, status: number): RoutingError {
+  if (/thread-priority[- ]watchdog/i.test(text)) {
+    return new RoutingError('busy');
+  }
   const viaMatch = /via(\d+)-position not mapped/.exec(text);
   if (text.includes('from-position not mapped')) {
     return new RoutingError('endpoint', 'first');
@@ -152,13 +156,6 @@ function mapFailureText(text: string, status: number): RoutingError {
   }
   if (text.includes('no track found')) {
     return new RoutingError('no-route');
-  }
-  if (text.includes('thread-priority-watchdog')) {
-    return new RoutingError(
-      'no-route',
-      undefined,
-      'the routing engine gave up — a waypoint is probably too far from any routable way',
-    );
   }
   const snippet = text.trim().slice(0, 120);
   const detail = snippet.length > 0 ? `: ${snippet}` : '';

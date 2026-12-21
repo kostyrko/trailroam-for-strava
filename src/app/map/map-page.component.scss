@@ -302,6 +302,22 @@
 // MAP CONTENT OVERLAYS
 // ═════════════════════════════════════════════════════════════════
 
+.creator-routing-spinner {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 160;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba($bg-white, 0.92);
+  box-shadow: 0 2px 8px $shadow-map-btn;
+}
+
 .map-filters-overlay {
   align-items: center;
   display: flex;
@@ -511,6 +527,11 @@
 
 // Keep browsing controls mounted so their local filters survive the drawing session.
 .map-page-layout--planning {
+  // Keep the right-side menus above the floating route creator (175).
+  ::ng-deep .map-layer-wrapper {
+    z-index: 180 !important;
+  }
+
   > app-map-filter-overlay,
   > .map-empty-overlay,
   > .map-loading-overlay,

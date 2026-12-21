@@ -1513,14 +1513,17 @@ export class MapPage implements AfterViewInit {
     this.trailCreatorService.setHideOtherRoutes(hidden);
   }
 
-  /** Arms one map click to insert a routing waypoint into the route being edited. */
+  /** Toggle continuous point placement at the end of the route. */
   protected onCreatorAddRoutePoint(): void {
-    this.trailDrawController.beginAddingRoutePoint();
+    this.trailDrawController.toggleAddingRoutePoints();
   }
 
-  /** Removes a selected intermediate routing waypoint; endpoints remain protected by the controller. */
+  /** Only a live drawing uses undo to remove its latest click. */
   protected onCreatorRemoveRoutePoint(index: number): void {
-    if (index === this.trailCreatorService.routePoints().length - 1) {
+    if (
+      !this.trailCreatorService.isRoutePointEditing() &&
+      index === this.trailCreatorService.routePoints().length - 1
+    ) {
       this.trailDrawController.undo();
       return;
     }

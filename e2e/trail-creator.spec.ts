@@ -230,6 +230,26 @@ test.describe('Trail Creator flow', () => {
     await expect(page.locator('.creator-panel__footer').getByText('Cancel')).toHaveCount(0);
   });
 
+  test('both creator dropdowns accept clicks across their full width', async ({ page }) => {
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    const fields = page.locator('.creator-select-wrap');
+    await expect(fields).toHaveCount(2);
+    for (const field of await fields.all()) {
+      const select = field.locator('select');
+      await expect(select).toBeVisible();
+      const hitsSelect = await field.evaluate((wrap) => {
+        const { left, width, top, height } = wrap.getBoundingClientRect();
+        const select = wrap.querySelector('select');
+        return [2, 18, width / 2, width - 18, width - 2].every(
+          (x) => document.elementFromPoint(left + x, top + height / 2) === select,
+        );
+      });
+      expect(hitsSelect).toBe(true);
+    }
+  });
+
   test('opens beside the layer controls and keeps them clear after resizing or dragging', async ({
     page,
   }) => {
@@ -336,7 +356,37 @@ test.describe('Trail Creator flow', () => {
     await page.getByRole('button', { name: 'Minimize route panel' }).click();
     await page.getByRole('button', { name: /Expand route panel/ }).click();
     await page.getByRole('button', { name: 'Edit points' }).click();
-    await expect(page.getByRole('button', { name: 'Add point' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add points' })).toBeVisible();
+    const markers = page.locator('app-creator-waypoints span');
+    const originalSecond = await markers.nth(1).evaluate((el) => el.getAttribute('style'));
+    const originalPenultimate = await markers.nth(4).evaluate((el) => el.getAttribute('style'));
+    await list.getByRole('button', { name: 'Remove route point 1' }).click();
+    await expect(markers).toHaveCount(5);
+    await expect(markers.first()).toHaveAttribute('style', originalSecond!);
+    await list.getByRole('button', { name: 'Remove route point 5' }).click();
+    await expect(markers).toHaveCount(4);
+    await expect(markers.last()).toHaveAttribute('style', originalPenultimate!);
+    const addPoints = page.getByRole('button', { name: 'Add points' });
+    await addPoints.click();
+    await expect(addPoints).toHaveAttribute('aria-pressed', 'true');
+    await canvas.hover({ position: { x: 470, y: 180 } });
+    await expect(canvas).toHaveCSS('cursor', 'crosshair');
+    await markers.first().hover();
+    await expect(markers.first()).toHaveCSS('cursor', 'move');
+    await canvas.hover({ position: { x: 500, y: 220 } });
+    await expect(canvas).toHaveCSS('cursor', 'move');
+    await canvas.click({ position: { x: 500, y: 220 } });
+    await expect(markers).toHaveCount(4);
+    await canvas.click({ position: { x: 470, y: 180 } });
+    await expect(markers).toHaveCount(5);
+    await expect(markers.nth(3)).toHaveAttribute('style', originalPenultimate!);
+    await expect(list.locator('li').last()).toContainText('Finish');
+    await canvas.click({ position: { x: 590, y: 190 } });
+    await expect(markers).toHaveCount(6);
+    await page.keyboard.press('Escape');
+    await expect(addPoints).toHaveAttribute('aria-pressed', 'false');
+    await canvas.click({ position: { x: 650, y: 200 } });
+    await expect(markers).toHaveCount(6);
     await page.locator('.creator-submit-help').click();
     await page.locator('#creator-name').fill('E2E Test Loop');
     await page.locator('#creator-date').fill('2031-04-15');

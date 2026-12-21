@@ -265,7 +265,7 @@ describe('TrailCreatorPanelComponent', () => {
       expect(sportSpy).toHaveBeenCalledWith('Ride');
     });
 
-    it('lists routed edit points and protects the start and finish from removal', () => {
+    it('allows removal of either endpoint when at least two points will remain', () => {
       setInputAndRender({
         editing: true,
         routePointsEditable: true,
@@ -279,9 +279,21 @@ describe('TrailCreatorPanelComponent', () => {
 
       const root = fixture.nativeElement as HTMLElement;
       expect(root.querySelectorAll('.creator-route-points__list li')).toHaveLength(3);
-      expect(root.querySelectorAll('[aria-label^="Remove route point"]')).toHaveLength(1);
+      const buttons = root.querySelectorAll<HTMLButtonElement>('[aria-label^="Remove route point"]');
+      expect(buttons).toHaveLength(3);
+      const remove = vi.spyOn(component.removeRoutePoint, 'emit');
+      buttons[0].click();
+      buttons[2].click();
+      expect(remove.mock.calls).toEqual([[0], [2]]);
       expect(root.textContent).toMatch(/start/i);
       expect(root.textContent).toMatch(/finish/i);
+    });
+
+    it('keeps the minimum two points in edit mode', () => {
+      setInputAndRender({ routePointsEditable: true, routeWaypoints: [[0, 0], [1, 0]] });
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelectorAll('.creator-route-points__list li')).toHaveLength(2);
+      expect(root.querySelector('[aria-label^="Remove"]')).toBeNull();
     });
 
     it('shows live snapped points while drawing and lets an intermediate point be removed', () => {

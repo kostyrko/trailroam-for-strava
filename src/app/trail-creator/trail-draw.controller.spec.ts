@@ -755,7 +755,7 @@ describe('TrailDrawController', () => {
       expect(controller.getEditedCoordinates()).toEqual(coords);
     });
 
-    it('inserts a node on the nearest segment of the edited route (double-click)', async () => {
+    it('appends a new finish when double-clicking near an earlier segment', async () => {
       await controller.init(makeMockMap());
       const coords: [number, number][] = [
         [0, 0],
@@ -770,8 +770,8 @@ describe('TrailDrawController', () => {
         type: 'LineString',
         coordinates: [
           [0, 0],
-          [5, 1],
           [10, 0],
+          [5, 1],
         ],
       });
     });
@@ -796,13 +796,13 @@ describe('TrailDrawController', () => {
         type: 'LineString',
         coordinates: [
           [0, 0],
-          [5.123457, 1.987654],
           [10, 0],
+          [5.123457, 1.987654],
         ],
       });
     });
 
-    it('adds a route point from the one-shot map-click mode', async () => {
+    it('continues adding points until toggled off', async () => {
       const map = makeMockMap();
       mockGetSnapshot.mockReturnValue(
         snapshotLineString('feat-1', [
@@ -815,7 +815,7 @@ describe('TrailDrawController', () => {
         [0, 0],
         [10, 0],
       ]);
-      controller.beginAddingRoutePoint();
+      controller.toggleAddingRoutePoints();
 
       const click = (map.on as ReturnType<typeof vi.fn>).mock.calls.find((call) => call[0] === 'click')![1] as (
         event: { lngLat: { lng: number; lat: number } },
@@ -826,14 +826,23 @@ describe('TrailDrawController', () => {
         type: 'LineString',
         coordinates: [
           [0, 0],
-          [5, 1],
           [10, 0],
+          [5, 1],
         ],
       });
+      expect(trailCreatorService.addingRoutePoint()).toBe(true);
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', [[0, 0], [10, 0], [5, 1]]));
+      click({ lngLat: { lng: 6, lat: 2 } });
+      expect(mockUpdateFeatureGeometry).toHaveBeenLastCalledWith('feat-1', {
+        type: 'LineString', coordinates: [[0, 0], [10, 0], [5, 1], [6, 2]],
+      });
+      controller.toggleAddingRoutePoints();
       expect(trailCreatorService.addingRoutePoint()).toBe(false);
+      click({ lngLat: { lng: 7, lat: 3 } });
+      expect(mockUpdateFeatureGeometry).toHaveBeenCalledTimes(2);
     });
 
-    it('removes an intermediate route point but never an endpoint', async () => {
+    it('removes an intermediate point and protects the remaining two points', async () => {
       await controller.init(makeMockMap());
       const coords: [number, number][] = [
         [0, 0],
@@ -852,10 +861,84 @@ describe('TrailDrawController', () => {
         ],
       });
 
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', [coords[0], coords[2]]));
       mockUpdateFeatureGeometry.mockClear();
       controller.removeEditWaypoint(0);
-      controller.removeEditWaypoint(2);
+      controller.removeEditWaypoint(1);
       expect(mockUpdateFeatureGeometry).not.toHaveBeenCalled();
+    });
+
+    it('routes only the new final leg on successive additions near the start', async () => {
+      await controller.init(makeMockMap());
+      const full: [number, number][] = [[0, 0], [1, 1], [2, 0], [3, 0]];
+      let points = [full[0], full[2], full[3]];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points));
+      controller.startEdit(full, [0, 2, 3]);
+      const change = mockOn.mock.calls.find(([event]) => event === 'change')![1] as () => void;
+      const additions: [number, number][] = [[0, 1], [0, 2]];
+      controller.toggleAddingRoutePoints();
+      for (const point of additions) {
+        controller.insertNodeAt(...point);
+        const previousFinish = points[points.length - 1];
+        points = [...points, point];
+        expect(mockUpdateFeatureGeometry).toHaveBeenLastCalledWith('feat-1', {
+          type: 'LineString', coordinates: points,
+        });
+        mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points));
+        change();
+        await vi.waitFor(() => expect(trailCreatorService.routingPendingSegments()).toBe(0));
+        expect(routeSegment).toHaveBeenLastCalledWith(
+          previousFinish, point, expect.any(String), expect.any(Object),
+        );
+      }
+      expect(routeSegment).toHaveBeenCalledTimes(2);
+      expect(trailCreatorService.coordinates()).toEqual([...full, ...additions]);
+    });
+
+    it('keeps the original path when another point arrives before routing completes', async () => {
+      await controller.init(makeMockMap());
+      const full: [number, number][] = [[0, 0], [1, 1], [2, 0], [3, 0]];
+      const anchors = [full[0], full[2], full[3]];
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', anchors));
+      controller.startEdit(full, [0, 2, 3]);
+      controller.toggleAddingRoutePoints();
+      const change = mockOn.mock.calls.find(([event]) => event === 'change')![1] as () => void;
+      const additions: [number, number][] = [[4, 0], [5, 0]];
+      for (const point of additions) {
+        anchors.push(point);
+        mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', anchors.slice()));
+        change();
+      }
+      await vi.waitFor(() => expect(trailCreatorService.routingPendingSegments()).toBe(0));
+      expect(trailCreatorService.coordinates()).toEqual([...full, ...additions]);
+      expect(trailCreatorService.routePoints()).toEqual(anchors);
+      expect(trailCreatorService.addingRoutePoint()).toBe(true);
+    });
+
+    it('trims both ends in sequence, preserving the remaining path, elevations and history', async () => {
+      await controller.init(makeMockMap());
+      const full: [number, number][] = Array.from({ length: 7 }, (_, i) => [i, 0]);
+      const points = [full[0], full[2], full[4], full[6]];
+      const elevations = [10, 20, 30, 40, 50, 60, 70];
+      trailCreatorService.setCoordinates(full, elevations);
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points));
+      controller.startEdit(full, [0, 2, 4, 6]);
+
+      controller.removeRouteWaypoint(0);
+      expect(trailCreatorService.routePoints()).toEqual(points.slice(1));
+      expect(trailCreatorService.coordinates()).toEqual(full.slice(2));
+      mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points.slice(1)));
+      controller.removeRouteWaypoint(2);
+      expect(trailCreatorService.routePoints()).toEqual(points.slice(1, 3));
+      expect(trailCreatorService.waypoints()).toEqual(points.slice(1, 3));
+      expect(trailCreatorService.coordinates()).toEqual(full.slice(2, 5));
+      expect(trailCreatorService.elevations()).toEqual([30, 40, 50]);
+      expect(routeSegment).not.toHaveBeenCalled();
+
+      controller.undo();
+      expect(trailCreatorService.coordinates()).toEqual(full.slice(2));
+      controller.redo();
+      expect(trailCreatorService.coordinates()).toEqual(full.slice(2, 5));
     });
 
     it('updates the route-point list for each consecutive intermediate deletion', async () => {
@@ -1311,7 +1394,7 @@ describe('TrailDrawController', () => {
       mockGetSnapshot.mockReturnValue(snapshotLineString('feat-1', points));
       controller.startEdit(points, points.map((_, i) => i));
       controller.setRoutingEnabled(false);
-      controller.beginAddingRoutePoint();
+      controller.toggleAddingRoutePoints();
       const click = (map.on as ReturnType<typeof vi.fn>).mock.calls.find(([event]) => event === 'click')![1];
       click({lngLat: {lng: 26.1, lat: 0.1}});
       expect(mockUpdateFeatureGeometry).toHaveBeenCalledWith('feat-1', {
@@ -1382,7 +1465,7 @@ describe('TrailDrawController', () => {
       expect(merged.anchorIndices).toEqual([0, 2, 4]);
     });
 
-    it('splices an inserted display point into the full geometry (midpoint/double-click)', () => {
+    it('splices a midpoint into the full geometry', () => {
       const display: [number, number][] = [
         [0, 0],
         [1.5, 1],

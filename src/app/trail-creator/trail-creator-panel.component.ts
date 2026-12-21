@@ -71,7 +71,7 @@ export class TrailCreatorPanelComponent {
   readonly routingPendingSegments = input(0);
   /** The saved routing waypoints, distinct from dense road geometry, shown in edit mode only. */
   readonly routeWaypoints = input<[number, number][]>([]);
-  /** Whether the controller is waiting for a map click to insert a route point. */
+  /** Whether map clicks append points to the route. */
   readonly addingRoutePoint = input(false);
   /** Whether route points are currently editable, including an unsaved draft promoted from drawing. */
   readonly routePointsEditable = input(false);
@@ -110,9 +110,9 @@ export class TrailCreatorPanelComponent {
   @Output() routingProfileChange = new EventEmitter<RoutingProfileId>();
   /** Lets the host re-derive the default profile when the selected sport changes. */
   @Output() sportTypeChange = new EventEmitter<string>();
-  /** Requests one map click to add a routing waypoint between existing points. */
+  /** Toggles continuous point placement. */
   @Output() addRoutePoint = new EventEmitter<void>();
-  /** Requests removal of an intermediate routing waypoint. Endpoints are protected by the UI. */
+  /** Requests removal of the waypoint at the given index. */
   @Output() removeRoutePoint = new EventEmitter<number>();
   /** Requests toggling visibility of existing map routes during this creator session. */
   @Output() hideOtherRoutesChange = new EventEmitter<boolean>();

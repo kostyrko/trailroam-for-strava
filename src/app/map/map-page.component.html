@@ -182,7 +182,11 @@
       </div>
     }
     <div class="map-content-area" [class.map-content-area--with-panel]="detailPanelOpen()">
-      <div class="map-content-main" [class.map-content-main--creator]="creatorMode()">
+      <div
+        class="map-content-main"
+        [class.map-content-main--creator]="creatorMode()"
+        [class.map-content-main--adding]="creatorMode() && trailCreatorService.addingRoutePoint()"
+      >
         <app-maplibre-map
           [fullscreenOverride]="mapFullscreen()"
           [savedPlaces]="savedPlaces()"

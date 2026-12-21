@@ -235,9 +235,14 @@
   font-weight: 700;
   padding: 6px 8px;
 
-  &:hover:not(:disabled),
-  &--active {
+  &:hover:not(:disabled) {
     background: $bg-green-subtle;
+  }
+
+  &--active,
+  &--active:hover:not(:disabled) {
+    background: $green-primary;
+    color: $text-on-primary;
   }
 
   &:disabled {
@@ -564,44 +569,51 @@
 
 .creator-select-wrap {
   align-items: center;
-  border: 1px solid $border-control;
-  border-radius: 10px;
   display: flex;
-  height: 36px;
-  padding: 0 10px;
   position: relative;
 
-  &:focus-within {
-    border-color: $green-primary;
-    box-shadow: 0 0 0 3px $focus-input-ring;
+  > app-icon,
+  > .creator-select-emoji {
+    pointer-events: none;
+    position: absolute;
+  }
+
+  > app-icon {
+    color: $text-muted-lighter;
+    right: 10px;
   }
 }
 
 .creator-select-emoji {
-  flex-shrink: 0;
   font-size: 1rem;
+  left: 10px;
   line-height: 1;
-  margin-right: 6px;
+
+  + .creator-select {
+    padding-left: 36px;
+  }
 }
 
 .creator-select {
   appearance: none;
   background: transparent;
-  border: 0;
+  border: 1px solid $border-control;
+  border-radius: 10px;
+  box-sizing: border-box;
   color: $text-primary;
-  flex: 1;
+  cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
-  height: 100%;
+  height: 36px;
   min-width: 0;
-  outline: 0;
-  padding: 0;
-}
+  padding: 0 24px 0 10px;
+  width: 100%;
 
-.creator-select-arrow {
-  color: $text-muted-lighter;
-  flex-shrink: 0;
-  pointer-events: none;
+  &:focus {
+    border-color: $green-primary;
+    box-shadow: 0 0 0 3px $focus-input-ring;
+    outline: 0;
+  }
 }
 
 .creator-select-wrap--disabled {

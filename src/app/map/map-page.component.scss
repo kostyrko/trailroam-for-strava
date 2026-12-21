@@ -293,6 +293,7 @@
 }
 
 // Trail Creator active: a crosshair cursor signals click-to-add-waypoint over the whole map shell.
+.map-content-main--adding ::ng-deep .maplibregl-canvas,
 .map-content-main--creator {
   cursor: crosshair;
 }

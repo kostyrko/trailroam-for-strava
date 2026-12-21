@@ -189,7 +189,7 @@ export class TrailCreatorService {
   readonly routingProfileId = this._routingProfileId.asReadonly();
   /** Number of route segments currently waiting for the routing provider. */
   readonly routingPendingSegments = this._routingPendingSegments.asReadonly();
-  /** True while the route-point editor is waiting for an insertion click on the map. */
+  /** True while map clicks append points in edit mode. */
   readonly addingRoutePoint = this._addingRoutePoint.asReadonly();
   /** Points exposed by the route editor, separate from persisted routed-waypoint metadata. */
   readonly editRoutePoints = this._editRoutePoints.asReadonly();
@@ -326,7 +326,7 @@ export class TrailCreatorService {
     this._routingPendingSegments.set(Math.max(0, Math.floor(count)));
   }
 
-  /** Sets the one-shot route-point insertion mode used while editing a routed route. */
+  /** Enables or disables continuous point placement in edit mode. */
   setAddingRoutePoint(adding: boolean): void {
     this._addingRoutePoint.set(adding);
   }

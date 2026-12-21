@@ -231,9 +231,11 @@
             <div>
               <p>
                 {{
-                  canEditRoutePoints()
-                    ? 'Drag a number to move it, or add a point on the map.'
-                    : 'Click the map to add points. Drag a number to move it.'
+                  addingRoutePoint()
+                    ? 'Click the map to add points. Press Esc to stop.'
+                    : canEditRoutePoints()
+                      ? 'Drag a number to move it. Add points to extend the route.'
+                      : 'Click the map to add points. Drag a number to move it.'
                 }}
               </p>
             </div>
@@ -242,10 +244,11 @@
                 class="creator-route-points__add"
                 type="button"
                 [class.creator-route-points__add--active]="addingRoutePoint()"
-                [disabled]="routingPendingSegments() > 0"
+                [attr.aria-pressed]="addingRoutePoint()"
+                [disabled]="!addingRoutePoint() && routingPendingSegments() > 0"
                 (click)="addRoutePoint.emit()"
               >
-                {{ addingRoutePoint() ? 'Click map…' : 'Add point' }}
+                Add points
               </button>
             } @else {
               <button
@@ -273,9 +276,9 @@
                 >
                   Point {{ index + 1 }}
                 </button>
-                @if (!first && !last) {
+                @if (routeWaypoints().length > 2) {
                   <span class="creator-route-points__end-action">
-                    <small>Waypoint</small>
+                    <small>{{ first ? 'Start' : last ? 'Finish' : 'Waypoint' }}</small>
                     <button
                       type="button"
                       [disabled]="routingPendingSegments() > 0"

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from 'maplibre-gl';
 import { logger } from '../shared/logger';
 import { ToastService } from '../shared/toast.service';
 import { haversineMeters } from '../shared/formatters/geo-distance';
@@ -70,32 +70,6 @@ const EDIT_ANCHOR_MIN_SPACING_PX = 6;
 function roundToPrecision(value: number, decimals = 6): number {
   const factor = 10 ** decimals;
   return Math.round(value * factor) / factor;
-}
-
-/**
- * Squared planar distance (in degree units) from a point to a line segment. Used only to pick the
- * nearest segment of a local polyline when inserting a node, so a cheap planar approximation is
- * fine — adjacent segments span tiny areas where planar error is negligible.
- */
-function pointToSegmentDistanceSq(
-  px: number,
-  py: number,
-  a: [number, number],
-  b: [number, number],
-): number {
-  const [ax, ay] = a;
-  const [bx, by] = b;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lengthSq = dx * dx + dy * dy;
-  if (lengthSq === 0) {
-    return (px - ax) ** 2 + (py - ay) ** 2;
-  }
-  let t = ((px - ax) * dx + (py - ay) * dy) / lengthSq;
-  t = Math.max(0, Math.min(1, t));
-  const cx = ax + t * dx;
-  const cy = ay + t * dy;
-  return (px - cx) ** 2 + (py - cy) ** 2;
 }
 
 /**
@@ -249,7 +223,7 @@ export class TrailDrawController {
   private editRoutingGeneration = 0;
   /** MapLibre 'dblclick' listener attached while editing (inserts a node on the route). */
   private editDblClickListener: ((event: unknown) => void) | null = null;
-  /** MapLibre 'click' listener used by the explicit one-shot add-route-point mode. */
+  /** MapLibre 'click' listener used by the Add points mode. */
   private editAddPointClickListener: ((event: unknown) => void) | null = null;
   /** MapLibre 'zoomend' listener attached while editing (recomputes the anchor set). */
   private editZoomListener: (() => void) | null = null;
@@ -340,6 +314,12 @@ export class TrailDrawController {
       }
       const selectMode = new RouteSelectMode({
         pointerDistance: SELECT_POINTER_DISTANCE_PX,
+        cursors: {
+          pointerOverFeature: 'unset',
+          pointerOverCoordinate: 'move',
+          dragStart: 'move',
+          dragEnd: 'unset',
+        },
         // Anchors stay draggable even on switchbacks. A midpoint on a straight chord
         // would be misleading when the routed path bends away from that chord.
         flags: {
@@ -421,7 +401,6 @@ export class TrailDrawController {
           });
           this.renderRoutedPreview();
         }
-        this.trailCreatorService.setAddingRoutePoint(false);
         // Do not carry routed-waypoint metadata into a direct edit: its indices would no longer
         // describe the geometry after a node is moved without provider routing.
         this.editWaypointIndices = null;
@@ -536,6 +515,12 @@ export class TrailDrawController {
     const state = from.pop();
     if (!state) return;
     to.push(this.editSnapshot());
+    this.applyEditSnapshot(state);
+    this.updateHistoryState();
+  }
+
+  private applyEditSnapshot(state: EditSnapshot): void {
+    if (this.editingFeatureId === null) return;
     this.editFullCoordinates = state.coordinates;
     this.editAnchorIndices = state.anchors;
     this.editWaypointIndices = state.routed ? state.anchors : null;
@@ -548,7 +533,6 @@ export class TrailDrawController {
       coordinates: anchors,
     });
     this.renderRoutedPreview();
-    this.updateHistoryState();
   }
 
   /** Finish a draft before exposing draggable handles, keeping the complete snapped line. */
@@ -786,40 +770,22 @@ export class TrailDrawController {
     }
   }
 
-  /**
-   * Inserts a new node into the edited route at the point nearest the given lng/lat (used by the
-   * map's double-click handler). The node is placed at the click point on the closest segment.
-   */
+  /** Add points and double-click both extend the route from the current finish. */
   insertNodeAt(lng: number, lat: number): void {
     if (!this.draw || this.editingFeatureId === null) return;
     try {
       const coords = this.getEditedCoordinates();
       if (!coords || coords.length < 2) return;
-      // In direct mode Add point extends the route even when the new point is closer
-      // to an earlier leg. Double-click remains available for inserting a waypoint.
-      const append =
-        this.trailCreatorService.addingRoutePoint() && !this.trailCreatorService.routingEnabled();
-      let bestIndex = append ? coords.length - 1 : 0;
-      let bestDistance = Infinity;
-      for (let i = 0; !append && i < coords.length - 1; i++) {
-        const d = pointToSegmentDistanceSq(lng, lat, coords[i], coords[i + 1]);
-        if (d < bestDistance) {
-          bestDistance = d;
-          bestIndex = i;
-        }
-      }
       // Round to 6 decimal places (~0.1 m): MapLibre's dblclick lng/lat carries more precision than
       // Terra Draw's feature validation accepts ("coordinates with excessive precision").
       const next: [number, number][] = [
-        ...coords.slice(0, bestIndex + 1),
+        ...coords,
         [roundToPrecision(lng), roundToPrecision(lat)],
-        ...coords.slice(bestIndex + 1),
       ];
       this.draw.updateFeatureGeometry(this.editingFeatureId, {
         type: 'LineString',
         coordinates: next,
       });
-      this.trailCreatorService.setAddingRoutePoint(false);
     } catch (err) {
       logger.error('TrailDrawController insertNodeAt failed:', err);
     }
@@ -839,18 +805,18 @@ export class TrailDrawController {
     });
   }
 
-  /** Arms a one-shot map click that adds a routing waypoint at the nearest route segment. */
-  beginAddingRoutePoint(): void {
+  /** Toggle continuous placement without leaving edit mode. */
+  toggleAddingRoutePoints(): void {
     if (!this.draw || this.editingFeatureId === null) {
       return;
     }
     const coordinates = this.getEditedCoordinates();
     if (!coordinates || coordinates.length < 2) return;
-    this.trailCreatorService.setAddingRoutePoint(true);
+    this.trailCreatorService.setAddingRoutePoint(!this.trailCreatorService.addingRoutePoint());
   }
 
   /**
-   * Removes a non-endpoint routing waypoint. During drawing, this safely finishes the Terra Draw
+   * Removes a waypoint. During drawing, this safely finishes the Terra Draw
    * line and promotes the unsaved route into node-edit mode before removing the selected point.
    * The following edit sync re-routes the newly joined edge.
    */
@@ -865,15 +831,16 @@ export class TrailDrawController {
     if (
       !this.draw ||
       this.trailCreatorService.routingPendingSegments() > 0 ||
-      index <= 0 ||
-      index >= this.routedWaypoints.length - 1
+      this.routedWaypoints.length < 3 ||
+      index < 0 ||
+      index >= this.routedWaypoints.length
     ) {
       return;
     }
     const preview = this.buildRoutedPreview();
     const waypointIndices = this.routedPreviewWaypointIndices();
     // Terra Draw disowns an in-progress LineString after external geometry changes. Finishing
-    // first, then using Select mode, makes an intermediate deletion safe and keeps the draft
+    // first, then using Select mode, makes deletion safe and keeps the draft
     // editable without saving it first.
     this.finish();
     this.resetRoutingPreview();
@@ -881,14 +848,29 @@ export class TrailDrawController {
     this.removeEditWaypoint(index);
   }
 
-  /** Removes a non-endpoint routing waypoint while the route is already in node-edit mode. */
+  /** Removes a waypoint while the route is already in node-edit mode. */
   removeEditWaypoint(index: number): void {
     if (!this.draw || this.editingFeatureId === null) return;
     try {
       const coordinates = this.getEditedCoordinates();
-      if (!coordinates || index <= 0 || index >= coordinates.length - 1) return;
+      if (!coordinates || coordinates.length < 3 || index < 0 || index >= coordinates.length) return;
+      if (index === 0 || index === coordinates.length - 1) {
+        if (this.trailCreatorService.routingPendingSegments()) return;
+        // Trim the whole leg, including hidden geometry between the two anchors.
+        const state = this.editSnapshot();
+        const remaining = index === 0 ? state.anchors.slice(1) : state.anchors.slice(0, -1);
+        const start = remaining[0];
+        const end = remaining[remaining.length - 1] + 1;
+        this.rememberEdit();
+        this.applyEditSnapshot({
+          coordinates: state.coordinates.slice(start, end),
+          anchors: remaining.map((anchor) => anchor - start),
+          routed: state.routed,
+          elevations: state.elevations?.slice(start, end),
+        });
+        return;
+      }
       const next = coordinates.filter((_, coordinateIndex) => coordinateIndex !== index);
-      this.trailCreatorService.setAddingRoutePoint(false);
       // Update the list immediately so another point can be removed while the joined segment is
       // re-routing. A failed routing request restores the previous list in rerouteEditedWaypoints.
       this.trailCreatorService.setEditRoutePoints(next);
@@ -929,6 +911,7 @@ export class TrailDrawController {
     // While editing, a double-click means "add a node", not "zoom in".
     this.map.doubleClickZoom?.disable();
     this.editDblClickListener = (event) => {
+      if (this.trailCreatorService.addingRoutePoint()) return;
       const e = event as { lngLat?: { lng: number; lat: number } };
       if (e.lngLat) {
         this.insertNodeAt(e.lngLat.lng, e.lngLat.lat);
@@ -945,15 +928,18 @@ export class TrailDrawController {
     this.editDblClickListener = null;
   }
 
-  /** Attaches the one-shot map click listener used by the route-point list's Add point action. */
+  /** Keep clicks on draggable handles separate from clicks adding a new finish. */
   private attachEditAddPointClickListener(): void {
     if (!this.map || this.editAddPointClickListener) return;
     this.editAddPointClickListener = (event) => {
-      if (!this.trailCreatorService.addingRoutePoint()) return;
-      const e = event as { lngLat?: { lng: number; lat: number } };
-      if (e.lngLat) {
-        this.insertNodeAt(e.lngLat.lng, e.lngLat.lat);
-      }
+      const map = this.map;
+      if (!this.trailCreatorService.addingRoutePoint() || !map) return;
+      const { lngLat, point } = event as MapMouseEvent;
+      const onHandle = point && this.trailCreatorService.routePoints().some(
+        (anchor) => map.project(anchor).dist(point) <= SELECT_POINTER_DISTANCE_PX,
+      );
+      if (onHandle) return;
+      this.insertNodeAt(lngLat.lng, lngLat.lat);
     };
     this.map.on('click', this.editAddPointClickListener);
   }
@@ -1572,6 +1558,11 @@ export class TrailDrawController {
         start: Math.max(0, changed[0] - 1),
         end: Math.min(newSegmentCount - 1, changed[changed.length - 1]),
       };
+    }
+
+    // Several clicks may arrive before the first new leg finishes routing.
+    if (delta > 1 && previousWaypoints.every((p, i) => sameCoordinate(p, waypoints[i]))) {
+      return { start: previousWaypoints.length - 1, end: newSegmentCount - 1 };
     }
 
     if (delta === 1) {

@@ -6,7 +6,13 @@ import { BasemapProviderService } from './basemap-provider.service';
 import { MapLibreMapComponent } from './maplibre-map.component';
 import { MapLibreService } from './maplibre.service';
 import { type MapRouteFeature } from './mock-routes';
-import { RouteRendererService } from './route-renderer.service';
+import {
+  HEATMAP_SOURCE_ID,
+  HOVER_POINT_SOURCE_ID,
+  ROUTES_POINTS_SOURCE_ID,
+  ROUTES_SOURCE_ID,
+  RouteRendererService,
+} from './route-renderer.service';
 import { StravaHeatmapService } from './strava-heatmap.service';
 import { StravaHeatmapAuthService } from '../extension/strava-heatmap-auth.service';
 import type { SavedPlaceRecord } from '../storage/storage.models';
@@ -161,6 +167,7 @@ describe('MapLibreMapComponent', () => {
       fitToRoute,
       init: vi.fn(),
       updateRoutes: vi.fn(),
+      clearRoutes: vi.fn(),
       deselectRoute: vi.fn(),
       clearHoverPoint: vi.fn(),
       showHoverPoint: vi.fn(),
@@ -241,6 +248,47 @@ describe('MapLibreMapComponent', () => {
     expect(renderRoutes).toHaveBeenCalledOnce();
     expect(selectRoute).toHaveBeenCalledWith('test:1');
     expect(fitToRoute).toHaveBeenCalledWith(routes[0].coordinates, routes[0].route.bounds);
+  });
+
+  it('clears other routes while planning and restores them without touching the draft', async () => {
+    TestBed.overrideProvider(RouteRendererService, { useValue: new RouteRendererService() });
+    fixture = TestBed.createComponent(MapLibreMapComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const component = fixture.componentInstance;
+    const map = component.getMapInstance()!;
+    const sources = new globalThis.Map<string, { setData: ReturnType<typeof vi.fn> }>();
+    const routeIds = [ROUTES_SOURCE_ID, ROUTES_POINTS_SOURCE_ID, HEATMAP_SOURCE_ID];
+    const draft = { setData: vi.fn() };
+    sources.set('trailroam-routed-preview', draft);
+    for (const id of [...routeIds, HOVER_POINT_SOURCE_ID]) sources.set(id, { setData: vi.fn() });
+    Object.assign(map, { getSource: (id: string) => sources.get(id), setFilter: vi.fn() });
+
+    const routes = [makeMockRoute(), makeMockRoute({ activityId: 'test:2' })];
+    component.renderRouteFeatures(routes);
+    component.renderRouteFeatures([]);
+    for (const id of [...routeIds, HOVER_POINT_SOURCE_ID]) {
+      expect(sources.get(id)!.setData).toHaveBeenLastCalledWith({
+        type: 'FeatureCollection', features: [],
+      });
+    }
+
+    component.renderRouteFeatures(routes);
+    for (const id of routeIds) {
+      expect(sources.get(id)!.setData.mock.lastCall![0].features).toHaveLength(2);
+    }
+    expect(draft.setData).not.toHaveBeenCalled();
+  });
+
+  it('does not replay a queued route render after routes are hidden', async () => {
+    fixture = TestBed.createComponent(MapLibreMapComponent);
+    fixture.componentInstance.renderRouteFeatures([makeMockRoute()]);
+    fixture.componentInstance.renderRouteFeatures([]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(renderRoutes).not.toHaveBeenCalled();
   });
 
   it('should emit selected routes from the renderer callback', async () => {

@@ -272,11 +272,17 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     );
   }
 
+  private queueRouteRender(routes: MapRouteFeature[], selectedId?: string): void {
+    this.pendingReadyTasks.push(() => {
+      if (routes === this.cachedRoutes) this.renderRouteFeatures(routes, selectedId);
+    });
+  }
+
   private queueOrRender(routes: MapRouteFeature[], selectedId?: string): void {
     const map = this.mapInstance;
     if (!map) {
       logger.trace(`queueOrRender: map null, queuing ${routes.length} routes`);
-      this.pendingReadyTasks.push(() => this.renderRouteFeatures(routes, selectedId));
+      this.queueRouteRender(routes, selectedId);
       return;
     }
     if (map.isStyleLoaded()) {
@@ -298,11 +304,11 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   }
 
   private pollForStyle(routes: MapRouteFeature[], selectedId?: string, attempt = 0): void {
-    if (this.isDestroyed) {
+    if (this.isDestroyed || routes !== this.cachedRoutes) {
       return;
     }
     if (!this.mapInstance) {
-      this.pendingReadyTasks.push(() => this.renderRouteFeatures(routes, selectedId));
+      this.queueRouteRender(routes, selectedId);
       return;
     }
     if (this.mapInstance.isStyleLoaded()) {
@@ -331,11 +337,14 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   renderRouteFeatures(routes: MapRouteFeature[], selectedId?: string): void {
     this.cachedRoutes = routes;
     if (routes.length === 0) {
+      // The creator preview uses a separate source and stays visible while planning.
+      this.routeRendererService.clearRoutes();
+      this.routeRendererService.clearHoverPoint();
       return;
     }
     const map = this.mapInstance;
     if (!map) {
-      this.pendingReadyTasks.push(() => this.renderRouteFeatures(routes, selectedId));
+      this.queueRouteRender(routes, selectedId);
       return;
     }
     const sourceExists = map.getSource('trailroam-routes') !== undefined;

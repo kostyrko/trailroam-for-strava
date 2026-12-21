@@ -1,3 +1,4 @@
+import { formDialogs } from '../shared/dialog-dismissal';
 import {
   AfterViewInit,
   Component,
@@ -952,7 +953,8 @@ export class MapPage implements AfterViewInit {
       .filter((activity): activity is NonNullable<typeof activity> => !!activity);
     const { CreateTrailDialog } = await import('../activities/create-trail-dialog.component');
     const result = await this.dialog.open(CreateTrailDialog, {
-      data: { activities: members, allActivities, suggestedName: trail.name, trail }, disableClose: true,
+      ...formDialogs.trail,
+      data: { activities: members, allActivities, suggestedName: trail.name, trail },
     }).afterClosed().toPromise();
     if (!result) return;
     try {
@@ -1711,12 +1713,12 @@ export class MapPage implements AfterViewInit {
   protected async onRenameActivity(route: MapRouteFeature): Promise<void> {
     const a = route.activity;
     const ref = this.dialog.open(EditActivityDialog, {
+      ...formDialogs.edit,
       data: {
         currentName: a.name,
         currentSportType: a.sportType,
         currentActivityStatus: a.activityStatus ?? 'completed',
       },
-      disableClose: true,
     });
     const result = await ref.afterClosed().toPromise();
     if (!result) return;
@@ -1842,7 +1844,10 @@ export class MapPage implements AfterViewInit {
       suggestedName: result.providerName ?? result.label,
       secondaryLabel: result.secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       return;
@@ -1899,7 +1904,10 @@ export class MapPage implements AfterViewInit {
       suggestedName,
       secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       this.mapComponent?.clearTempMarker();
@@ -1952,7 +1960,10 @@ export class MapPage implements AfterViewInit {
       suggestedNotes: place.notes,
       secondaryLabel: place.secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       return;

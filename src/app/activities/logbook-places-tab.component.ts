@@ -1,3 +1,5 @@
+import { MenuKeysDirective } from '../shared/menu-keys.directive';
+import { ListboxTriggerDirective } from '../shared/listbox-trigger.directive';
 import { Component, input, output } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
 import { formatDateShort } from '../shared/formatters';
@@ -8,7 +10,7 @@ export interface PlaceMenuToggle { event: MouseEvent; id: string; }
 /** Presentational Places tab; the Logbook page owns persistence and navigation. */
 @Component({
   selector: 'app-logbook-places-tab',
-  imports: [IconComponent],
+  imports: [MenuKeysDirective, ListboxTriggerDirective, IconComponent],
   templateUrl: './logbook-places-tab.component.html',
   styleUrl: './logbook-tabs.scss',
 })

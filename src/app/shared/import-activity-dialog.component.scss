@@ -1,20 +1,14 @@
 @use 'variables' as *;
 @use 'mixins' as *;
 
-.import-overlay {
-  @include dialog-overlay;
-}
-
 .import-dialog {
   background: $bg-white;
-  border-radius: 20px;
-  box-shadow: 0 16px 48px rgb(20 33 27 / 18%);
+  border-radius: 16px;
   box-sizing: border-box;
   max-width: 720px;
   padding: 0;
   position: relative;
   width: 100%;
-  @include dialog-enter(import-in);
 }
 
 .import-close {
@@ -30,7 +24,7 @@
 .import-left {
   flex: 0 0 35%;
   min-width: 0;
-  border-radius: 20px 0 0 20px;
+  border-radius: 16px 0 0 20px;
   overflow: hidden;
 }
 
@@ -43,14 +37,14 @@
 .import-right {
   flex: 1;
   min-width: 0;
-  padding: 28px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
 }
 
 .import-title {
   color: $text-primary;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 700;
   margin: 0;
 }
@@ -115,7 +109,7 @@
 
 .import-sport-hint {
   color: $text-muted-lighter;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   margin: 4px 0 0;
 }
 
@@ -132,24 +126,6 @@
   padding: 8px 10px;
 }
 
-.import-stat-value {
-  color: $text-primary;
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.import-stat-label {
-  color: $text-secondary;
-  display: block;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  margin-top: 1px;
-  text-transform: uppercase;
-}
-
 .import-actions {
   display: flex;
   gap: 10px;
@@ -160,7 +136,7 @@
 
 .import-btn {
   align-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -216,4 +192,11 @@
 
 .import-status-option input:focus-visible + .import-status-dot {
   box-shadow: 0 0 0 3px $focus-radio-ring;
+}
+
+@media (max-width: 640px) {
+  .import-layout { flex-direction: column; }
+  .import-left { flex: none; border-radius: 16px 16px 0 0; }
+  .import-map { height: 150px; min-height: 0; }
+  .import-close { background: $bg-white; }
 }

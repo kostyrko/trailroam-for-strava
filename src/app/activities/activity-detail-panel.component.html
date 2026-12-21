@@ -48,7 +48,7 @@
             <button
               class="panel-menu-trigger"
               type="button"
-              (click)="menu.toggle($event)"
+              aria-haspopup="menu" [attr.aria-expanded]="menu.menuOpen()" (click)="menu.toggle($event)"
               aria-label="Activity actions"
             >
               &#8942;

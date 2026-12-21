@@ -1,5 +1,5 @@
 @let editing = !!data.trail;
-<h2>{{ editing ? 'Edit Trail' : 'Create Trail' }}</h2>
+<h2 id="trail-title">{{ editing ? 'Edit Trail' : 'Create Trail' }}</h2>
 <p class="subtitle">
   @if (editing) {
     Update trail name and activities
@@ -85,7 +85,7 @@
 
 <!-- Add more activities -->
 @if (data.allActivities && data.allActivities.length > 0) {
-  <button class="btn-add-more" type="button" (click)="pickerOpen.set(!pickerOpen())">
+  <button class="btn-add-more" [attr.aria-expanded]="pickerOpen()" type="button" (click)="pickerOpen.set(!pickerOpen())">
     <svg
       xmlns="http://www.w3.org/2000/svg"
       width="14"
@@ -132,7 +132,7 @@
 
 <!-- Footer -->
 <div class="actions">
-  <button class="btn btn-secondary" type="button" (click)="onCancel()">Cancel</button>
+  <button class="btn btn-secondary" type="button" (click)="dismiss()">Cancel</button>
   <button
     class="btn btn-primary"
     type="button"

@@ -54,7 +54,7 @@
         <span class="refresh-btn__label-short">Refresh</span>
       </button>
 
-      <div class="sync-menu-wrapper">
+      <div class="sync-menu-wrapper" appMenuKeys>
         <button
           class="sync-btn"
           type="button"
@@ -107,9 +107,9 @@
         }
       </div>
 
-      <div class="app-menu-wrapper">
+      <div class="app-menu-wrapper" appMenuKeys>
         <button
-          class="app-menu-btn"
+          class="app-menu-btn" aria-label="App menu"
           type="button"
           aria-haspopup="menu"
           [attr.aria-expanded]="appMenuOpen()"

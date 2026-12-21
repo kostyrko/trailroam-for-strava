@@ -100,13 +100,15 @@
           (sourceFilterChange)="sourceFilter.set($event)"
         />
 
-        <app-activities-selected-actions
-          [selectionCount]="selectionCount()"
-          (downloadGpx)="downloadSelectedGpx()"
-          (deleteSelected)="deleteSelected()"
-          (clearSelection)="clearSelection()"
-          (createTrail)="onCreateTrail()"
-        />
+        @if (selectionCount() > 0) {
+          <app-activities-selected-actions
+            [selectionCount]="selectionCount()"
+            (downloadGpx)="downloadSelectedGpx()"
+            (deleteSelected)="deleteSelected()"
+            (clearSelection)="clearSelection()"
+            (createTrail)="onCreateTrail()"
+          />
+        }
 
         @if (status() !== 'empty') {
           <p class="activities-count">
@@ -122,31 +124,33 @@
         @if (dragOver()) {
           <div
             class="import-drop-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Import activity"
+            cdkTrapFocus
+            [cdkTrapFocusAutoCapture]="true"
+            (keydown.escape)="dismissImportOverlay()"
             (click)="dismissImportOverlay()"
             (dragleave)="onDragLeave($event)"
             (drop)="onDrop($event)"
             (dragover)="onDragOver($event)"
           >
-            <div
-              class="import-drop-card"
-              (click)="openFilePicker(); $event.stopPropagation()"
-              role="button"
-              tabindex="0"
-              (keydown.enter)="openFilePicker()"
-              aria-label="Open file picker"
-            >
+            <div class="import-drop-card" (click)="$event.stopPropagation()">
               <button
-                class="import-drop-close"
+                class="import-drop-target"
                 type="button"
-                (click)="dismissImportOverlay(); $event.stopPropagation()"
-                aria-label="Close import panel"
+                cdkFocusInitial
+                (click)="openFilePicker()"
+                aria-label="Open file picker"
               >
-                <app-icon name="x" [size]="14" strokeWidth="2"></app-icon>
+                <span class="import-drop-icon" aria-hidden="true">&#11014;</span>
+                <span class="import-drop-title">Drop GPX, FIT or TCX file here</span>
+                <span class="import-drop-sub">or click to browse</span>
+                <span class="import-drop-formats">Supports: GPX &#8226; FIT &#8226; TCX</span>
               </button>
-              <span class="import-drop-icon">&#11014;</span>
-              <p class="import-drop-title">Drop GPX, FIT or TCX file here</p>
-              <p class="import-drop-sub">or click to browse</p>
-              <p class="import-drop-formats">Supports: GPX &#8226; FIT &#8226; TCX</p>
+              <button class="import-drop-close" type="button" (click)="dismissImportOverlay()" aria-label="Close import panel">
+                <app-icon name="x" [size]="18" strokeWidth="2"></app-icon>
+              </button>
             </div>
           </div>
           <input
@@ -233,19 +237,19 @@
               class="custom-select page-size-select"
               tabindex="0"
               (click)="pageSizeMenuOpen.set(!pageSizeMenuOpen())"
-              (keydown.enter)="pageSizeMenuOpen.set(!pageSizeMenuOpen())"
+              [appListboxTrigger]="pageSizeMenuOpen()" #sizeList="appListboxTrigger" (closeListbox)="pageSizeMenuOpen.set(false)" aria-label="Items per page"
               (blur)="pageSizeMenuOpen.set(false)"
             >
               <span class="custom-select-trigger"
                 >{{ pageSize() }}<span class="select-arrow">▾</span></span
               >
               @if (pageSizeMenuOpen()) {
-                <ul class="custom-select-options" (mousedown)="$event.preventDefault()">
+                <ul class="custom-select-options" role="listbox" aria-label="Items per page" [id]="sizeList.id" (mousedown)="$event.preventDefault()">
                   @for (size of PAGE_SIZE_OPTIONS; track size) {
                     <li
                       role="option"
                       (click)="onPageSizeChange(size)"
-                      [class.active]="pageSize() === size"
+                      [class.active]="pageSize() === size" [attr.aria-selected]="pageSize() === size"
                     >
                       {{ size }}
                     </li>

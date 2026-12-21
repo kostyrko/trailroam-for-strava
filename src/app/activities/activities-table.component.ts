@@ -1,3 +1,4 @@
+import { MenuKeysDirective } from '../shared/menu-keys.directive';
 import { Component, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { IconComponent } from '../shared/icon.component';
@@ -30,7 +31,7 @@ export interface RemoveFromTrailRequest {
 /** Presentational activities/trails table. Hosts own state, navigation, and mutations. */
 @Component({
   selector: 'app-activities-table',
-  imports: [IconComponent, RouteSparklineComponent, NgTemplateOutlet],
+  imports: [MenuKeysDirective, IconComponent, RouteSparklineComponent, NgTemplateOutlet],
   templateUrl: './activities-table.component.html',
   styleUrl: './activities-table.component.scss',
 })

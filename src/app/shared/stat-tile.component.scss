@@ -1,0 +1,37 @@
+@use 'variables' as *;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.value {
+  color: $text-primary;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.label {
+  color: $text-secondary;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 500;
+}
+
+:host(.stat-card__body) .value {
+  font-size: 1.3125rem;
+}
+
+:host(.stat-card__body) .label {
+  font-size: 0.8125rem;
+}
+
+:host(.stat-block) .value,
+:host(.tdp-insight-card) .value {
+  font-size: 1.0625rem;
+}

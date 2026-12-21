@@ -157,7 +157,7 @@
 
 .tdp-speed-legend span {
   color: $text-secondary;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -383,20 +383,6 @@
   flex-direction: column;
   gap: 2px;
   padding: 14px 16px;
-}
-
-.tdp-insight-card__label {
-  color: $text-secondary;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.tdp-insight-card__value {
-  color: $text-primary;
-  font-size: 1rem;
-  font-weight: 700;
 }
 
 // ── Footer ───────────────────────────────────────────────────────────

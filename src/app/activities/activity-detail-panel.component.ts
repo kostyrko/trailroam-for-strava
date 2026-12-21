@@ -1,3 +1,4 @@
+import { formDialogs } from '../shared/dialog-dismissal';
 import {
   Component,
   input,
@@ -501,12 +502,12 @@ export class ActivityDetailPanelComponent {
     const a = this.activity();
     if (!a) return;
     const ref = this.dialog.open(EditActivityDialog, {
+      ...formDialogs.edit,
       data: {
         currentName: a.name,
         currentSportType: a.sportType,
         currentActivityStatus: a.activityStatus ?? 'completed',
       },
-      disableClose: true,
     });
     const result = await ref.afterClosed().toPromise();
     if (!result) return;

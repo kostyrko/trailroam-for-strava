@@ -69,6 +69,8 @@
         role="button"
         tabindex="0"
         (keydown.enter)="toggleFiltersExpanded()"
+        (keydown.space)="$event.preventDefault(); toggleFiltersExpanded()"
+        [attr.aria-expanded]="filtersExpanded()"
         aria-label="Toggle filters"
       >
         <span class="panel-filters-toggle">{{ filtersExpanded() ? '&#9660;' : '&#9654;' }}</span>
@@ -80,6 +82,7 @@
           <button
             class="panel-source-chip"
             [class.active]="sf.size === 0"
+            [attr.aria-pressed]="sf.size === 0"
             (click)="resetSourceFilter()"
           >
             All
@@ -87,6 +90,7 @@
           <button
             class="panel-source-chip"
             [class.active]="sf.has('strava')"
+            [attr.aria-pressed]="sf.has('strava')"
             (click)="toggleSourceFilter('strava')"
           >
             ⚡ Strava
@@ -94,6 +98,7 @@
           <button
             class="panel-source-chip"
             [class.active]="sf.has('imported')"
+            [attr.aria-pressed]="sf.has('imported')"
             (click)="toggleSourceFilter('imported')"
           >
             ⬆ Imported
@@ -101,6 +106,7 @@
           <button
             class="panel-source-chip"
             [class.active]="sf.has('planned')"
+            [attr.aria-pressed]="sf.has('planned')"
             (click)="toggleSourceFilter('planned')"
           >
             ◌ Planned
@@ -108,6 +114,7 @@
           <button
             class="panel-source-chip panel-source-chip--trail"
             [class.active]="sf.has('trail')"
+            [attr.aria-pressed]="sf.has('trail')"
             (click)="toggleSourceFilter('trail')"
           >
             <app-icon name="globe" [size]="14" strokeWidth="2" /> Trail
@@ -124,6 +131,7 @@
         <button
           class="panel-sort-btn"
           [class.active]="sortBy() === 'newest'"
+          [attr.aria-pressed]="sortBy() === 'newest'"
           type="button"
           (click)="setSort('newest')"
         >
@@ -132,6 +140,7 @@
         <button
           class="panel-sort-btn"
           [class.active]="sortBy() === 'longest'"
+          [attr.aria-pressed]="sortBy() === 'longest'"
           type="button"
           (click)="setSort('longest')"
         >
@@ -140,6 +149,7 @@
         <button
           class="panel-sort-btn"
           [class.active]="sortBy() === 'az'"
+          [attr.aria-pressed]="sortBy() === 'az'"
           type="button"
           (click)="setSort('az')"
         >

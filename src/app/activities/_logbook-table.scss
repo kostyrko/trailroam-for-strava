@@ -29,6 +29,8 @@
 .activities-table,
 .logbook-places__table,
 .logbook-all__table {
+  background: $bg-white;
+  font-variant-numeric: tabular-nums;
   border-collapse: collapse;
   font-size: 0.875rem;
   width: 100%;
@@ -37,7 +39,7 @@
 .activities-table th,
 .logbook-places__table th,
 .logbook-all__table th {
-  background: $bg-green-light;
+  background: #e5eee8;
   color: $green-medium;
   font-size: 0.75rem;
   font-weight: 800;

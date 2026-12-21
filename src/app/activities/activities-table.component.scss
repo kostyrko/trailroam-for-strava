@@ -26,6 +26,7 @@
 }
 
 .row-selected {
+  box-shadow: inset 4px 0 $green-primary;
   background: $bg-green-row-selected !important;
 }
 
@@ -45,7 +46,7 @@
   }
 
   &.no-route {
-    cursor: default;
+    cursor: pointer;
   }
 
   &:hover {

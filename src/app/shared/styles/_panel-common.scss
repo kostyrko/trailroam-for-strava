@@ -136,7 +136,7 @@
 .panel-search-wrap {
   align-items: center;
   background: $bg-app;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   display: flex;
   gap: 8px;
@@ -230,7 +230,8 @@
 }
 
 .panel-item--selected {
-  background: $bg-green-lighter;
+  background: $bg-green-row-selected;
+  box-shadow: inset 4px 0 $green-primary;
 }
 
 .panel-item-emoji {
@@ -270,7 +271,7 @@
 // created locally in the Trail Creator.
 .panel-source-mark {
   flex-shrink: 0;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1;
 
   &--imported {
@@ -284,14 +285,14 @@
 
 .panel-item-meta {
   color: $text-secondary;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.3;
 }
 
 .panel-item-date {
   color: $text-muted-lighter;
   flex-shrink: 0;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -310,7 +311,8 @@
 }
 
 .place-row--selected {
-  background: $bg-green-lighter;
+  background: $bg-green-row-selected;
+  box-shadow: inset 4px 0 $green-primary;
 }
 
 .place-row__main {
@@ -352,7 +354,7 @@
 
 .place-row__secondary {
   color: $text-secondary;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.3;
   @include text-ellipsis;
 }

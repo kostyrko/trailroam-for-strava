@@ -36,13 +36,13 @@
 /// Secondary/outline button (white bg, border, green-gray text)
 @mixin btn-secondary {
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   color: $green-medium;
   cursor: pointer;
 
   &:hover {
     background: $bg-green-light;
-    border-color: $border-light;
+    border-color: $green-primary;
   }
 }
 
@@ -109,12 +109,12 @@
 @mixin btn-footer-secondary {
   @include btn-footer-primary;
   background: $bg-white;
-  border-color: $border-primary;
+  border-color: $border-control;
   color: $green-medium;
 
   &:hover {
     background: $bg-green-light;
-    border-color: $border-light;
+    border-color: $green-primary;
   }
 }
 
@@ -174,7 +174,7 @@
 @mixin toolbar-select__trigger {
   align-items: center;
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   color: $text-primary;
   display: inline-flex;
@@ -209,7 +209,7 @@
 @mixin search-field {
   align-items: center;
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   display: flex;
   flex: 1;
@@ -269,7 +269,7 @@
 }
 
 @mixin form-input($height: 42px, $font-size: 0.875rem, $padding: 0 12px, $with-transition: true) {
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 10px;
   box-sizing: border-box;
   color: $text-primary;
@@ -294,7 +294,7 @@
 
 @mixin chars-counter {
   color: $text-muted-lighter;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   pointer-events: none;
@@ -306,7 +306,7 @@
 
 @mixin select-wrap($height: 42px) {
   align-items: center;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 10px;
   display: flex;
   height: $height;
@@ -321,7 +321,7 @@
 
 @mixin radio-dot {
   align-items: center;
-  border: 2px solid $border-chip;
+  border: 2px solid $border-control;
   border-radius: 50%;
   display: inline-flex;
   flex-shrink: 0;
@@ -349,7 +349,7 @@
 @mixin sport-type-group-header {
   color: $text-secondary;
   cursor: default;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   padding: 8px 12px 4px;
@@ -424,7 +424,7 @@
 @mixin panel-search-wrap {
   align-items: center;
   background: $bg-green-subtle;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   display: flex;
   gap: 8px;
@@ -529,7 +529,7 @@
     border-radius: 4px;
     color: $text-on-primary;
     content: attr(data-tooltip);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 600;
     opacity: 0;
     padding: 4px 8px;
@@ -628,7 +628,7 @@
 
 @mixin insight-card__label {
   color: $text-secondary;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -679,19 +679,7 @@
 // DIALOG PRIMITIVES (shared by edit / import / save dialogs)
 // ═══════════════════════════════════════════════════════════════════════
 
-/// Full-screen modal overlay with a blurred dim backdrop.
-@mixin dialog-overlay {
-  align-items: center;
-  background: $overlay-dialog;
-  backdrop-filter: blur(3px);
-  display: flex;
-  inset: 0;
-  justify-content: center;
-  position: fixed;
-  z-index: 1000;
-}
-
-/// Round top-right close button used in modal dialogs (28x28, ghost).
+/// Top-right close button for modal dialogs.
 @mixin dialog-close-btn {
   align-items: center;
   background: transparent;
@@ -700,7 +688,7 @@
   color: $text-muted-lighter;
   cursor: pointer;
   display: inline-flex;
-  height: 28px;
+  height: 36px;
   justify-content: center;
   padding: 0;
   position: absolute;
@@ -709,7 +697,7 @@
   transition:
     background 120ms ease,
     color 120ms ease;
-  width: 28px;
+  width: 36px;
 
   &:hover {
     background: $bg-green-light;
@@ -719,23 +707,6 @@
   &:focus-visible {
     box-shadow: 0 0 0 2px $focus-green;
     outline: 0;
-  }
-}
-
-/// Modal entrance animation — shared scale+fade-in used by all three dialogs.
-@mixin dialog-enter($name) {
-  animation: #{$name} 150ms ease-out;
-
-  @keyframes #{$name} {
-    from {
-      opacity: 0;
-      transform: scale(0.96) translateY(6px);
-    }
-
-    to {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
   }
 }
 
@@ -751,8 +722,9 @@
   }
 
   &:disabled {
-    background: $border-chip;
-    border-color: $border-chip;
+    background: $disabled-bg;
+    color: $disabled-text;
+    border-color: $disabled-bg;
     cursor: default;
   }
 }
@@ -760,12 +732,12 @@
 /// Secondary action button for modal dialogs (white, bordered).
 @mixin btn-dialog-secondary {
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   color: $green-medium;
 
   &:hover {
     background: $bg-green-subtle;
-    border-color: $border-light;
+    border-color: $green-primary;
   }
 }
 

@@ -1,3 +1,4 @@
+import { ListboxTriggerDirective } from '../shared/listbox-trigger.directive';
 import { Component, input, output } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
 import { formatDateShort, formatDistance, formatDuration } from '../shared/formatters';
@@ -8,7 +9,7 @@ import type { AllLogbookRow } from './activities-page.component';
 /** Presentational merged Activities/Places tab. */
 @Component({
   selector: 'app-logbook-all-tab',
-  imports: [IconComponent],
+  imports: [ListboxTriggerDirective, IconComponent],
   templateUrl: './logbook-all-tab.component.html',
   styleUrl: './logbook-tabs.scss',
 })

@@ -25,7 +25,7 @@
     class="toolbar-select"
     tabindex="0"
     (click)="toggleFilterMenu.emit()"
-    (keydown.enter)="toggleFilterMenu.emit()"
+    [appListboxTrigger]="filterMenuOpen" #sportList="appListboxTrigger" (closeListbox)="closeFilterMenu.emit()"
     (blur)="closeFilterMenu.emit()"
     aria-label="Filter by activity type"
   >
@@ -55,11 +55,11 @@
     </span>
     @if (filterMenuOpen) {
       <ul
-        class="toolbar-select__options sport-type-filter"
+        class="toolbar-select__options sport-type-filter" role="listbox" [id]="sportList.id" aria-label="Activity type"
         (mousedown)="$event.preventDefault()"
         (click)="$event.stopPropagation()"
       >
-        <li role="option" (click)="sportTypeChange.emit('')" [class.active]="!sportTypeFilter">
+        <li role="option" (click)="sportTypeChange.emit('')" [class.active]="!sportTypeFilter" [attr.aria-selected]="!sportTypeFilter">
           All Activities
         </li>
         @if (hasTrails) {
@@ -67,7 +67,7 @@
             class="sport-type-group-header"
             role="option"
             (click)="sportTypeChange.emit('__trails__')"
-            [class.active]="sportTypeFilter === '__trails__'"
+            [class.active]="sportTypeFilter === '__trails__'" [attr.aria-selected]="sportTypeFilter === '__trails__'"
           >
             <span class="cat-dot" style="background: #7c3aed"></span>TRAILS
           </li>
@@ -77,7 +77,7 @@
             class="sport-type-group-header"
             role="option"
             (click)="categoryFilterChange.emit($any(group.category))"
-            [class.active]="sportTypeFilter === '__cat__' + group.category"
+            [class.active]="sportTypeFilter === '__cat__' + group.category" [attr.aria-selected]="sportTypeFilter === '__cat__' + group.category"
           >
             <span class="cat-dot" [style.background]="CATEGORY_COLORS[group.category]"></span
             >{{ formatCategory(group.category) }}
@@ -87,7 +87,7 @@
               class="sport-type-option"
               role="option"
               (click)="sportTypeChange.emit(st)"
-              [class.active]="sportTypeFilter === st"
+              [class.active]="sportTypeFilter === st" [attr.aria-selected]="sportTypeFilter === st"
             >
               <span class="sport-type-label">{{ formatSportType(st) }}</span>
             </li>
@@ -103,7 +103,8 @@
     (click)="toggleDatePreset.emit()"
     (keydown.enter)="toggleDatePreset.emit()"
     (keydown.escape)="datePresetClose.emit()"
-    aria-label="Filter by date range"
+    role="button" aria-haspopup="dialog" [attr.aria-expanded]="datePresetOpen"
+      (keydown.space)="$event.preventDefault(); toggleDatePreset.emit()" aria-label="Filter by date range"
   >
     <span class="toolbar-select__trigger">
       <app-icon name="calendar" [size]="14" strokeWidth="2"></app-icon>

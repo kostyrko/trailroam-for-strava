@@ -204,3 +204,33 @@ test.describe('Navigation flow', () => {
     await expect(page.locator('.map-page-layout')).toBeVisible({ timeout: 10000 });
   });
 });
+
+test('keyboard navigation in Logbook filters and the import popup', async ({ page }) => {
+  await page.goto(`http://localhost:${PORT}/app/index.html#/logbook`);
+  const filter = page.getByRole('combobox', { name: 'Filter by activity type' });
+  await filter.press('Enter');
+  await expect(filter).toHaveAttribute('aria-expanded', 'true');
+  await filter.press('Home');
+  await expect(filter).toHaveAttribute('aria-activedescendant', /listbox-\d+-0/);
+  await filter.press('Escape');
+  await expect(filter).toHaveAttribute('aria-expanded', 'false');
+  const trigger = page.getByRole('button', { name: 'Import Activity', exact: true }).first();
+  await trigger.click();
+  await expect(page.getByRole('button', { name: 'Open file picker' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('app menu arrows move focus and Escape returns to the trigger', async ({ page }) => {
+  await page.goto(`http://localhost:${PORT}/app/index.html#/logbook`);
+  const trigger = page.getByRole('button', { name: 'App menu' });
+  await trigger.press('Enter');
+  const menu = page.getByRole('menu', { name: 'App menu' });
+  await expect(menu).toBeVisible();
+  await trigger.press('ArrowUp');
+  await expect(menu.getByRole('menuitem').last()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

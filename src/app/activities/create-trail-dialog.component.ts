@@ -1,3 +1,4 @@
+import { injectDialogDismissal } from '../shared/dialog-dismissal';
 import { Component, Inject, computed, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { FormsModule } from '@angular/forms';
@@ -67,6 +68,12 @@ export class CreateTrailDialog {
     });
   });
 
+  protected readonly dismiss = injectDialogDismissal(() =>
+    this.name !== this.data.suggestedName ||
+    this.activities().length !== this.data.activities.length ||
+    this.activities().some((activity, i) => activity.id !== this.data.activities[i]?.id),
+  );
+
   constructor(
     @Inject(MAT_DIALOG_DATA) protected readonly data: CreateTrailDialogData,
     private readonly dialogRef: MatDialogRef<CreateTrailDialog, CreateTrailDialogResult>,
@@ -103,7 +110,4 @@ export class CreateTrailDialog {
     });
   }
 
-  protected onCancel(): void {
-    this.dialogRef.close();
-  }
 }

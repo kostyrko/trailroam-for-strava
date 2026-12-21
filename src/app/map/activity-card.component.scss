@@ -112,20 +112,6 @@
   flex-direction: column;
 }
 
-.stat-value {
-  color: $text-primary;
-  font-size: 1.2rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.stat-label {
-  color: $text-secondary;
-  font-size: 0.875rem;
-  font-weight: 400;
-  margin-top: 2px;
-}
-
 .card-elevation {
   margin: 0;
   padding: 0 20px;
@@ -160,7 +146,7 @@
 
 .card-btn--outline {
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   color: $green-medium;
   width: 125%;
 

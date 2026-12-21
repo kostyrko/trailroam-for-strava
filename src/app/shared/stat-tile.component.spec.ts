@@ -17,6 +17,8 @@ describe('StatTileComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.metric-value')?.textContent).toContain('12.3 km');
+    expect(fixture.nativeElement.querySelector('.value.metric-value')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.label.metric-label')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('.metric-label')?.textContent).toContain('Distance');
   });
 });

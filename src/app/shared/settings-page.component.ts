@@ -193,7 +193,7 @@ export class SettingsPage {
   protected async clearAndResync(): Promise<void> {
     const confirmed = await this.confirmService.confirm({
       title: 'Clear and re-sync',
-      message: 'This will delete locally synced activities and route data, then import them again from Strava. Your settings will be kept.',
+      message: 'This clears all local activities and routes. Sync can only restore activities on Strava. Back up your data first. Your settings will be kept.',
       confirmLabel: 'Clear and re-sync',
       danger: true,
     });

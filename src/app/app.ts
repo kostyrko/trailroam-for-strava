@@ -1,3 +1,4 @@
+import { MenuKeysDirective } from './shared/menu-keys.directive';
 import { Component, computed, Inject, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -17,7 +18,7 @@ import { ExtensionBridgeService } from './extension/extension-bridge.service';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, ToastComponent, IconComponent, MatDialogModule],
+  imports: [MenuKeysDirective, RouterLink, RouterLinkActive, RouterOutlet, ToastComponent, IconComponent, MatDialogModule],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -75,6 +76,7 @@ export class App {
       settings.updatedAt = new Date().toISOString();
       await this.repositories.settings.put(settings);
       this.dialog.open(ReleaseDialog, {
+        ariaLabel: 'Release information',
         data: {
           version: this.extVersion,
           appName: environment.appName,
@@ -128,6 +130,7 @@ export class App {
   }
 
   protected toggleSyncMenu(): void {
+    this.appMenuOpen.set(false);
     this.syncMenuOpen.update((v) => !v);
   }
 
@@ -137,6 +140,7 @@ export class App {
 
   protected toggleAppMenu(event: MouseEvent): void {
     event.stopPropagation();
+    this.closeSyncMenu();
     this.appMenuOpen.update((v) => !v);
   }
 
@@ -148,6 +152,7 @@ export class App {
   protected reportBug(): void {
     this.appMenuOpen.set(false);
     this.dialog.open(BugReportDialog, {
+      ariaLabel: 'Report a bug',
       panelClass: 'trailroam-confirm-dialog',
     });
   }
@@ -160,6 +165,7 @@ export class App {
   protected openDonate(): void {
     this.appMenuOpen.set(false);
     this.dialog.open(DonateDialog, {
+      ariaLabel: 'Support this project',
       panelClass: 'trailroam-confirm-dialog',
     });
   }
@@ -167,6 +173,7 @@ export class App {
   protected openAbout(): void {
     this.appMenuOpen.set(false);
     this.dialog.open(AboutDialog, {
+      ariaLabel: 'About TrailRoam',
       data: { version: this.extVersion },
       panelClass: 'trailroam-confirm-dialog',
     });
@@ -337,33 +344,31 @@ export class App {
   standalone: true,
   imports: [MatDialogModule],
   styles: [`
-    :host { display: block; position: relative; padding: 25px; }
+    :host { display: block; position: relative; padding: 24px; }
     .about-grid { display: flex; gap: 24px; min-width: 420px; max-width: 540px; }
+    @media (max-width: 640px) {
+      .about-grid { flex-direction: column; min-width: 0; }
+      .about-grid .about-right { width: auto; }
+    }
     .about-left { flex: 1; display: flex; flex-direction: column; }
     .about-right { width: 220px; flex-shrink: 0; }
     .about-header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
     .about-logo { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #15803d, #1fc4b4); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: -20px; }
     .about-logo svg { width: 22px; height: 22px; color: #fff; }
-    .about-name { font-size: 1.125rem; font-weight: 700; color: #111827; margin: 0; }
-    .about-version { font-size: 0.75rem; color: #9ca3af; margin: 0 0 16px; }
+    .about-name { padding-right: 20px; font-size: 1.125rem; font-weight: 700; color: var(--tr-text); margin: 0; }
+    .about-version { font-size: 0.75rem; color: var(--tr-muted); margin: 0 0 16px; }
     .about-description { margin-bottom: 12px; }
-    .about-description p { font-size: 0.8125rem; color: #6b7280; margin: 0; line-height: 1.5; }
+    .about-description p { font-size: 0.8125rem; color: var(--tr-secondary); margin: 0; line-height: 1.5; }
     .about-contributors { margin-bottom: 16px; }
-    .about-contributors p { font-size: 0.8125rem; color: #6b7280; margin: 0; line-height: 1.5; }
+    .about-contributors p { font-size: 0.8125rem; color: var(--tr-secondary); margin: 0; line-height: 1.5; }
     .about-contributors span { font-weight: 600; color: #374151; }
-    .about-section-title { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #6b7280; margin: 0 0 8px; }
+    .about-section-title { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tr-secondary); margin: 0 0 8px; }
     .privacy-callout { background: #eef8f0; border-radius: 8px; padding: 12px; display: flex; gap: 10px; margin-bottom: 14px; }
     .privacy-callout svg { width: 16px; height: 16px; color: #15803d; flex-shrink: 0; margin-top: 1px; }
     .privacy-callout p { font-size: 0.75rem; color: #374151; line-height: 1.5; margin: 0; }
     .licenses-list { margin: 0; padding: 0; list-style: none; }
-    .licenses-list li { font-size: 0.75rem; color: #6b7280; line-height: 1.8; padding: 0; }
+    .licenses-list li { font-size: 0.75rem; color: var(--tr-secondary); line-height: 1.8; padding: 0; }
     .about-actions { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
-    .btn-update { background: #15803d; border: 0; border-radius: 8px; color: #fff; cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 600; height: 36px; padding: 0 16px; }
-    .btn-update:hover { background: #166534; }
-    .btn-repo { background: transparent; border: 1px solid #dce6df; border-radius: 8px; color: #374151; cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 500; height: 36px; padding: 0 16px; }
-    .btn-repo:hover { background: #f9fafb; }
-    .btn-close-x { background: transparent; border: 0; color: #9ca3af; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0; position: absolute; right: 10px; top: 10px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
-    .btn-close-x:hover { color: #374151; background: #f3f4f6; }
   `],
   template: `
     <button class="btn-close-x" type="button" mat-dialog-close aria-label="Close">&times;</button>
@@ -433,20 +438,16 @@ export class AboutDialog {
   standalone: true,
   imports: [MatDialogModule],
   styles: [`
-    :host { display: block; max-width: 420px; padding: 28px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    :host { display: block; max-width: 420px; padding: 24px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     h2 { font-size: 1.125rem; font-weight: 700; color: #14211b; margin: 0 0 4px; text-align: center; }
     .version { font-size: 1.25rem; font-weight: 700; color: #14211b; text-align: center; margin: 0 0 20px; }
     .btn-row { display: flex; gap: 8px; }
-    .btn-row .btn { align-items: center; border: 0; border-radius: 8px; cursor: pointer; display: inline-flex; font: inherit; font-size: 0.8125rem; font-weight: 600; height: 36px; justify-content: center; padding: 0 14px; text-align: center; }
-    .btn-primary { background: #15803d; color: #fff; flex: 1; }
-    .btn-primary:hover { background: #166f38; }
-    .btn-secondary { background: #fff; border: 1px solid #dce6df; color: #314b3f; }
-    .btn-secondary:hover { background: #eef5f0; }
+    .btn-row .btn { align-items: center; border: 0; border-radius: 8px; cursor: pointer; display: inline-flex; font: inherit; font-size: 0.8125rem; font-weight: 600; min-height: 40px; justify-content: center; padding: 0 14px; text-align: center; }
     .btn-link { background: transparent; border: 0; color: #1f6f50; cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 600; padding: 0; text-align: center; text-decoration: underline; width: 100%; }
     .btn-link:hover { color: #185940; }
     .schema-section { background: #fbf5e1; border-radius: 8px; margin-top: 16px; padding: 14px; }
     .schema-section p { font-size: 0.8125rem; line-height: 1.5; margin: 0 0 10px; }
-    .schema-note { color: #63746a; font-size: 0.75rem; margin: 6px 0 0; }
+    .schema-note { color: var(--tr-secondary); font-size: 0.75rem; margin: 6px 0 0; }
     .schema-ok { background: #eef5f0; border-radius: 8px; margin-top: 16px; padding: 14px; }
     .schema-ok p { font-size: 0.8125rem; line-height: 1.5; margin: 0; }
   `],
@@ -463,7 +464,7 @@ export class AboutDialog {
         <p>Your local database is using an older schema. Clearing and re-syncing will update it.</p>
         <p class="schema-note">(also available in Settings → Clear and re-sync)</p>
         <div class="btn-row" style="margin-top: 10px;">
-          <button class="btn btn-primary" type="button" (click)="clearAndResync()">Clear and re-sync now</button>
+          <button class="btn btn-danger" type="button" (click)="clearAndResync()">Clear and re-sync now</button>
         </div>
       } @else {
         <p>Database schema is up to date. No action needed.</p>
@@ -475,6 +476,7 @@ export class AboutDialog {
   `,
 })
 export class ReleaseDialog {
+  private readonly confirm = inject(ConfirmService);
   readonly repositories = inject(TRAILROAM_REPOSITORIES);
   private readonly dialogRef = inject<MatDialogRef<ReleaseDialog>>(MatDialogRef);
   private readonly bridge = inject(ExtensionBridgeService);
@@ -485,18 +487,23 @@ export class ReleaseDialog {
     this.bridge.openExternal(environment.releaseNotesUrl);
   }
 
-  protected clearAndResync(): void {
-    (async () => {
-      await Promise.all([
-        this.repositories.activities.clear(),
-        this.repositories.activityRoutes.clear(),
-        this.repositories.routeGeometry.clear(),
-        this.repositories.syncState.clear(),
-      ]);
-      this.dialogRef.close();
-      await new Promise((r) => setTimeout(r, 200));
-      this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
-    })();
+  protected async clearAndResync(): Promise<void> {
+    if (!await this.confirm.confirm({
+      title: 'Clear local activities and re-sync?',
+      message: 'This removes all activities and GPS routes from this browser. Only activities on Strava can be restored by syncing. Back up your data first.',
+      confirmLabel: 'Clear and re-sync',
+      danger: true,
+    })) return;
+
+    await Promise.all([
+      this.repositories.activities.clear(),
+      this.repositories.activityRoutes.clear(),
+      this.repositories.routeGeometry.clear(),
+      this.repositories.syncState.clear(),
+    ]);
+    this.dialogRef.close();
+    await new Promise((r) => setTimeout(r, 200));
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
   }
 
   protected dismiss(): void {
@@ -509,41 +516,24 @@ export class ReleaseDialog {
   standalone: true,
   imports: [MatDialogModule],
   styles: [`
-    :host { display: block; max-width: 480px; padding: 25px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; position: relative; }
-    h2 { font-size: 1.25rem; font-weight: 700; color: #111827; margin: 0 0 12px; }
-    .warning-icon { font-size: 1.5rem; margin-right: 6px; }
+    :host { display: block; max-width: 480px; padding: 24px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; position: relative; }
+    h2 { font-size: 1.25rem; font-weight: 700; color: var(--tr-text); margin: 0 0 12px; }
     .checklist { margin: 0 0 20px; padding: 0; list-style: none; }
     .checklist li { font-size: 0.875rem; color: #374151; line-height: 1.6; padding: 4px 0; padding-left: 20px; position: relative; }
-    .checklist li::before { content: '\\2022'; color: #9ca3af; position: absolute; left: 4px; }
-    .note { font-size: 0.875rem; color: #6b7280; line-height: 1.6; margin: 0 0 20px; }
-    .actions { display: flex; justify-content: center; gap: 8px; }
-    .btn-report { background: #dc2626; border: 0; border-radius: 6px; color: #fff; cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600; height: 36px; padding: 0 16px; }
-    .btn-report:hover { background: #b91c1c; }
-    .btn-close-x { background: transparent; border: 0; color: #9ca3af; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0; position: absolute; right: 10px; top: 10px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
-    .btn-close-x:hover { color: #374151; background: #f3f4f6; }
+    .checklist li::before { content: '\\2022'; color: var(--tr-muted); position: absolute; left: 4px; }
+    .note { font-size: 0.875rem; color: var(--tr-secondary); line-height: 1.6; margin: 0 0 20px; }
+    .actions { display: flex; justify-content: flex-end; gap: 8px; }
   `],
   template: `
     <button class="btn-close-x" type="button" mat-dialog-close aria-label="Close">&times;</button>
 
-    <h2><span class="warning-icon">&#9888;&#65039;</span> Before opening an issue, please check the following:</h2>
-
+    <h2>Report a bug</h2>
+    <p class="note">Check the documentation and existing GitHub issues first. If the problem is new, include the following details in your report.</p>
     <ul class="checklist">
-      <li>Review the documentation and any available help resources.</li>
-      <li>Search existing GitHub issues to see if your problem or request has already been reported.</li>
+      <li>Steps to reproduce the problem</li>
+      <li>What happened and what you expected</li>
+      <li>Relevant screenshots or logs with private data removed</li>
     </ul>
-
-    <p class="note">Please avoid submitting duplicate or unrelated issues. As a solo developer, I may not always be able to respond to every report, so it really helps if issues are well-documented.</p>
-
-    <p class="note">Make sure your issue is clear, specific, and well written. Thank you for your understanding and support.</p>
-
-    <h2>&#128029; Bug Report Template</h2>
-    <p class="note">To help fix issues quickly, please include:</p>
-    <ul class="checklist">
-      <li><strong>As is:</strong> What is currently happening?</li>
-      <li><strong>Expected:</strong> What should happen instead?</li>
-      <li><strong>Steps to reproduce:</strong><br>Go to &hellip;<br>Click on &hellip;<br>Observe &hellip;</li>
-    </ul>
-    <p class="note">If possible, also add screenshots, logs, or any extra context that might help reproduce the issue.</p>
 
     <div class="actions">
       <button class="btn-report" type="button" (click)="openGitHub()" mat-dialog-close>Continue to GitHub</button>
@@ -569,15 +559,11 @@ export class BugReportDialog {
   standalone: true,
   imports: [MatDialogModule],
   styles: [`
-    :host { display: block; max-width: 400px; padding: 25px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-align: center; position: relative; }
+    :host { display: block; max-width: 400px; padding: 24px; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-align: center; position: relative; }
     .heart { font-size: 2.5rem; display: block; margin-bottom: 8px; }
-    h2 { font-size: 1.25rem; font-weight: 700; color: #111827; margin: 0 0 12px; }
-    p { font-size: 0.875rem; color: #6b7280; line-height: 1.6; margin: 0 0 14px; }
-    .actions { display: flex; justify-content: center; gap: 8px; }
-    .btn-donate { background: #15803d; border: 0; border-radius: 8px; color: #fff; cursor: pointer; font: inherit; font-size: 0.875rem; font-weight: 600; height: 38px; padding: 0 24px; }
-    .btn-donate:hover { background: #166534; }
-    .btn-close-x { background: transparent; border: 0; color: #9ca3af; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0; position: absolute; right: 10px; top: 10px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
-    .btn-close-x:hover { color: #374151; background: #f3f4f6; }
+    h2 { font-size: 1.25rem; font-weight: 700; color: var(--tr-text); margin: 0 0 12px; }
+    p { font-size: 0.875rem; color: var(--tr-secondary); line-height: 1.6; margin: 0 0 14px; }
+    .actions { display: flex; justify-content: flex-end; gap: 8px; }
   `],
   template: `
     <button class="btn-close-x" type="button" mat-dialog-close aria-label="Close">&times;</button>

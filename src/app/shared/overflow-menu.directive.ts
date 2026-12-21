@@ -1,3 +1,4 @@
+import { MenuKeysDirective } from './menu-keys.directive';
 import {
   Directive,
   signal,
@@ -29,6 +30,7 @@ import {
 @Directive({
   selector: '[appOverflowMenu]',
   standalone: true,
+  hostDirectives: [MenuKeysDirective],
   exportAs: 'appOverflowMenu',
 })
 export class OverflowMenuDirective {

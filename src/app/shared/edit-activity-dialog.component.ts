@@ -1,3 +1,4 @@
+import { injectDialogDismissal } from './dialog-dismissal';
 import { Component, inject, signal, viewChild, ElementRef, afterNextRender } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -43,6 +44,12 @@ export class EditActivityDialog {
   protected readonly error = signal<string | null>(null);
 
   protected readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+
+  protected readonly dismiss = injectDialogDismissal(() =>
+    this.name !== this.data.currentName ||
+    this.sportType() !== this.data.currentSportType ||
+    this.activityStatus !== this.data.currentActivityStatus,
+  );
 
   constructor() {
     afterNextRender(() => {

@@ -111,18 +111,6 @@
   flex-direction: column;
 }
 
-.stat-value {
-  color: $text-primary;
-  font-size: 1.0625rem;
-  font-weight: 700;
-}
-
-.stat-label {
-  color: $text-muted;
-  font-size: 0.75rem;
-  margin-top: 1px;
-}
-
 .planned-card-footer {
   align-items: center;
   display: flex;
@@ -134,7 +122,7 @@
 .planned-card-btn {
   align-items: center;
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   color: $green-medium;
   cursor: pointer;

@@ -11,7 +11,9 @@ import {
 } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { App } from './app';
+import { App, ReleaseDialog } from './app';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { ExtensionBridgeService } from './extension/extension-bridge.service';
 
 Dexie.dependencies.indexedDB = indexedDB;
 Dexie.dependencies.IDBKeyRange = IDBKeyRange;
@@ -612,5 +614,38 @@ describe('SettingsPage', () => {
     const statusEl = compiled.querySelector('.clear-status');
     expect(statusEl).toBeTruthy();
     expect(statusEl?.textContent).toContain('cleared');
+  });
+});
+
+describe('Release dialog', () => {
+  it('leaves local data intact if clearing is cancelled', async () => {
+    const clear = vi.fn();
+    const confirm = vi.fn().mockResolvedValue(false);
+    const close = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [ReleaseDialog],
+      providers: [
+        { provide: ConfirmService, useValue: { confirm } },
+        { provide: MatDialogRef, useValue: { close } },
+        { provide: MAT_DIALOG_DATA, useValue: { schemaOutdated: true } },
+        { provide: ExtensionBridgeService, useValue: { openExternal: vi.fn() } },
+        {
+          provide: TRAILROAM_REPOSITORIES,
+          useValue: {
+            activities: { clear },
+            activityRoutes: { clear },
+            routeGeometry: { clear },
+            syncState: { clear },
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ReleaseDialog);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.btn-danger').click();
+    await fixture.whenStable();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }));
+    expect(clear).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
   });
 });

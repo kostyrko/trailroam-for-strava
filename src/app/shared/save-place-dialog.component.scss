@@ -1,20 +1,14 @@
 @use 'variables' as *;
 @use 'mixins' as *;
 
-.save-overlay {
-  @include dialog-overlay;
-}
-
 .save-dialog {
   background: $bg-white;
-  border-radius: 20px;
-  box-shadow: 0 8px 32px rgb(20 33 27 / 14%);
+  border-radius: 16px;
   box-sizing: border-box;
   max-width: 370px;
-  padding: 28px;
+  padding: 24px;
   position: relative;
   width: 100%;
-  @include dialog-enter(save-in);
 }
 
 .save-close {
@@ -29,7 +23,7 @@
 
 .save-title {
   color: $text-primary;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.3;
   margin: 0;
@@ -106,13 +100,14 @@
 
 .save-actions {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
+  gap: 10px;
   margin-top: 22px;
 }
 
 .save-btn {
   align-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
   font: inherit;

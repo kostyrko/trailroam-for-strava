@@ -1,4 +1,5 @@
 import { Component, computed, Input, output, signal } from '@angular/core';
+import { A11yModule } from '@angular/cdk/a11y';
 import { formatDate } from './formatters';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -59,6 +60,7 @@ function today(): Date {
 @Component({
   selector: 'app-date-range-picker',
   standalone: true,
+  imports: [A11yModule],
   templateUrl: './date-range-picker.component.html',
   styleUrl: './date-range-picker.component.scss',
 })

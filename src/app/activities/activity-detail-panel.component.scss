@@ -350,21 +350,6 @@
   text-align: center;
 }
 
-.metric-value {
-  color: $text-primary;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.metric-label {
-  color: $text-secondary;
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 // ── Card ──────────────────────────────────────────────────────────
 
 .card {
@@ -526,7 +511,7 @@
 
 .hr-stat-label {
   color: $text-muted;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.02em;

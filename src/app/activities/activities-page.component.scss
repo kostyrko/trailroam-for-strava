@@ -95,21 +95,27 @@ app-logbook-nav {
 }
 
 .import-drop-card {
-  align-items: center;
   background: $bg-white;
-  border: 2px dashed $green-bright;
-  border-radius: 12px;
+  border: 2px dashed $green-primary;
+  border-radius: 16px;
   box-shadow: 0 8px 32px $shadow-dropdown;
+  position: relative;
+  width: min(460px, calc(100vw - 32px));
+}
+
+.import-drop-target {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
   cursor: pointer;
   display: flex;
   flex-direction: column;
+  font: inherit;
   gap: 8px;
-  height: 260px;
+  min-height: 260px;
   justify-content: center;
-  max-width: 460px;
-  padding: 32px;
-  position: relative;
-  transition: background 120ms ease;
+  padding: 48px 24px;
   width: 100%;
 
   &:hover {
@@ -128,21 +134,7 @@ app-logbook-nav {
 }
 
 .import-drop-close {
-  @extend %icon-btn-28;
-  background: $black-trans-35;
-  border: 0;
-  border-radius: 50%;
-  color: $text-on-primary;
-  position: absolute;
-  right: -28px;
-  top: -28px;
-  transition: background 120ms ease;
-  z-index: 10;
-
-  &:hover {
-    background: $black-trans-55;
-    color: $text-on-primary;
-  }
+  @include dialog-close-btn;
 }
 
 .import-drop-icon {

@@ -20,6 +20,7 @@
           class="map-panel-switcher__btn"
           type="button"
           [class.active]="leftPanelView() === 'activities'"
+          [attr.aria-pressed]="leftPanelView() === 'activities'"
           (click)="leftPanelView.set('activities')"
         >
           Activities
@@ -28,6 +29,7 @@
           class="map-panel-switcher__btn"
           type="button"
           [class.active]="leftPanelView() === 'places'"
+          [attr.aria-pressed]="leftPanelView() === 'places'"
           (click)="leftPanelView.set('places')"
         >
           Places
@@ -36,6 +38,7 @@
           class="map-panel-switcher__btn"
           type="button"
           [class.active]="leftPanelView() === 'all'"
+          [attr.aria-pressed]="leftPanelView() === 'all'"
           (click)="leftPanelView.set('all')"
         >
           All

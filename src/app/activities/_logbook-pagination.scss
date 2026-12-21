@@ -39,7 +39,7 @@
 .custom-select-trigger {
   align-items: center;
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 6px;
   color: $text-primary;
   display: inline-flex;
@@ -58,7 +58,7 @@
 
 .custom-select-options {
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   box-shadow: 0 4px 16px $shadow-xl;
   left: 0;
@@ -85,7 +85,7 @@
 
 .page-btn {
   background: $bg-white;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 6px;
   color: $text-primary;
   cursor: pointer;

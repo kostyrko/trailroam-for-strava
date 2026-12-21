@@ -1,3 +1,4 @@
+import { injectDialogDismissal } from './dialog-dismissal';
 import { Component, inject, signal, viewChild, ElementRef, afterNextRender, effect, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -58,6 +59,12 @@ export class ImportActivityDialog {
 
   protected readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   protected readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
+
+  protected readonly dismiss = injectDialogDismissal(() =>
+    this.name !== this.data.parsed.suggestedName ||
+    this.sportType() !== this.data.parsed.suggestedSportType ||
+    this.activityStatus !== 'completed',
+  );
 
   constructor() {
     afterNextRender(() => {

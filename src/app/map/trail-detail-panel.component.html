@@ -24,7 +24,7 @@
         <button
           class="tdp-menu-trigger"
           type="button"
-          (click)="menu.toggle($event)"
+          aria-haspopup="menu" [attr.aria-expanded]="menu.menuOpen()" (click)="menu.toggle($event)"
           aria-label="Trail actions"
         >
           &#8942;

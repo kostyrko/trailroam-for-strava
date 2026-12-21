@@ -1,3 +1,6 @@
+import { ListboxTriggerDirective } from '../shared/listbox-trigger.directive';
+import { formDialogs } from '../shared/dialog-dismissal';
+import { A11yModule } from '@angular/cdk/a11y';
 import {
   Component,
   computed,
@@ -207,6 +210,8 @@ function routeStatusLabel(status: string): string {
 @Component({
   selector: 'app-activities-page',
   imports: [
+    ListboxTriggerDirective,
+    A11yModule,
     LoadingSpinnerComponent,
     ActivityDetailPanelComponent,
     TrailDetailPanelComponent,
@@ -1506,12 +1511,12 @@ export class ActivitiesPageComponent {
       return;
     }
     const ref = this.dialog.open(EditActivityDialog, {
+      ...formDialogs.edit,
       data: {
         currentName: activity.name,
         currentSportType: activity.sportType,
         currentActivityStatus: activity.activityStatus ?? 'completed',
       },
-      disableClose: true,
     });
     const result = await ref.afterClosed().toPromise();
     if (!result) return;
@@ -1556,7 +1561,10 @@ export class ActivitiesPageComponent {
       suggestedNotes: place.notes,
       secondaryLabel: place.secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       return;
@@ -1660,8 +1668,8 @@ export class ActivitiesPageComponent {
     const isDuplicate = this.parserService.computeDuplicates(parsed, allActivities);
 
     const ref = this.dialog.open(ImportActivityDialog, {
+      ...formDialogs.import,
       data: { parsed, fileName: file.name, isDuplicate },
-      disableClose: true,
     });
 
     const result:
@@ -2179,13 +2187,13 @@ export class ActivitiesPageComponent {
 
     const { CreateTrailDialog } = await import('./create-trail-dialog.component');
     const ref = this.dialog.open(CreateTrailDialog, {
+      ...formDialogs.trail,
       data: {
         activities: selected,
         allActivities: all,
         suggestedName:
           (selected[0]?.name?.split(' ').slice(0, 2).join(' ') ?? 'New') + ' Adventure',
       },
-      disableClose: true,
     });
     const result: { name: string; activityIds: string[] } | undefined = await ref
       .afterClosed()
@@ -2221,13 +2229,13 @@ export class ActivitiesPageComponent {
 
     const { CreateTrailDialog } = await import('./create-trail-dialog.component');
     const ref = this.dialog.open(CreateTrailDialog, {
+      ...formDialogs.trail,
       data: {
         activities: memberActivities,
         allActivities: all,
         suggestedName: trail.name,
         trail,
       },
-      disableClose: true,
     });
     const result: { name: string; activityIds: string[]; trailId?: string } | undefined = await ref
       .afterClosed()

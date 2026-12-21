@@ -5,9 +5,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'app-stat-tile',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './stat-tile.component.scss',
   template: `
-    <span [class]="valueClass()">{{ value() }}{{ unit() ? ' ' + unit() : '' }}</span>
-    <span [class]="labelClass()">{{ label() }}</span>
+    <span class="value" [class]="valueClass()">{{ value() }}{{ unit() ? ' ' + unit() : '' }}</span>
+    <span class="label" [class]="labelClass()">{{ label() }}</span>
   `,
 })
 export class StatTileComponent {

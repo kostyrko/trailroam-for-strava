@@ -22,7 +22,7 @@
 .map-search__box {
   align-items: center;
   background: $bg-search-box;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   color: $text-secondary;
   display: flex;
@@ -100,7 +100,7 @@
 
 .map-search__recent-title {
   color: $text-secondary;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   margin: 0 4px 4px;
@@ -169,7 +169,7 @@
 .map-search__selected {
   align-items: center;
   background: $bg-green-subtle;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 8px;
   color: $green-primary;
   display: flex;

@@ -1,4 +1,5 @@
 @use 'variables' as *;
+@use 'mixins' as *;
 
 .stats-grid {
   display: grid;
@@ -35,16 +36,6 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-}
-
-.stat-card__value {
-  color: $text-primary;
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .stat-card--with-tooltip {
@@ -92,15 +83,6 @@
   &:hover {
     color: $text-secondary;
   }
-}
-
-.stat-card__label {
-  color: $text-secondary;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
 @media (max-width: 900px) {

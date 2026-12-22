@@ -1,40 +1,32 @@
-# TrailRoam for Strava — Privacy Policy
+# TrailRoam for Strava privacy policy
 
-**Last updated:** June 2026
+Updated December 22, 2026 for version 2.0.0
 
-## Data collection
+## What TrailRoam stores
 
-TrailRoam for Strava does **not** collect, store, or transmit any personal data. The extension has no accounts, no backend servers, and no analytics.
+TrailRoam stores your activity library, GPS tracks, recorded metrics, trails, planned routes, saved places, sync history and preferences in your browser profile. Recent searches also stay in browser storage. TrailRoam has no cloud account, backend, advertising or analytics. The developer does not receive a copy of your activity library.
 
-## Local storage
+## When information leaves your browser
 
-All data — imported Strava activities, GPS routes, and app settings — is stored **only in your browser's IndexedDB** using Dexie.js. This data never leaves your device unless you explicitly export it (e.g., GPX download or JSON backup).
+Your browser connects directly to the services below. These providers receive your IP address and the information needed for each request. A route or selected point can reveal sensitive locations, including your home. The providers apply their own privacy and retention practices.
 
-You can inspect stored data at any time by opening Chrome DevTools (F12) → Application → IndexedDB → `trailroam_for_strava`.
+| Feature | What the service receives |
+|---|---|
+| Strava sync and resync | Strava receives authenticated requests for activity lists and recorded data, including activity IDs. TrailRoam uses your signed-in browser session to download activities and routes. You never enter your Strava password into TrailRoam. |
+| Maps | OpenFreeMap, OpenTopoMap, VersaTiles or Esri receive map resource and tile requests for the area and zoom level shown. These requests can reveal the area you view. TrailRoam draws your activity tracks locally. |
+| Strava heatmap | Checking availability and displaying the overlay requests tiles from Strava. TrailRoam reads Strava heatmap cookies and installs a browser rule that sends them to Strava for heatmap images. |
+| Place search and naming | Photon (Komoot) receives place-name queries as you type. When you select a map point to save a place, TrailRoam can send its coordinates to Photon to suggest a name. Typing a recognized coordinate pair into search is handled locally. |
+| Follow trails | BRouter receives waypoint coordinates and the routing profile to calculate paths when you draw or edit routes. Turn off **Follow trails** for straight lines. |
+| Fetch missing elevation | When you draw, edit or save a planned route without complete elevations, TrailRoam sends route coordinates to Open-Meteo to look up terrain heights. This can include points along an imported route you edit. This option is on by default and is independent of **Follow trails**. |
 
-## Network requests
+To avoid both route-planning lookups, turn off **Follow trails** and **Fetch missing elevation** in Create Route before drawing or editing. Your elevation preference is remembered in this browser. Existing elevations that still match the route are kept. Map requests still occur when you view the map.
 
-The extension makes only the following network requests:
+## Your controls
 
-1. **Strava API calls** — When you initiate a sync, the extension fetches activity metadata and GPS route data from `strava.com` via your logged-in browser session. These calls are same-origin (the content script runs on `strava.com`).
-2. **Map tile requests** — The map uses OpenFreeMap as the default basemap. Tile requests are sent to `tiles.openfreemap.org` to render the map background. No route or activity data is included in these requests.
-3. **Nothing else** — No telemetry, no analytics, no third-party services.
+- In **Settings**, use **Backup** to download a local copy. Backups and exported tracks can contain location history. Keep them private and delete downloaded copies separately.
+- **Clear synced local data** removes activities, recorded routes and sync history from this browser. It leaves Strava originals, saved places, planned routes, trails and settings intact.
+- To inspect the local database, open Chrome DevTools → Application → IndexedDB → `trailroam_for_strava`. Removing the extension removes its local storage. Back up anything you want to keep first.
 
-## Data deletion
+## Questions
 
-You can delete all synced data at any time from the extension's Settings page (**Clear synced local data**). This removes all activities, routes, and sync state from your browser. Settings are retained unless you choose a full reset.
-
-## Third-party services
-
-| Service | Purpose | Data shared |
-|---|---|---|
-| Strava (strava.com) | Activity sync | Activity metadata and GPS routes (fetched same-origin via your browser session) |
-| OpenFreeMap (tiles.openfreemap.org) | Map tile rendering | None — only map tile coordinates |
-
-## Changes to this policy
-
-If this policy changes, the version will be updated at the top of this document.
-
-## Contact
-
-For questions about this privacy policy, open an issue on the [GitHub repository](https://github.com/trailroam/trailroam-for-strava).
+[Contact the developer through GitHub](https://github.com/kostyrko/trailroam-for-strava/issues). Issues are public. Omit private routes, backups and account details.

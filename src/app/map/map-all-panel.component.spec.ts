@@ -157,12 +157,14 @@ describe('MapAllPanelComponent', () => {
     const fixture = mount([], [makePlace('place:1', 'Kraków', '2026-06-01T00:00:00.000Z')]);
     const c = fixture.componentInstance as any;
     const place = c.places()[0];
-    const stopPropagation = vi.fn();
-
-    c.toggleMenu('place:1', { stopPropagation } as unknown as Event);
-    expect(c.openMenuId()).toBe('place:1');
+    const trigger = fixture.nativeElement.querySelector('.place-row__overflow') as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.place-dropdown')).toBeTruthy();
 
     c.onEditPlace(place, { stopPropagation: vi.fn() } as unknown as Event);
-    expect(c.openMenuId()).toBeNull();
+    fixture.nativeElement.querySelector('.place-dropdown-item').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.place-dropdown')).toBeNull();
   });
 });

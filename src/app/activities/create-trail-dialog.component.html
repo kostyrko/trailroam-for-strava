@@ -1,0 +1,145 @@
+@let editing = !!data.trail;
+<h2 id="trail-title">{{ editing ? 'Edit Trail' : 'Create Trail' }}</h2>
+<p class="subtitle">
+  @if (editing) {
+    Update trail name and activities
+  } @else {
+    Combine {{ activities().length }} activities into one trail
+  }
+</p>
+
+<!-- Trail name -->
+<div class="field-label">Trail name</div>
+<input
+  type="text"
+  [(ngModel)]="name"
+  (keydown.enter)="onSave()"
+  placeholder="Enter trail name"
+  maxlength="100"
+  aria-label="Trail name"
+/>
+<div class="char-count">{{ name.length }}/100</div>
+
+<!-- Summary stats -->
+<div class="summary-panel">
+  <div class="summary-stat">
+    <span class="summary-stat__value">{{ formatDistance(totalDistance()) }}</span>
+    <span class="summary-stat__label">Distance</span>
+  </div>
+  <div class="summary-stat">
+    <span class="summary-stat__value">{{ formatDuration(totalDuration()) }}</span>
+    <span class="summary-stat__label">Duration</span>
+  </div>
+  <div class="summary-stat">
+    <span class="summary-stat__value">{{ activities().length }}</span>
+    <span class="summary-stat__label">
+      {{ activities().length === 1 ? 'Activity' : 'Activities' }}
+    </span>
+  </div>
+</div>
+
+<!-- Selected activities -->
+<div class="activity-list">
+  @for (a of activities(); track a.id) {
+    <div class="activity-list-item">
+      <span class="activity-emoji-wrap" [style.background]="catBg(a)" [style.color]="catFg(a)">
+        <span>{{ sportTypeEmoji(a) }}</span>
+      </span>
+      <div class="activity-info">
+        <div class="activity-info__name">{{ a.name }}</div>
+        <div class="activity-info__meta">
+          {{ formatDate(a.startDate) }}
+          @if (a.distanceMeters) {
+            · {{ formatDistance(a.distanceMeters) }}
+          }
+          @if (a.movingTimeSeconds) {
+            · {{ formatDuration(a.movingTimeSeconds) }}
+          }
+        </div>
+      </div>
+      <button
+        class="btn-remove"
+        type="button"
+        (click)="onRemoveActivity(a.id)"
+        attr.aria-label="Remove {{ a.name }} from trail"
+        title="Remove"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+  }
+</div>
+
+<!-- Add more activities -->
+@if (data.allActivities && data.allActivities.length > 0) {
+  <button class="btn-add-more" [attr.aria-expanded]="pickerOpen()" type="button" (click)="pickerOpen.set(!pickerOpen())">
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+    Add more activities
+  </button>
+
+  <div class="picker-section" [style.display]="pickerOpen() ? '' : 'none'">
+    <div class="picker-search">
+      <input
+        type="text"
+        [(ngModel)]="pickerQuery"
+        placeholder="Search activities…"
+        aria-label="Search activities to add"
+      />
+    </div>
+    <div class="picker-list">
+      @let avail = availableActivities();
+      @if (avail.length === 0) {
+        <div class="picker-empty">
+          {{ pickerQuery() ? 'No matching activities' : 'All activities already selected' }}
+        </div>
+      }
+      @for (a of avail; track a.id) {
+        <button class="picker-item" type="button" (click)="onAddActivity(a)">
+          <span class="picker-item__emoji">{{ sportTypeEmoji(a) }}</span>
+          <span class="picker-item__name">{{ a.name }}</span>
+          <span class="picker-item__date">{{ formatDateShort(a.startDate) }}</span>
+        </button>
+      }
+    </div>
+  </div>
+}
+
+<!-- Footer -->
+<div class="actions">
+  <button class="btn btn-secondary" type="button" (click)="dismiss()">Cancel</button>
+  <button
+    class="btn btn-primary"
+    type="button"
+    (click)="onSave()"
+    [disabled]="!name.trim() || activities().length < 2"
+  >
+    {{ data.trail ? 'Save Changes' : 'Create Trail' }}
+  </button>
+</div>
+

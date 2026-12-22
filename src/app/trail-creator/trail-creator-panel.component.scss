@@ -1,0 +1,931 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+// The panel is a floating, draggable window. The `appDraggable` directive (applied by the host,
+// MapPage) positions it absolutely inside the map container, clamps it to that container and
+// keeps the map toolbar clear. It must sit above MapLibre controls (z-index 150), otherwise the
+// attribution control can intercept the Save button on short maps.
+:host {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 32px);
+  // Shrink on very narrow containers so the floating window still fits fully in view.
+  max-width: 100%;
+  position: absolute;
+  width: 356px;
+  z-index: 175;
+}
+
+// Collapsed: shrink the floating window to just the compact pill so it hugs the route instead of
+// leaving an invisible 320px box. The pill has no header, so `appDraggable`'s handle selector
+// matches nothing and the pill is not draggable — it only expands on click.
+:host(.trail-creator-collapsed) {
+  width: auto;
+}
+
+// While dragging the directive raises the panel above every map overlay ("bring to front") and
+// prevents text selection so the gesture feels like a native floating window.
+:host(.draggable--dragging) {
+  cursor: grabbing;
+  user-select: none;
+  z-index: 1000;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Shell
+// ─────────────────────────────────────────────────────────────────────
+.creator-panel {
+  background: $bg-white;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px $shadow-dropdown;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 14px 12px;
+
+  // Collapsed state: render only the compact pill. Padding collapses so the pill
+  // sits tight against the panel's own edge; align it to the right edge so it hugs
+  // the map's right side rather than stretching across the panel width.
+  &--collapsed {
+    align-items: flex-end;
+    gap: 0;
+    padding: 6px;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Compact distance pill — the collapsed form of the panel.
+// ─────────────────────────────────────────────────────────────────────
+.creator-pill {
+  align-items: center;
+  background: $bg-green-subtle;
+  border: 1px solid $border-primary;
+  border-radius: 999px;
+  color: $green-medium;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+
+  &:hover {
+    background: $bg-green-light;
+  }
+
+  @include focus-green;
+}
+
+.creator-pill__value {
+  color: $text-primary;
+  font-variant-numeric: tabular-nums;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Draw-time routing controls
+// ─────────────────────────────────────────────────────────────────────
+.creator-routing {
+  align-items: center;
+  background: $bg-green-subtle;
+  border: 1px solid $border-primary;
+  border-radius: 10px;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 6px 10px;
+}
+
+.creator-routing__main {
+  align-items: center;
+  display: flex;
+  gap: 9px;
+  min-width: 0;
+}
+
+.creator-routing__icon {
+  align-items: center;
+  color: $green-medium;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.creator-routing__label {
+  color: $text-primary;
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.creator-routing__limits > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.creator-routing__hint {
+  color: $text-secondary;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin: 2px 0 0;
+}
+
+.creator-switch {
+  cursor: pointer;
+  flex: 0 0 auto;
+  line-height: 0;
+  position: relative;
+
+  input {
+    height: 1px;
+    opacity: 0;
+    position: absolute;
+    width: 1px;
+
+    &:focus-visible + .creator-switch__track {
+      box-shadow: 0 0 0 3px $focus-input-ring;
+    }
+
+    &:checked + .creator-switch__track {
+      background: $green-primary;
+
+      &::after {
+        transform: translateX(16px);
+      }
+    }
+
+    &:disabled + .creator-switch__track {
+      background: $border-table;
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+  }
+}
+
+.creator-switch__track {
+  background: $text-muted-lighter;
+  border-radius: 999px;
+  display: inline-block;
+  height: 20px;
+  transition: background 150ms ease;
+  width: 36px;
+
+  &::after {
+    background: $bg-white;
+    border-radius: 50%;
+    box-shadow: 0 1px 2px $shadow-dropdown;
+    content: '';
+    display: block;
+    height: 16px;
+    margin: 2px;
+    transition: transform 150ms ease;
+    width: 16px;
+  }
+}
+
+.creator-routing-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.creator-route-options {
+  border-top: 1px solid $border-table;
+  padding-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 16px;
+
+  .creator-routing__hint {
+    grid-column: 1 / -1;
+  }
+}
+
+.creator-route-option {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+
+  .creator-routing__label {
+    text-wrap: balance;
+    line-height: 1.15;
+  }
+}
+
+.creator-route-points {
+  border-top: 1px solid $border-table;
+  padding-top: 6px;
+}
+
+.creator-route-points__header {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+
+  h4 {
+    color: $text-primary;
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    margin: 0;
+    text-transform: uppercase;
+  }
+
+  p {
+    color: $text-secondary;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    margin: 3px 0 0;
+  }
+}
+
+.creator-route-points__add-edit,
+.creator-route-points__add {
+  background: $bg-white;
+  border: 1px solid $border-primary;
+  border-radius: 6px;
+  color: $green-medium;
+  cursor: pointer;
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 6px 8px;
+
+  &:hover:not(:disabled) {
+    background: $bg-green-subtle;
+  }
+
+  &--active,
+  &--active:hover:not(:disabled) {
+    background: $green-primary;
+    color: $text-on-primary;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+.creator-route-points__hint {
+  color: $green-primary;
+  font-size: 0.75rem;
+  font-weight: 500;
+  margin-left: 6px;
+}
+
+.creator-route-points:not([open]) .creator-route-points__hint {
+  display: none;
+}
+
+.creator-route-points__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 4px 0 0;
+  // Three rows on short screens, up to nine when the map has room.
+  max-height: clamp(88px, 100dvh - 680px, 268px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+
+  // An explicit width keeps the track visible on Chromium with overlay scrollbars.
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: $bg-green-light;
+    border-radius: 4px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: $green-pagination;
+    border: 1px solid $bg-green-light;
+    border-radius: 4px;
+  }
+
+  li {
+    align-items: center;
+    border-radius: 5px;
+    color: $text-primary;
+    display: flex;
+    font-size: 0.75rem;
+    justify-content: space-between;
+    min-height: 28px;
+    padding: 0 3px 0 8px;
+
+    &:nth-child(even) {
+      background: $bg-green-subtle;
+    }
+  }
+
+  small {
+    color: $text-secondary;
+    font-size: 0.75rem;
+  }
+
+  button {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    color: $text-secondary;
+    cursor: pointer;
+    display: inline-flex;
+    justify-content: center;
+    min-height: 26px;
+    min-width: 26px;
+
+    &:hover {
+      background: $bg-white;
+      color: $text-danger;
+    }
+  }
+}
+
+.creator-route-points__end-action {
+  align-items: center;
+  display: inline-flex;
+  gap: 3px;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Header
+// ─────────────────────────────────────────────────────────────────────
+// The header doubles as the floating window's drag handle: grab cursor + `touch-action: none`
+// so touch drags start instead of scrolling. `appDraggable` only starts drags from here.
+// Three-column grid (1fr auto 1fr) so the title is horizontally centered while the close button
+// stays pinned to the right edge — the empty left track mirrors the button's track width.
+.creator-panel__header {
+  align-items: center;
+  cursor: grab;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  touch-action: none;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+:host(.draggable--dragging) .creator-panel__header {
+  cursor: grabbing;
+}
+
+.creator-panel__title {
+  color: $text-primary;
+  font-size: 1rem;
+  font-weight: 700;
+  grid-column: 2;
+  line-height: 1.3;
+  margin: 0;
+  text-align: center;
+}
+
+.creator-panel__header-actions {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.creator-panel__header-actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+}
+
+// Ghost icon button — 32px visual, but the hit area satisfies the 44px touch minimum via padding.
+.creator-icon-btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+  width: 44px;
+
+  &:hover {
+    background: $bg-green-light;
+    color: $text-primary;
+  }
+
+  @include focus-green;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Empty / onboarding state
+// ─────────────────────────────────────────────────────────────────────
+.creator-empty {
+  @include insight-card;
+  align-items: flex-start;
+  background: $bg-green-subtle;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.creator-empty__icon {
+  align-items: center;
+  background: $bg-white;
+  border: 1px solid $border-primary;
+  border-radius: 999px;
+  color: $green-primary;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+.creator-empty__instruction {
+  color: $text-primary;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.creator-empty__tips {
+  color: $text-secondary;
+  font-size: 0.8125rem;
+
+  & > summary {
+    color: $green-medium;
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
+    padding: 2px 0;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::before {
+      content: '▸\00a0';
+    }
+  }
+
+  &[open] > summary::before {
+    content: '▾\00a0';
+  }
+
+  ul {
+    line-height: 1.5;
+    margin: 6px 0 0;
+    padding-left: 16px;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Live stats dashboard
+// ─────────────────────────────────────────────────────────────────────
+.creator-stats {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.creator-stat {
+  @include insight-card;
+  padding: 6px 10px;
+}
+
+.creator-stat__label {
+  @include insight-card__label;
+}
+
+.creator-stat__value {
+  @include insight-card__value;
+  font-variant-numeric: tabular-nums;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Contextual actions row (Undo / Clear) — shown only while drawing.
+// ─────────────────────────────────────────────────────────────────────
+.creator-context-actions {
+  display: flex;
+  gap: 6px;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Form (revealed when ready to save)
+// ─────────────────────────────────────────────────────────────────────
+.creator-options,
+.creator-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.creator-options > :only-child {
+  grid-column: 1 / -1;
+}
+.creator-options > *,
+.creator-select-wrap,
+.creator-field {
+  min-width: 0;
+}
+
+.creator-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.creator-label {
+  color: $green-medium;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.creator-input-wrap {
+  position: relative;
+}
+
+.creator-input {
+  border: 1px solid $border-control;
+  border-radius: 10px;
+  box-sizing: border-box;
+  color: $text-primary;
+  font: inherit;
+  font-size: 0.875rem;
+  height: 36px;
+  line-height: 1.4;
+  padding: 0 8px;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+  width: 100%;
+
+  &::placeholder {
+    color: $text-muted;
+  }
+
+  &:focus {
+    border-color: $green-primary;
+    box-shadow: 0 0 0 3px $focus-input-ring;
+    outline: 0;
+  }
+}
+
+.creator-input--error {
+  border-color: $text-danger;
+
+  &:focus {
+    border-color: $text-danger;
+    box-shadow: 0 0 0 3px $focus-error-ring;
+  }
+}
+
+// type="date" input — keep the same chrome as text inputs and shrink the trigger glyph.
+.creator-input--date {
+  padding-right: 12px;
+}
+
+.creator-chars {
+  display: none;
+  color: $text-muted-lighter;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.creator-chars--warn {
+  color: $text-danger;
+}
+
+.creator-error {
+  color: $text-danger;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.creator-select-wrap {
+  align-items: center;
+  display: flex;
+  position: relative;
+
+  > app-icon,
+  > .creator-select-emoji {
+    pointer-events: none;
+    position: absolute;
+  }
+
+  > app-icon {
+    color: $text-muted-lighter;
+    right: 10px;
+  }
+}
+
+.creator-select-emoji {
+  font-size: 1rem;
+  left: 10px;
+  line-height: 1;
+
+  + .creator-select {
+    padding-left: 36px;
+  }
+}
+
+.creator-select {
+  appearance: none;
+  background: transparent;
+  border: 1px solid $border-control;
+  border-radius: 10px;
+  box-sizing: border-box;
+  color: $text-primary;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  height: 36px;
+  min-width: 0;
+  padding: 0 24px 0 10px;
+  width: 100%;
+
+  &:focus {
+    border-color: $green-primary;
+    box-shadow: 0 0 0 3px $focus-input-ring;
+    outline: 0;
+  }
+}
+
+.creator-select-wrap--disabled {
+  background: $bg-green-soft;
+  opacity: 0.7;
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Save action and validation feedback.
+// ─────────────────────────────────────────────────────────────────────
+.creator-panel__footer {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.creator-submit-wrap {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+  min-width: 0;
+}
+
+.creator-submit-help {
+  color: $text-secondary;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  margin: 0;
+  text-align: right;
+}
+
+// Action buttons — shared base. Three tiers: ghost (contextual), secondary (Cancel),
+// primary (Save, via .creator-submit below).
+.creator-action {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: $green-medium;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  position: relative;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: $bg-green-light;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+
+  @include focus-green;
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+
+    // The contextual actions row sits at the panel's left edge, so the mixin's left-anchored
+    // tooltip would be clipped by the panel boundary. Anchor it to the right instead.
+    &::after {
+      left: calc(100% + 8px);
+      right: auto;
+    }
+  }
+}
+
+.creator-action--ghost {
+  // Match the footer's touch-friendly minimum by giving icon+label buttons enough vertical room.
+  min-height: 40px;
+  padding: 0 10px;
+}
+
+.creator-action--secondary {
+  background: $bg-white;
+  border-color: $border-control;
+  color: $green-medium;
+
+  &:hover:not(:disabled) {
+    background: $bg-green-light;
+    border-color: $border-control;
+  }
+}
+
+.creator-submit {
+  @include btn-footer-primary;
+  background: $green-bright;
+  border-color: $green-bright;
+  color: $text-on-primary;
+  flex: 1;
+  justify-content: center;
+
+  &:hover:not(:disabled) {
+    background: $green-bright-hover;
+    border-color: $green-bright-hover;
+  }
+
+  &:disabled {
+    background: $border-chip;
+    border-color: $border-chip;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+.creator-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+  // Keep the 2px focus outline and its 2px offset inside the scrollable area.
+  padding: 2px 4px 4px;
+  margin-bottom: -2px;
+  overflow-y: auto;
+}
+
+.creator-body > * {
+  flex-shrink: 0;
+}
+
+.creator-panel__header,
+.creator-panel__footer {
+  flex-shrink: 0;
+}
+
+.creator-warning {
+  color: $text-danger;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.creator-panel__footer {
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid $border-table;
+}
+
+button.creator-submit-help {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: $green-primary;
+  text-decoration: underline;
+  padding: 2px;
+}
+
+summary {
+  color: $green-medium;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.creator-route-points__header {
+  margin-top: 6px;
+}
+
+.creator-route-points__list .creator-point-link {
+  color: $green-primary;
+  justify-content: flex-start;
+  flex: 1;
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+}
+
+.creator-panel__header-actions .creator-icon-btn {
+  font-size: 20px;
+  width: 34px;
+  height: 34px;
+}
+
+.creator-redo-icon {
+  transform: scaleX(-1);
+}
+.creator-route-points {
+  position: relative;
+}
+.creator-elevation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: $green-medium;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  span {
+    margin-left: auto;
+    text-decoration: underline;
+  }
+}
+.creator-context-actions {
+  justify-content: space-between;
+}
+.creator-body > * {
+  min-width: 0;
+}
+.creator-submit-help {
+  text-align: left;
+}
+.creator-submit {
+  min-height: 38px;
+}
+@media (max-height: 800px) {
+  :host {
+    max-height: calc(100% - 16px);
+  }
+  .creator-panel:not(.creator-panel--collapsed) {
+    padding-block: 4px 6px;
+  }
+  .creator-panel__footer {
+    padding-top: 3px;
+  }
+  .creator-action {
+    min-height: 36px;
+  }
+  .creator-panel,
+  .creator-body {
+    gap: 4px;
+  }
+  .creator-stat {
+    padding: 4px 8px;
+  }
+  .creator-route-points__header p {
+    display: none;
+  }
+  .creator-route-points__header {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    margin: 0;
+  }
+  .creator-route-points__list {
+    margin-top: 8px;
+  }
+}
+
+
+@media (max-height: 700px) {
+  .creator-route-options {
+    padding-top: 3px;
+  }
+
+  // A complete elevation profile needs no lookup. Keep the description for screen readers.
+  .creator-route-options .heights-available {
+    display: none;
+  }
+
+  .creator-panel__footer {
+    margin-top: 0;
+  }
+}

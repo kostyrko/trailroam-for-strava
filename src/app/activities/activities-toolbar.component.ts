@@ -1,3 +1,4 @@
+import { ListboxTriggerDirective } from '../shared/listbox-trigger.directive';
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
 import { DateRangePickerComponent } from '../shared/date-range-picker.component';
@@ -11,7 +12,7 @@ import type { ActivityCategory } from '../storage/storage.models';
 @Component({
   selector: 'app-activities-toolbar',
   standalone: true,
-  imports: [IconComponent, DateRangePickerComponent],
+  imports: [ListboxTriggerDirective, IconComponent, DateRangePickerComponent],
   templateUrl: './activities-toolbar.component.html',
   styleUrl: './activities-toolbar.component.scss',
 })

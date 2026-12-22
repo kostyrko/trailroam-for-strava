@@ -49,9 +49,7 @@
   color: $text-primary;
   margin: 0;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .tdp-header__badge {
@@ -83,9 +81,7 @@
 .tdp-header__dates {
   flex-shrink: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 // ── 3-dot menu ───────────────────────────────────────────────────────
@@ -161,7 +157,7 @@
 
 .tdp-speed-legend span {
   color: $text-secondary;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -339,9 +335,7 @@
   font-size: 0.875rem;
   font-weight: 600;
   color: $text-primary;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .tdp-timeline__metrics {
@@ -389,20 +383,6 @@
   flex-direction: column;
   gap: 2px;
   padding: 14px 16px;
-}
-
-.tdp-insight-card__label {
-  color: $text-secondary;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.tdp-insight-card__value {
-  color: $text-primary;
-  font-size: 1rem;
-  font-weight: 700;
 }
 
 // ── Footer ───────────────────────────────────────────────────────────

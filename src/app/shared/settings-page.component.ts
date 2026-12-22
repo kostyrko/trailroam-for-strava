@@ -7,6 +7,8 @@ import { SyncHistoryService } from '../storage/sync-history.service';
 import { TRAILROAM_DATABASE, TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from './data-refresh.service';
 import { DATABASE_SCHEMA_VERSION } from '../storage/storage.models';
+import { ExtensionBridgeService } from '../extension/extension-bridge.service';
+import { formatDateWithTime } from './formatters';
 
 @Component({
   imports: [IconComponent],
@@ -20,6 +22,7 @@ export class SettingsPage {
   private readonly toastService = inject(ToastService);
   private readonly syncHistoryService = inject(SyncHistoryService);
   private readonly database = inject(TRAILROAM_DATABASE);
+  private readonly bridge = inject(ExtensionBridgeService);
 
   protected readonly dbVersion = this.database.verno;
   protected readonly latestDbVersion = DATABASE_SCHEMA_VERSION;
@@ -59,23 +62,15 @@ export class SettingsPage {
     } catch {}
   }
 
-  protected formatDate(iso: string): string {
-    const d = new Date(iso);
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  }
+  protected readonly formatDate = (iso: string): string =>
+    formatDateWithTime(iso, { localeDateTime: true });
 
   protected syncNewActivities(): void {
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
   }
 
   protected syncMissingRoutes(): void {
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSyncMissing=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSyncMissing=true');
   }
 
   protected async clearSyncHistory(): Promise<void> {
@@ -198,7 +193,7 @@ export class SettingsPage {
   protected async clearAndResync(): Promise<void> {
     const confirmed = await this.confirmService.confirm({
       title: 'Clear and re-sync',
-      message: 'This will delete locally synced activities and route data, then import them again from Strava. Your settings will be kept.',
+      message: 'This clears all local activities and routes. Sync can only restore activities on Strava. Back up your data first. Your settings will be kept.',
       confirmLabel: 'Clear and re-sync',
       danger: true,
     });
@@ -216,10 +211,7 @@ export class SettingsPage {
       ]);
       this.clearLocalDataStatus.set('Opening Strava to sync...');
       this.dataRefresh.startSync('Syncing...');
-      const c = (globalThis as any).chrome;
-      if (c?.tabs?.create) {
-        c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-      }
+      this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
     } finally {
       this.isClearingLocalData.set(false);
     }

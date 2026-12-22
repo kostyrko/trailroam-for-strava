@@ -1,0 +1,75 @@
+<article class="planned-card" aria-label="Planned route details">
+  <div class="planned-card-header">
+    <div class="planned-card-header-left">
+      <span class="planned-card-badge">Planned</span>
+      <h2 class="planned-card-title" [title]="route().name">{{ route().name }}</h2>
+    </div>
+    <button
+      class="planned-card-icon-btn"
+      type="button"
+      (click)="close.emit()"
+      aria-label="Close planned route details"
+    >
+      <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+    </button>
+  </div>
+
+  <div class="planned-card-meta">
+    <span class="meta-item">
+      <span class="meta-emoji">{{ sportTypeEmojiFromString(route().sportType) }}</span>
+      <span class="meta-text">{{ formatSportType(route().sportType) }}</span>
+    </span>
+    <span class="meta-item">
+      <app-icon name="calendar" [size]="14" strokeWidth="2" [class]="'meta-icon'"></app-icon>
+      <span class="meta-text">{{ formatDate(route().createdAt) }}</span>
+    </span>
+  </div>
+
+  <div class="planned-card-stats">
+    <app-stat-tile class="stat-block" [value]="formatDistance(route().distanceMeters)" label="Distance" valueClass="stat-value" labelClass="stat-label" />
+    <app-stat-tile class="stat-block" [value]="route().pointCount + ''" label="Points" valueClass="stat-value" labelClass="stat-label" />
+  </div>
+
+  <div class="planned-card-footer">
+    <button
+      class="planned-card-btn planned-card-btn--outline"
+      type="button"
+      (click)="onDownloadGpx()"
+    >
+      <app-icon name="download" [size]="16" strokeWidth="2"></app-icon>
+      Export GPX
+    </button>
+    <div class="planned-card-actions">
+      <button
+        class="planned-card-btn planned-card-btn--danger"
+        type="button"
+        (click)="onDelete()"
+      >
+        <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
+        Delete
+      </button>
+      <div class="planned-card-menu" appOverflowMenu #m="appOverflowMenu">
+        <button
+          class="planned-card-icon-btn planned-card-menu-trigger"
+          type="button"
+          (click)="m.toggle($event)"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="m.menuOpen()"
+          aria-label="More actions"
+        >
+          <app-icon name="more-horizontal" [size]="20" strokeWidth="2"></app-icon>
+        </button>
+        @if (m.menuOpen()) {
+          <ul class="planned-card-dropdown" role="menu" (click)="$event.stopPropagation()">
+            <li role="none">
+              <button class="planned-card-dropdown-item" role="menuitem" (click)="onEdit(m)">
+                <app-icon name="pencil" [size]="16" strokeWidth="2" [class]="'dd-icon'"></app-icon>
+                Edit (soon)
+              </button>
+            </li>
+          </ul>
+        }
+      </div>
+    </div>
+  </div>
+</article>

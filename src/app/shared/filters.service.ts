@@ -14,13 +14,13 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
 
 export const CATEGORY_COLORS: Record<string, string> = {
   ride: '#1f6f50',
-  run: '#2d7fb8',
-  walk: '#b87a2d',
+  run: '#185c89',
+  walk: '#905614',
   hike: '#8b5e3c',
-  water: '#3c9bb8',
-  paddling: '#3ca8a8',
-  winter: '#8ba8c8',
-  other: '#63746a',
+  water: '#125975',
+  paddling: '#12615e',
+  winter: '#375978',
+  other: '#475c50',
 };
 
 function parseDateParam(value: string | undefined | null): string | null {

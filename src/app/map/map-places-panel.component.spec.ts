@@ -68,7 +68,7 @@ describe('MapPlacesPanelComponent', () => {
     expect(emitted).toHaveBeenCalledWith(place);
   });
 
-  it('emits editPlace from the overflow menu and closes the menu', () => {
+  it('emits editPlace from the overflow menu', () => {
     const fixture = TestBed.createComponent(MapPlacesPanelComponent);
     fixture.detectChanges();
     const c = fixture.componentInstance as any;
@@ -76,14 +76,12 @@ describe('MapPlacesPanelComponent', () => {
     const emitted = vi.fn();
     c.editPlace.subscribe(emitted);
     const stopPropagation = vi.fn();
-    c.openMenuId.set('p1');
     c.onEditPlace(place, { stopPropagation } as unknown as Event);
     expect(emitted).toHaveBeenCalledWith(place);
     expect(stopPropagation).toHaveBeenCalled();
-    expect(c.openMenuId()).toBeNull();
   });
 
-  it('emits removePlace from the overflow menu and closes the menu', () => {
+  it('emits removePlace from the overflow menu', () => {
     const fixture = TestBed.createComponent(MapPlacesPanelComponent);
     fixture.detectChanges();
     const c = fixture.componentInstance as any;
@@ -91,50 +89,47 @@ describe('MapPlacesPanelComponent', () => {
     const emitted = vi.fn();
     c.removePlace.subscribe(emitted);
     const stopPropagation = vi.fn();
-    c.openMenuId.set('p1');
     c.onRemovePlace(place, { stopPropagation } as unknown as Event);
     expect(emitted).toHaveBeenCalledWith(place);
     expect(stopPropagation).toHaveBeenCalled();
-    expect(c.openMenuId()).toBeNull();
   });
 
   it('toggles the overflow menu open/closed for a place', () => {
     const fixture = TestBed.createComponent(MapPlacesPanelComponent);
+    fixture.componentRef.setInput('places', [makePlace('p1', 'Kraków')]);
     fixture.detectChanges();
-    const c = fixture.componentInstance as any;
-    const place = makePlace('p1', 'Kraków');
-    const stopPropagation = vi.fn();
-    c.toggleMenu(place, { stopPropagation } as unknown as Event);
-    expect(c.openMenuId()).toBe('p1');
-    c.toggleMenu(place, { stopPropagation } as unknown as Event);
-    expect(c.openMenuId()).toBeNull();
+    const trigger = fixture.nativeElement.querySelector('.place-row__overflow') as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.place-dropdown')).toBeTruthy();
+    trigger.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.place-dropdown')).toBeNull();
   });
 
   it('does not close the menu when the document click lands inside .place-row__menu (regression)', async () => {
     const fixture = TestBed.createComponent(MapPlacesPanelComponent);
     fixture.componentRef.setInput('places', [makePlace('p1', 'Kraków')]);
     fixture.detectChanges();
-    const c = fixture.componentInstance as any;
-
     // Open the menu via the trigger button.
     const trigger = fixture.nativeElement.querySelector('.place-row__overflow');
     expect(trigger).toBeTruthy();
     trigger.click();
     fixture.detectChanges();
-    expect(c.openMenuId()).toBe('p1');
+    expect(fixture.nativeElement.querySelector('.place-dropdown')).toBeTruthy();
 
     // A document click whose target is inside .place-row__menu must NOT close it.
     const docClick = new MouseEvent('click', { bubbles: true });
     Object.defineProperty(docClick, 'target', { value: trigger });
     document.dispatchEvent(docClick);
     fixture.detectChanges();
-    expect(c.openMenuId()).toBe('p1');
+    expect(fixture.nativeElement.querySelector('.place-dropdown')).toBeTruthy();
 
     // A document click elsewhere closes it.
     const outsideClick = new MouseEvent('click', { bubbles: true });
     Object.defineProperty(outsideClick, 'target', { value: document.body });
     document.dispatchEvent(outsideClick);
     fixture.detectChanges();
-    expect(c.openMenuId()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.place-dropdown')).toBeNull();
   });
 });

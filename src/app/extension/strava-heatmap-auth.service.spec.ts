@@ -66,6 +66,7 @@ describe('StravaHeatmapAuthService', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     globalThis.fetch = originalFetch;
     // Ensure any chrome mock left over by a test is cleared (defensive; tests
     // call restore() themselves, but a throw before restore would leak).
@@ -99,7 +100,9 @@ describe('StravaHeatmapAuthService', () => {
       .fn()
       .mockResolvedValue({ ok: true, status: 200, type: 'basic' }) as unknown as typeof fetch;
 
+    const log = vi.spyOn(console, 'log');
     await expect(service.ensureAuth()).resolves.toBe('ready');
+    expect(log).not.toHaveBeenCalled();
     expect(service.authState()).toBe('ready');
 
     expect(mock.declarativeNetRequest.updateDynamicRules).toHaveBeenCalledTimes(1);

@@ -1,6 +1,8 @@
-import { Component, input, Output, EventEmitter, computed, signal } from '@angular/core';
+import { Component, input, model, Output, EventEmitter, computed, signal } from '@angular/core';
+import { OverlayModule } from '@angular/cdk/overlay';
 import { IconComponent } from '../shared/icon.component';
 import { TrailListItemComponent } from './trail-list-item.component';
+import { matchesMapSource, type MapSource } from './map-source-filter';
 import { type MapRouteFeature } from './mock-routes';
 import { mapSportTypeToCategory } from '../shared/activity-category';
 import { formatDistance, formatDuration, formatDateShort } from '../shared/formatters';
@@ -30,7 +32,7 @@ export type MergedActivityItem =
 @Component({
   selector: 'app-map-activity-panel',
   standalone: true,
-  imports: [IconComponent, TrailListItemComponent],
+  imports: [IconComponent, TrailListItemComponent, OverlayModule],
   templateUrl: './map-activity-panel.component.html',
   styleUrl: './map-activity-panel.component.scss',
 })
@@ -52,16 +54,39 @@ export class MapActivityPanelComponent {
   @Output() visibleOnMapChange = new EventEmitter<boolean>();
   @Output() panelExpandedChange = new EventEmitter<boolean>();
   @Output() downloadPanelGpx = new EventEmitter<MapRouteFeature[]>();
-  @Output() sourceFilterChange = new EventEmitter<Set<'strava' | 'imported' | 'planned'>>();
+  /** Emitted when the user deletes a planned route from the list. */
+  @Output() deleteRoute = new EventEmitter<MapRouteFeature>();
+  /** Emitted when the user chooses "Edit route" for a planned route from the list. */
+  @Output() editRoute = new EventEmitter<MapRouteFeature>();
 
   protected readonly searchQuery = signal('');
   protected readonly visibleOnMap = signal(false);
   protected readonly sortBy = signal<PanelSort>('newest');
-  protected readonly sourceFilter = signal<Set<'strava' | 'imported' | 'planned'>>(new Set());
+  readonly sourceFilter = model<Set<MapSource>>(new Set());
+  /** The planned route whose actions menu is currently open, or `null`. */
+  protected readonly menuOpenFor = signal<string | null>(null);
+
+  /** CDK connected-overlay positions: right-aligned under the ⋯ trigger, with an upward fallback. */
+  protected readonly menuPositions = [
+    {
+      originX: 'end' as const,
+      originY: 'bottom' as const,
+      overlayX: 'end' as const,
+      overlayY: 'top' as const,
+    },
+    {
+      originX: 'end' as const,
+      originY: 'top' as const,
+      overlayX: 'end' as const,
+      overlayY: 'bottom' as const,
+    },
+  ];
   protected readonly filtersExpanded = signal(
     localStorage.getItem('trailroam_map_filters_expanded') !== 'false',
   );
   private searchInputTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  private readonly activeBounds = computed(() => (this.visibleOnMap() ? this.viewBounds() : null));
 
   private routeIntersectsBounds(
     route: MapRouteFeature,
@@ -77,18 +102,10 @@ export class MapActivityPanelComponent {
     let list = this.routes();
     const srcFilter = this.sourceFilter();
     if (srcFilter.size > 0) {
-      list = list.filter((r) => {
-        const isStrava = r.activity.provider === 'strava';
-        const isPlanned = r.activity.activityStatus === 'planned';
-        return (
-          (srcFilter.has('strava') && isStrava) ||
-          (srcFilter.has('imported') && !isStrava && !isPlanned) ||
-          (srcFilter.has('planned') && isPlanned)
-        );
-      });
+      list = list.filter((route) => matchesMapSource(route, srcFilter, false));
     }
-    const bounds = this.viewBounds();
-    if (this.visibleOnMap() && bounds) {
+    const bounds = this.activeBounds();
+    if (bounds) {
       list = list.filter((r) => this.routeIntersectsBounds(r, bounds));
     }
     const query = this.searchQuery().toLowerCase().trim();
@@ -121,7 +138,15 @@ export class MapActivityPanelComponent {
    * All panel's sort behaviour.
    */
   protected readonly sortedItems = computed<MergedActivityItem[]>(() => {
-    const trailItems = this.trails().map((t) => ({
+    const bounds = this.activeBounds();
+    const sources = this.sourceFilter();
+    const candidates = sources.size === 0 || sources.has('trail') ? this.trails() : [];
+    const trails = bounds
+      ? candidates.filter((trail) =>
+          trail.memberActivities.some((route) => this.routeIntersectsBounds(route, bounds)),
+        )
+      : candidates;
+    const trailItems = trails.map((t) => ({
       kind: 'trail' as const,
       trailItem: t,
       ts: new Date(t.firstDate).getTime(),
@@ -163,16 +188,14 @@ export class MapActivityPanelComponent {
 
   public resetSourceFilter(): void {
     this.sourceFilter.set(new Set());
-    this.sourceFilterChange.emit(new Set());
   }
 
-  protected toggleSourceFilter(value: 'strava' | 'imported' | 'planned'): void {
+  protected toggleSourceFilter(value: MapSource): void {
     const s = this.sourceFilter();
     const next = new Set(s);
     if (next.has(value)) next.delete(value);
     else next.add(value);
     this.sourceFilter.set(next);
-    this.sourceFilterChange.emit(next);
   }
 
   protected toggleFiltersExpanded(): void {
@@ -183,6 +206,29 @@ export class MapActivityPanelComponent {
 
   protected selectActivity(route: MapRouteFeature): void {
     this.selectRoute.emit(route);
+  }
+
+  protected toggleMenu(event: MouseEvent, activityId: string): void {
+    event.stopPropagation();
+    this.menuOpenFor.update((v) => (v === activityId ? null : activityId));
+  }
+
+  protected closeMenu(): void {
+    this.menuOpenFor.set(null);
+  }
+
+  protected deleteActivity(event: MouseEvent, route: MapRouteFeature): void {
+    // Stop the click from bubbling to the row's select handler.
+    event.stopPropagation();
+    this.menuOpenFor.set(null);
+    this.deleteRoute.emit(route);
+  }
+
+  protected editActivity(event: MouseEvent, route: MapRouteFeature): void {
+    // Stop the click from bubbling to the row's select handler.
+    event.stopPropagation();
+    this.menuOpenFor.set(null);
+    this.editRoute.emit(route);
   }
 
   protected hoverActivity(route: MapRouteFeature): void {

@@ -1,3 +1,4 @@
+import { ListboxTriggerDirective } from '../shared/listbox-trigger.directive';
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
 import { DateRangePickerComponent } from '../shared/date-range-picker.component';
@@ -7,7 +8,7 @@ import type { ActivityCategory } from '../storage/storage.models';
 @Component({
   selector: 'app-map-filter-overlay',
   standalone: true,
-  imports: [IconComponent, DateRangePickerComponent],
+  imports: [ListboxTriggerDirective, IconComponent, DateRangePickerComponent],
   templateUrl: './map-filter-overlay.component.html',
   styleUrl: './map-filter-overlay.component.scss',
 })

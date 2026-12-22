@@ -1,6 +1,7 @@
-import { Component, input, output, computed, signal, inject, DestroyRef } from '@angular/core';
+import { Component, input, output, computed, signal } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
 import type { SavedPlaceRecord } from '../storage/storage.models';
+import { OverflowMenuDirective } from '../shared/overflow-menu.directive';
 
 /**
  * Presentational panel listing saved places. Mirrors the structure and styling of
@@ -14,7 +15,7 @@ import type { SavedPlaceRecord } from '../storage/storage.models';
 @Component({
   selector: 'app-map-places-panel',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, OverflowMenuDirective],
   host: { '[class.places-host--compact]': 'compact()' },
   templateUrl: './map-places-panel.component.html',
   styleUrl: './map-places-panel.component.scss',
@@ -38,23 +39,7 @@ export class MapPlacesPanelComponent {
   readonly panelExpandedChange = output<boolean>();
 
   protected readonly searchQuery = signal('');
-  /** Id of the place whose overflow menu is currently open (one menu at a time). */
-  protected readonly openMenuId = signal<string | null>(null);
   private searchInputTimeout: ReturnType<typeof setTimeout> | null = null;
-  private readonly destroyRef = inject(DestroyRef);
-
-  constructor() {
-    // Close the overflow menu on any click outside a row's menu, mirroring the activity-card
-    // pattern. Runs on the document so clicks elsewhere (e.g. the map) also dismiss it.
-    const handler = (e: MouseEvent): void => {
-      const target = e.target as HTMLElement;
-      if (!target?.closest('.place-row__menu') && !target?.closest('.place-dropdown')) {
-        this.openMenuId.set(null);
-      }
-    };
-    globalThis.addEventListener('click', handler);
-    this.destroyRef.onDestroy(() => globalThis.removeEventListener('click', handler));
-  }
 
   protected readonly filteredPlaces = computed(() => {
     const query = this.searchQuery().toLowerCase().trim();
@@ -88,20 +73,13 @@ export class MapPlacesPanelComponent {
     this.selectPlace.emit(place);
   }
 
-  protected toggleMenu(place: SavedPlaceRecord, event: Event): void {
-    event.stopPropagation();
-    this.openMenuId.update((id) => (id === place.id ? null : place.id));
-  }
-
   protected onEditPlace(place: SavedPlaceRecord, event: Event): void {
     event.stopPropagation();
-    this.openMenuId.set(null);
     this.editPlace.emit(place);
   }
 
   protected onRemovePlace(place: SavedPlaceRecord, event: Event): void {
     event.stopPropagation();
-    this.openMenuId.set(null);
     this.removePlace.emit(place);
   }
 }

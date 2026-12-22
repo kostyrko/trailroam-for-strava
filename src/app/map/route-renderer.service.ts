@@ -50,14 +50,22 @@ export class RouteRendererService {
    */
   private stageColors: Map<string, string> | null = null;
   private readonly categoryColorExpr = [
-    'match', ['get', 'category'],
-    'ride', '#1f6f50',
-    'run', '#2d7fb8',
-    'walk', '#b87a2d',
-    'hike', '#8b5e3c',
-    'water', '#3c9bb8',
-    'paddling', '#3ca8a8',
-    'winter', '#8ba8c8',
+    'match',
+    ['get', 'category'],
+    'ride',
+    '#1f6f50',
+    'run',
+    '#2d7fb8',
+    'walk',
+    '#b87a2d',
+    'hike',
+    '#8b5e3c',
+    'water',
+    '#3c9bb8',
+    'paddling',
+    '#3ca8a8',
+    'winter',
+    '#8ba8c8',
     '#63746a',
   ] as unknown as string;
   /**
@@ -66,9 +74,10 @@ export class RouteRendererService {
    * `stageColor` property render identically to the pre-T-139 category scheme.
    */
   private readonly lineColorExpr = [
-    'coalesce',
-    ['get', 'stageColor'],
-    this.categoryColorExpr,
+    'case',
+    ['==', ['get', 'isPlanned'], true],
+    '#e15759',
+    ['coalesce', ['get', 'stageColor'], this.categoryColorExpr],
   ] as unknown as string;
 
   init(map: MapLibreMap): void {
@@ -81,7 +90,9 @@ export class RouteRendererService {
     this.routesLookup = new Map(routes.map((r) => [r.activityId, r]));
 
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
 
     const existingSource = map.getSource(ROUTES_SOURCE_ID);
     if (existingSource) {
@@ -116,7 +127,7 @@ export class RouteRendererService {
       minzoom: LINE_MIN_ZOOM,
       paint: {
         'line-color': '#ffffff',
-        'line-opacity': [ 'case', [ '==', [ 'get', 'emphasis' ], 0 ], 0.15, 0.9 ],
+        'line-opacity': ['case', ['==', ['get', 'emphasis'], 0], 0.15, 0.9],
         'line-width': 7,
       },
     });
@@ -128,8 +139,13 @@ export class RouteRendererService {
       minzoom: LINE_MIN_ZOOM,
       paint: {
         'line-color': this.lineColorExpr,
-        'line-opacity': [ 'case', [ '==', [ 'get', 'emphasis' ], 0 ], 0.15, 0.85 ],
-        'line-width': [ 'case', [ '==', [ 'get', 'emphasis' ], 0 ], 2, [ 'case', [ '==', [ 'get', 'emphasis' ], 3 ], 7, 4 ] ],
+        'line-opacity': ['case', ['==', ['get', 'emphasis'], 0], 0.15, 0.85],
+        'line-width': [
+          'case',
+          ['==', ['get', 'emphasis'], 0],
+          2,
+          ['case', ['==', ['get', 'emphasis'], 3], 7, 4],
+        ],
       },
     });
 
@@ -155,7 +171,17 @@ export class RouteRendererService {
       paint: {
         'circle-color': '#1f6f50',
         'circle-opacity': 0.85,
-        'circle-radius': ['step', ['coalesce', ['get', 'point_count'], 0], 17, 10, 20, 50, 24, 100, 29],
+        'circle-radius': [
+          'step',
+          ['coalesce', ['get', 'point_count'], 0],
+          17,
+          10,
+          20,
+          50,
+          24,
+          100,
+          29,
+        ],
         'circle-stroke-color': '#ffffff',
         'circle-stroke-width': 3,
       },
@@ -255,20 +281,30 @@ export class RouteRendererService {
 
   showHoverPoint(lng: number, lat: number): void {
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     const source = map.getSource(HOVER_POINT_SOURCE_ID) as GeoJSONSource;
-    if (!source) { return; }
+    if (!source) {
+      return;
+    }
     source.setData({
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {} }],
+      features: [
+        { type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: {} },
+      ],
     });
   }
 
   clearHoverPoint(): void {
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     const source = map.getSource(HOVER_POINT_SOURCE_ID) as GeoJSONSource;
-    if (!source) { return; }
+    if (!source) {
+      return;
+    }
     source.setData({ type: 'FeatureCollection', features: [] });
   }
 
@@ -276,7 +312,9 @@ export class RouteRendererService {
     this.routes = routes;
     this.routesLookup = new Map(routes.map((r) => [r.activityId, r]));
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     this.syncRouteSource();
     this.syncCentroidSource();
     this.updateHeatmapSource();
@@ -285,13 +323,17 @@ export class RouteRendererService {
 
   selectRoute(activityId: string): void {
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     map.setFilter(ROUTES_SELECTED_LAYER_ID, ['==', ['get', 'activityId'], activityId]);
   }
 
   deselectRoute(): void {
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     map.setFilter(ROUTES_SELECTED_LAYER_ID, ['==', ['get', 'activityId'], '']);
   }
 
@@ -315,7 +357,9 @@ export class RouteRendererService {
     options?: { duration?: number },
   ): boolean {
     const map = this.map;
-    if (!map || coordinates.length === 0) { return false; }
+    if (!map || coordinates.length === 0) {
+      return false;
+    }
 
     const duration = options?.duration ?? FIT_BOUNDS_DURATION_MS;
     const fitOptions = { padding: 80, maxZoom: 15, duration };
@@ -325,7 +369,9 @@ export class RouteRendererService {
     // animation. `applied` ensures fit() runs at most once per call.
     let applied = false;
     const fit = () => {
-      if (applied) { return; }
+      if (applied) {
+        return;
+      }
       applied = true;
       if (bounds) {
         map.fitBounds([bounds.west, bounds.south, bounds.east, bounds.north], fitOptions);
@@ -358,7 +404,9 @@ export class RouteRendererService {
   setLayerOpacity(value: number): void {
     this.opacityOverride = value;
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     for (const id of this.opacityTargets) {
       const layer = map.getLayer(id);
       if (layer && layer.type === 'line') {
@@ -370,12 +418,24 @@ export class RouteRendererService {
   resetLayerOpacity(): void {
     this.opacityOverride = null;
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     if (map.getLayer(`${ROUTES_LAYER_ID}-casing`)) {
-      map.setPaintProperty(`${ROUTES_LAYER_ID}-casing`, 'line-opacity', [ 'case', [ '==', [ 'get', 'emphasis' ], 0 ], 0.15, 0.9 ]);
+      map.setPaintProperty(`${ROUTES_LAYER_ID}-casing`, 'line-opacity', [
+        'case',
+        ['==', ['get', 'emphasis'], 0],
+        0.15,
+        0.9,
+      ]);
     }
     if (map.getLayer(ROUTES_LAYER_ID)) {
-      map.setPaintProperty(ROUTES_LAYER_ID, 'line-opacity', [ 'case', [ '==', [ 'get', 'emphasis' ], 0 ], 0.15, 0.85 ]);
+      map.setPaintProperty(ROUTES_LAYER_ID, 'line-opacity', [
+        'case',
+        ['==', ['get', 'emphasis'], 0],
+        0.15,
+        0.85,
+      ]);
     }
     if (map.getLayer(ROUTES_SELECTED_LAYER_ID)) {
       map.setPaintProperty(ROUTES_SELECTED_LAYER_ID, 'line-opacity', 1);
@@ -388,7 +448,9 @@ export class RouteRendererService {
   toggleHeatmap(): void {
     this.heatmapMode = !this.heatmapMode;
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     const routeLayers = [
       `${ROUTES_LAYER_ID}-casing`,
       ROUTES_LAYER_ID,
@@ -448,18 +510,28 @@ export class RouteRendererService {
     this.routes = [];
     this.routesLookup = new Map();
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     const routeSource = map.getSource(ROUTES_SOURCE_ID) as GeoJSONSource | undefined;
-    if (routeSource) { routeSource.setData({ type: 'FeatureCollection', features: [] }); }
+    if (routeSource) {
+      routeSource.setData({ type: 'FeatureCollection', features: [] });
+    }
     const centroidSource = map.getSource(ROUTES_POINTS_SOURCE_ID) as GeoJSONSource | undefined;
-    if (centroidSource) { centroidSource.setData({ type: 'FeatureCollection', features: [] }); }
+    if (centroidSource) {
+      centroidSource.setData({ type: 'FeatureCollection', features: [] });
+    }
     const heatmapSource = map.getSource(HEATMAP_SOURCE_ID) as GeoJSONSource | undefined;
-    if (heatmapSource) { heatmapSource.setData({ type: 'FeatureCollection', features: [] }); }
+    if (heatmapSource) {
+      heatmapSource.setData({ type: 'FeatureCollection', features: [] });
+    }
   }
 
   private syncRouteSource(): void {
     const source = this.map?.getSource(ROUTES_SOURCE_ID) as GeoJSONSource | undefined;
-    if (!source) { return; }
+    if (!source) {
+      return;
+    }
 
     const matchingIds = this.emphasisMatchingIds;
     const selId = this.emphasisSelectedId;
@@ -476,16 +548,25 @@ export class RouteRendererService {
 
     const features = this.routes
       .filter((route) => {
-        if (!hasMatching) { return true; }
-        if (matchingIds!.has(route.activityId)) { return true; }
-        if (route.activityId === selId) { return true; }
+        if (!hasMatching) {
+          return true;
+        }
+        if (matchingIds!.has(route.activityId)) {
+          return true;
+        }
+        if (route.activityId === selId) {
+          return true;
+        }
         return false;
       })
       .map((route) => {
         const isSelected = route.activityId === selId;
         let emphasis = 2;
-        if (isSelected) { emphasis = 3; }
-        else if (selId) { emphasis = 0; }
+        if (isSelected) {
+          emphasis = 3;
+        } else if (selId) {
+          emphasis = 0;
+        }
         const stageColor = matching?.get(route.activityId) ?? null;
         return {
           type: 'Feature' as const,
@@ -493,6 +574,7 @@ export class RouteRendererService {
             activityId: route.activityId,
             name: route.name,
             category: route.activity.activityCategory,
+            isPlanned: route.activity.activityStatus === 'planned',
             emphasis,
             stageColor,
           },
@@ -507,21 +589,28 @@ export class RouteRendererService {
 
   private syncCentroidSource(): void {
     const source = this.map?.getSource(ROUTES_POINTS_SOURCE_ID) as GeoJSONSource | undefined;
-    if (!source) { return; }
+    if (!source) {
+      return;
+    }
     const matchingIds = this.emphasisMatchingIds;
     const selId = this.emphasisSelectedId;
     const hasMatching = matchingIds != null && matchingIds.size > 0;
     const hasFilter = matchingIds != null;
-    const filtered = (hasFilter && !hasMatching)
-      ? []
-      : hasMatching
-        ? this.routes.filter((r) => matchingIds!.has(r.activityId) || r.activityId === selId)
-        : this.routes;
+    const filtered =
+      hasFilter && !hasMatching
+        ? []
+        : hasMatching
+          ? this.routes.filter((r) => matchingIds!.has(r.activityId) || r.activityId === selId)
+          : this.routes;
     const features = filtered.map((route) => {
       const centroid = this.computeCentroid(route.coordinates);
       return {
         type: 'Feature' as const,
-        properties: { activityId: route.activityId, name: route.name, category: route.activity.activityCategory },
+        properties: {
+          activityId: route.activityId,
+          name: route.name,
+          category: route.activity.activityCategory,
+        },
         geometry: { type: 'Point' as const, coordinates: centroid },
       };
     });
@@ -530,7 +619,9 @@ export class RouteRendererService {
 
   private syncFinal(): void {
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
 
     const selId = this.emphasisSelectedId;
     if (selId) {
@@ -544,9 +635,13 @@ export class RouteRendererService {
 
   private updateHeatmapSource(): void {
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
     const source = map.getSource(HEATMAP_SOURCE_ID) as GeoJSONSource;
-    if (!source) { return; }
+    if (!source) {
+      return;
+    }
     const matchingIds = this.emphasisMatchingIds;
     const selId = this.emphasisSelectedId;
     const hasMatching = matchingIds != null && matchingIds.size > 0;
@@ -559,9 +654,15 @@ export class RouteRendererService {
 
     const lineFeatures = this.routes
       .filter((route) => {
-        if (!hasMatching) { return true; }
-        if (matchingIds!.has(route.activityId)) { return true; }
-        if (route.activityId === selId) { return true; }
+        if (!hasMatching) {
+          return true;
+        }
+        if (matchingIds!.has(route.activityId)) {
+          return true;
+        }
+        if (route.activityId === selId) {
+          return true;
+        }
         return false;
       })
       .map((route) => ({
@@ -574,28 +675,42 @@ export class RouteRendererService {
 
   private addEventListeners(): void {
     const map = this.map;
-    if (!map) { return; }
+    if (!map) {
+      return;
+    }
 
     this.removeEventListeners();
 
     const onClusterClick = (event: MapLayerMouseEvent) => {
       const feature = event.features?.[0];
-      if (!feature) { return; }
+      if (!feature) {
+        return;
+      }
       const clusterId = feature.properties?.['cluster_id'];
       const source = map.getSource(ROUTES_POINTS_SOURCE_ID) as GeoJSONSource;
-      source.getClusterExpansionZoom(clusterId).then((zoom) => {
-        const coords = (feature.geometry as unknown as { coordinates: [number, number] }).coordinates;
-        map.flyTo({ center: coords, zoom });
-      }).catch(() => {});
+      source
+        .getClusterExpansionZoom(clusterId)
+        .then((zoom) => {
+          const coords = (feature.geometry as unknown as { coordinates: [number, number] })
+            .coordinates;
+          map.flyTo({ center: coords, zoom });
+        })
+        .catch(() => {});
     };
 
     const onSingleClick = (event: MapLayerMouseEvent) => {
       const feature = event.features?.[0];
-      if (!feature) { return; }
+      if (!feature) {
+        return;
+      }
       const activityId = feature.properties?.['activityId'];
-      if (typeof activityId !== 'string') { return; }
+      if (typeof activityId !== 'string') {
+        return;
+      }
       const selectedRoute = this.routesLookup.get(activityId);
-      if (!selectedRoute) { return; }
+      if (!selectedRoute) {
+        return;
+      }
       this.fitToRoute(selectedRoute.coordinates, selectedRoute.route.bounds);
       this.selectRoute(selectedRoute.activityId);
       this.onRouteSelected?.(selectedRoute);
@@ -603,15 +718,23 @@ export class RouteRendererService {
 
     const onLineClick = (event: MapLayerMouseEvent) => {
       const activityId = event.features?.[0]?.properties?.['activityId'];
-      if (typeof activityId !== 'string') { return; }
+      if (typeof activityId !== 'string') {
+        return;
+      }
       const selectedRoute = this.routesLookup.get(activityId);
-      if (!selectedRoute) { return; }
+      if (!selectedRoute) {
+        return;
+      }
       this.selectRoute(selectedRoute.activityId);
       this.onRouteSelected?.(selectedRoute);
     };
 
-    const onPointerEnter = () => { map.getCanvas().style.cursor = 'pointer'; };
-    const onPointerLeave = () => { map.getCanvas().style.cursor = ''; };
+    const onPointerEnter = () => {
+      map.getCanvas().style.cursor = 'pointer';
+    };
+    const onPointerLeave = () => {
+      map.getCanvas().style.cursor = '';
+    };
 
     map.on('click', CLUSTER_LAYER_ID, onClusterClick);
     map.on('click', UNCLUSTERED_POINT_LAYER_ID, onSingleClick);
@@ -644,7 +767,9 @@ export class RouteRendererService {
   }
 
   private computeCentroid(coordinates: [number, number][]): [number, number] {
-    if (coordinates.length === 0) { return [0, 0]; }
+    if (coordinates.length === 0) {
+      return [0, 0];
+    }
     let sumLng = 0;
     let sumLat = 0;
     for (const c of coordinates) {

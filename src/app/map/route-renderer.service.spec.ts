@@ -297,19 +297,19 @@ describe('RouteRendererService', () => {
       expect(features.length).toBeGreaterThan(0);
     });
 
-    it('uses a line-color expression that prefers stageColor over category', () => {
+    it('uses red for planned routes and otherwise prefers stageColor over category', () => {
       service.init(map);
       service.renderRoutes(mockRoutes, routeSelected);
       const routesLayer = addLayer.mock.calls.find(
         ([layer]) => layer.id === ROUTES_LAYER_ID,
       )![0];
       const expr = routesLayer.paint['line-color'] as unknown[];
-      // Expression shape: coalesce(get('stageColor'), <category match expr>).
-      expect(expr[0]).toBe('coalesce');
-      expect(expr[1]).toEqual(['get', 'stageColor']);
-      // The category fallback is preserved as the second coalesce argument.
-      const fallback = expr[2] as unknown[];
-      expect(fallback[0]).toBe('match');
+      expect(expr[0]).toBe('case');
+      expect(expr[1]).toEqual(['==', ['get', 'isPlanned'], true]);
+      expect(expr[2]).toBe('#e15759');
+      const fallback = expr[3] as unknown[];
+      expect(fallback[0]).toBe('coalesce');
+      expect(fallback[1]).toEqual(['get', 'stageColor']);
     });
   });
 });

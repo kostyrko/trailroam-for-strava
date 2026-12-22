@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { resolve, extname } from 'path';
 import { createServer, type Server } from 'http';
@@ -203,4 +203,103 @@ test.describe('Navigation flow', () => {
     await page.waitForURL('**/map');
     await expect(page.locator('.map-page-layout')).toBeVisible({ timeout: 10000 });
   });
+});
+
+test('keyboard navigation in Logbook filters and the import popup', async ({ page }) => {
+  await page.goto(`http://localhost:${PORT}/app/index.html#/logbook`);
+  const filter = page.getByRole('combobox', { name: 'Filter by activity type' });
+  await filter.press('Enter');
+  await expect(filter).toHaveAttribute('aria-expanded', 'true');
+  await filter.press('Home');
+  await expect(filter).toHaveAttribute('aria-activedescendant', /listbox-\d+-0/);
+  await filter.press('Escape');
+  await expect(filter).toHaveAttribute('aria-expanded', 'false');
+  const trigger = page.getByRole('button', { name: 'Import Activity', exact: true }).first();
+  await trigger.click();
+  await expect(page.getByRole('button', { name: 'Open file picker' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('app menu arrows move focus and Escape returns to the trigger', async ({ page }) => {
+  await page.goto(`http://localhost:${PORT}/app/index.html#/logbook`);
+  const trigger = page.getByRole('button', { name: 'App menu' });
+  await trigger.press('Enter');
+  const menu = page.getByRole('menu', { name: 'App menu' });
+  await expect(menu).toBeVisible();
+  await trigger.press('ArrowUp');
+  await expect(menu.getByRole('menuitem').last()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+async function loadTrail(page: Page) {
+  await page.route('https://tiles.openfreemap.org/styles/liberty', (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  await page.goto(`http://localhost:${PORT}/`);
+  await page.getByText('Logbook').first().click();
+  await expect(page.locator('.empty-state--no-activities')).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('trailroam_for_strava');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(['activities', 'activity_routes', 'trails'], 'readwrite');
+    const now = new Date().toISOString();
+    const activityIds = ['strava:1', 'strava:2'];
+    for (const [index, id] of activityIds.entries()) {
+      const lon = 19 + index * 0.01;
+      tx.objectStore('activity_routes').put({
+        activityId: id, providerActivityId: id.split(':')[1],
+        simplifiedCoordinates: [[lon, 52], [lon + 0.01, 52]],
+        simplifiedPointCount: 2, pointCount: 2, syncedAt: now, updatedAt: now,
+      });
+      tx.objectStore('activities').put({
+        id, provider: 'strava', providerActivityId: id.split(':')[1], name: id,
+        startDate: now, sportType: 'Ride', activityCategory: 'ride', hasRoute: true, routeSyncStatus: 'route_synced',
+        importedAt: now, updatedAt: now,
+      });
+    }
+    tx.objectStore('trails').put({
+      id: 'trail:1', name: 'Weekend ride', activityIds, createdAt: now, updatedAt: now,
+    });
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+  });
+  await page.reload();
+}
+
+test('Logbook opens trail details at the right edge above the backdrop', async ({ page }) => {
+  await loadTrail(page);
+  await page.getByRole('button', { name: 'Open trail details' }).click();
+  const panel = page.getByRole('complementary', { name: 'Trail details' });
+  await expect(panel.getByText('Weekend ride')).toBeInViewport();
+  await expect.poll(() => panel.evaluate((el) => el.getBoundingClientRect().right)).toBe(page.viewportSize()!.width);
+  await panel.getByRole('button', { name: 'Close trail panel' }).click();
+  await expect(panel).toBeHidden();
+});
+
+test('Map Explorer opens, expands and closes trail details on the right', async ({ page }) => {
+  await loadTrail(page);
+  await page.getByText('Map Explorer').first().click();
+  const trail = page.getByRole('button', { name: /Weekend ride/ });
+  await trail.click();
+  const panel = page.getByRole('complementary', { name: 'Trail details' });
+  await expect(panel.getByText('Weekend ride')).toBeInViewport();
+  const width = () => panel.evaluate((el) => el.getBoundingClientRect().width);
+  await expect.poll(width).toBe(520);
+  await expect.poll(() => panel.evaluate((el) => el.getBoundingClientRect().right)).toBe(page.viewportSize()!.width);
+  await panel.getByRole('button', { name: 'Expand map' }).click();
+  await expect.poll(width).toBe(842);
+  await panel.getByRole('button', { name: 'Close trail panel' }).click();
+  await expect(panel).toBeHidden();
+  await trail.click();
+  await expect.poll(width).toBe(520);
 });

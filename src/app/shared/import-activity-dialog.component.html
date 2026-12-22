@@ -1,7 +1,6 @@
-    <div class="import-overlay" (click)="dialogRef.close()">
-      <div class="import-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="import-title">
-        <button class="import-close" type="button" (click)="dialogRef.close()" aria-label="Close dialog">
-          <app-icon name="x" [size]="14" strokeWidth="2"></app-icon>
+      <div class="import-dialog">
+        <button class="import-close" type="button" (click)="dismiss()" aria-label="Close dialog">
+          <app-icon name="x" [size]="18" strokeWidth="2"></app-icon>
         </button>
 
         <div class="import-layout">
@@ -68,28 +67,14 @@
             </div>
 
             <div class="import-stats">
-              <div class="import-stat">
-                <span class="import-stat-value">{{ formatDistance(data.parsed.totalDistanceMeters) }}</span>
-                <span class="import-stat-label">Distance</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value">{{ formatDuration(movingTimeSeconds()) }}</span>
-                <span class="import-stat-label">{{
-                  movingTimeIsEstimated ? 'Moving time (est.)' : 'Moving time'
-                }}</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value">{{ data.parsed.totalElevationGainMeters.toFixed(0) }} m</span>
-                <span class="import-stat-label">Elevation</span>
-              </div>
-              <div class="import-stat">
-                <span class="import-stat-value">{{ formatDate(data.parsed.startTime) }}</span>
-                <span class="import-stat-label">Date</span>
-              </div>
+              <app-stat-tile class="import-stat" [value]="formatDistance(data.parsed.totalDistanceMeters)" label="Distance" valueClass="import-stat-value" labelClass="import-stat-label" />
+              <app-stat-tile class="import-stat" [value]="formatDuration(movingTimeSeconds())" [label]="movingTimeIsEstimated ? 'Moving time (est.)' : 'Moving time'" valueClass="import-stat-value" labelClass="import-stat-label" />
+              <app-stat-tile class="import-stat" [value]="formatElevation(data.parsed.totalElevationGainMeters)" label="Elevation" valueClass="import-stat-value" labelClass="import-stat-label" />
+              <app-stat-tile class="import-stat" [value]="formatDate(data.parsed.startTime)" label="Date" valueClass="import-stat-value" labelClass="import-stat-label" />
             </div>
 
             <div class="import-actions">
-              <button class="import-btn import-btn--secondary" type="button" (click)="dialogRef.close()">Cancel</button>
+              <button class="import-btn import-btn--secondary" type="button" (click)="dismiss()">Cancel</button>
               <button class="import-btn import-btn--primary" type="button" [disabled]="!canImport()" (click)="onImport()">
                 <app-icon name="check-circle" [size]="14" strokeWidth="2"></app-icon>
                 Import
@@ -98,4 +83,3 @@
           </div>
         </div>
       </div>
-    </div>

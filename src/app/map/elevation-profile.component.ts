@@ -135,7 +135,7 @@ export class ElevationProfileComponent {
     if (!dist || dist.length < 2) { return []; }
     const totalMeters = dist[dist.length - 1];
     if (totalMeters <= 0) { return []; }
-    const numTicks = 4;
+    const numTicks = 3;
     const step = niceRound(totalMeters / numTicks);
     if (step <= 0) { return []; }
     const ticks: { value: number; label: string; x: number }[] = [];

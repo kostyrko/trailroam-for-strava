@@ -1,4 +1,6 @@
 import { Component, computed, Input, output, signal } from '@angular/core';
+import { A11yModule } from '@angular/cdk/a11y';
+import { formatDate } from './formatters';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -58,6 +60,7 @@ function today(): Date {
 @Component({
   selector: 'app-date-range-picker',
   standalone: true,
+  imports: [A11yModule],
   templateUrl: './date-range-picker.component.html',
   styleUrl: './date-range-picker.component.scss',
 })
@@ -208,9 +211,7 @@ export class DateRangePickerComponent {
     return null;
   }
 
-  protected formatDate(d: Date): string {
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  }
+  protected readonly formatDate = (d: Date): string => formatDate(d, 'en-GB');
 
   protected clearDraft(): void {
     this.draftStart.set(null);

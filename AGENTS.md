@@ -24,6 +24,7 @@ Before making any code change:
 - Strava API and normalization code lives under `src/app/strava/`.
 - Map code lives under `src/app/map/`.
 - Activity list/detail code lives under `src/app/activities/`.
+- Trail Creator (planned-route drawing, session state, and the Terra Draw controller) lives under `src/app/trail-creator/`. The `planned_routes` Dexie table (v7 schema) and its `PlannedRouteRecord` fields are a storage compatibility boundary — do not rename them.
 
 ## Non-Negotiable Rules
 

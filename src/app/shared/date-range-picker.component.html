@@ -1,4 +1,4 @@
-    <div class="drp-overlay" (click)="$event.stopPropagation()">
+    <div class="drp-overlay" role="dialog" aria-label="Select date range" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown.escape)="$event.stopPropagation(); closed.emit()" (click)="$event.stopPropagation()">
       <div class="drp-col">
         <div class="drp-header">
           <span class="drp-title">Select date range</span>

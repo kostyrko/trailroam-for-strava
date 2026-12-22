@@ -9,6 +9,7 @@
 
 <section
   class="map-page-layout"
+  [class.map-page-layout--planning]="creatorMode()"
   [class.map-page-layout--panel-open]="panelReady() && panelExpanded()"
   aria-labelledby="map-title"
 >
@@ -19,6 +20,7 @@
           class="map-panel-switcher__btn"
           type="button"
           [class.active]="leftPanelView() === 'activities'"
+          [attr.aria-pressed]="leftPanelView() === 'activities'"
           (click)="leftPanelView.set('activities')"
         >
           Activities
@@ -27,6 +29,7 @@
           class="map-panel-switcher__btn"
           type="button"
           [class.active]="leftPanelView() === 'places'"
+          [attr.aria-pressed]="leftPanelView() === 'places'"
           (click)="leftPanelView.set('places')"
         >
           Places
@@ -35,6 +38,7 @@
           class="map-panel-switcher__btn"
           type="button"
           [class.active]="leftPanelView() === 'all'"
+          [attr.aria-pressed]="leftPanelView() === 'all'"
           (click)="leftPanelView.set('all')"
         >
           All
@@ -43,7 +47,7 @@
 
       @if (leftPanelView() === 'activities') {
         <app-map-activity-panel
-          #activityPanel
+          [sourceFilter]="mapSourceFilter()"
           [routes]="standaloneRoutes()"
           [totalRoutes]="allRoutes().length"
           [selectedActivityId]="selectedActivityId()"
@@ -61,6 +65,8 @@
           (visibleOnMapChange)="onPanelVisibleOnMapChange($event)"
           (downloadPanelGpx)="onDownloadPanelGpx($event)"
           (sourceFilterChange)="onSourceFilterChange($event)"
+          (deleteRoute)="onDeletePlannedRouteFromPanel($event)"
+          (editRoute)="onEditPlannedRoute($event)"
         />
       } @else if (leftPanelView() === 'places') {
         <app-map-places-panel
@@ -167,7 +173,7 @@
             Start a sync to import Strava activities and show available route lines on this map.
           </p>
           <p class="privacy-note">
-            Your data stays private — everything is stored locally in your browser.
+            Your activity library is stored in this browser. See Settings for privacy details.
           </p>
           <button class="primary-action" type="button" (click)="syncActivities()">
             Sync activities
@@ -176,11 +182,17 @@
       </div>
     }
     <div class="map-content-area" [class.map-content-area--with-panel]="detailPanelOpen()">
-      <div class="map-content-main">
+      <div
+        class="map-content-main"
+        [class.map-content-main--creator]="creatorMode()"
+        [class.map-content-main--adding]="creatorMode() && trailCreatorService.addingRoutePoint()"
+      >
         <app-maplibre-map
           [fullscreenOverride]="mapFullscreen()"
           [savedPlaces]="savedPlaces()"
           [showSavedPlaceMarkers]="leftPanelView() !== 'activities'"
+          [creatorModeActive]="creatorMode()"
+          [attr.inert]="trailCreatorService.saving() ? '' : null"
           (basemapLoadFailed)="showBasemapError()"
           (routeSelected)="selectRoute($event)"
           (fullscreenChanged)="mapFullscreen.set($event)"
@@ -193,9 +205,78 @@
           (editPlaceRequested)="onEditPlace($event)"
           (removePlaceRequested)="onRemovePlace($event)"
           (markerRepositioned)="onMarkerRepositioned($event)"
+          (createRouteRequested)="enterCreatorMode()"
         />
+
+        @defer (when creatorMode()) {
+          @if (creatorMode()) {
+            @if (trailCreatorService.routingPendingSegments() > 0) {
+              <app-loading-spinner class="creator-routing-spinner" size="compact" />
+            }
+            <!-- Floating, draggable creator panel. `appDraggable` positions it absolutely inside the
+                 map container, restricts dragging to the header, keeps the toolbar clear,
+                 and disables map panning while a drag is in progress. -->
+            @if (creatorMap(); as map) {
+              <app-creator-waypoints [map]="map" [points]="trailCreatorService.routePoints()"
+                [highlight]="highlightedPoint()" [disabled]="trailCreatorService.saving() || (!trailCreatorService.isRoutePointEditing() && trailCreatorService.routingPendingSegments() > 0)"
+                (moved)="onCreatorMovePoint($event)" />
+            }
+            <app-trail-creator-panel
+              #creatorPanel
+              [initialDate]="creatorDate()"
+              [saving]="trailCreatorService.saving()"
+              appDraggable
+              dragHandle=".creator-panel__header"
+              [dragRightInset]="CREATOR_PANEL_DEFAULT_RIGHT"
+              [style.max-width]="'calc(100% - ' + CREATOR_PANEL_DEFAULT_RIGHT + 'px)'"
+              [dragDefaultTop]="CREATOR_PANEL_DEFAULT_TOP"
+              [dragDefaultRight]="CREATOR_PANEL_DEFAULT_RIGHT"
+              (dragStarted)="onCreatorPanelDragStarted()"
+              (dragEnded)="onCreatorPanelDragEnded()"
+              [distanceMeters]="trailCreatorService.distanceMeters()"
+              [pointCount]="trailCreatorService.routePoints().length || trailCreatorService.pointCount()"
+              [elevations]="trailCreatorService.elevations()"
+              [distances]="trailCreatorService.elevationDistances()"
+              [ascent]="trailCreatorService.ascent()"
+              [hasFallback]="trailCreatorService.hasFallback()"
+              [canRedo]="trailCreatorService.canRedo()"
+              (redo)="onCreatorRedo()"
+              (editPoints)="onCreatorEditPoints()"
+              (focusPoint)="onCreatorFocusPoint($event)"
+              (highlightPoint)="highlightedPoint.set($event)"
+              [isDirty]="trailCreatorService.isDirty()"
+              [canSave]="trailCreatorService.canSave()"
+              [canUndo]="trailCreatorService.canUndo()"
+              [routingEnabled]="trailCreatorService.routingEnabled()"
+              [routingProfileId]="trailCreatorService.routingProfileId()"
+              [routingPendingSegments]="trailCreatorService.routingPendingSegments()"
+              [routingRetryAttempt]="routingRetryAttempt()"
+              [routeWaypoints]="trailCreatorService.routePoints()"
+              [addingRoutePoint]="trailCreatorService.addingRoutePoint()"
+              [elevationStatus]="trailCreatorService.elevationStatus()"
+              [fetchElevationData]="trailCreatorService.fetchElevationData()"
+              [hideOtherRoutes]="trailCreatorService.hideOtherRoutes()"
+              [editing]="trailCreatorService.isEditing()"
+              [routePointsEditable]="trailCreatorService.isRoutePointEditing()"
+              [initialName]="trailCreatorService.editingRoute()?.name ?? ''"
+              [initialSportType]="trailCreatorService.editingRoute()?.sportType ?? ''"
+              (undo)="onCreatorUndo()"
+              (clear)="onCreatorClear()"
+              (routingEnabledChange)="onCreatorRoutingEnabledChange($event)"
+              (routingProfileChange)="onCreatorRoutingProfileChange($event)"
+              (sportTypeChange)="onCreatorSportTypeChange($event)"
+              (addRoutePoint)="onCreatorAddRoutePoint()"
+              (removeRoutePoint)="onCreatorRemoveRoutePoint($event)"
+              (fetchElevationDataChange)="onFetchElevationDataChange($event)"
+              (hideOtherRoutesChange)="onCreatorHideOtherRoutesChange($event)"
+              (cancel)="onCreatorCancel()"
+              (saveRequested)="onCreatorSave($event)"
+            />
+          }
+        }
+
         @if (selectedRoute(); as route) {
-          @if (!detailPanelOpen()) {
+          @if (!creatorMode() && !detailPanelOpen()) {
             <app-activity-card
               [route]="route"
               [geometry]="selectedRouteGeometry()"
@@ -204,6 +285,7 @@
               (downloadGpx)="downloadDetailGpx($event)"
               (openStrava)="openOnStravaFromCard($event)"
               (rename)="onRenameActivity($event)"
+              (editRoute)="onEditPlannedRoute($event)"
               (elevationHover)="onElevationHover($event)"
             />
           }
@@ -211,7 +293,7 @@
       </div>
       <div
         class="detail-panel-wrapper"
-        [class.detail-panel-wrapper--open]="detailPanelOpen()"
+        [class.detail-panel-wrapper--open]="!creatorMode() && detailPanelOpen()"
         [class.detail-panel-wrapper--expanded]="detailPanelOpen() && detailPanelExpanded()"
       >
         @if (detailPanelOpen()) {
@@ -222,10 +304,14 @@
               <app-trail-detail-panel
                 [trail]="trail"
                 [allRoutes]="allRoutes()"
-                [allActivities]="allRoutes().map((r) => r.activity)"
+                [trailGeometry]="selectedTrailGeometry()"
                 (selectActivity)="onTrailSelectActivity($event)"
                 (close)="closeDetailPanel(); clearSelectedTrail()"
                 (mapExpandChange)="detailPanelExpanded.set($event)"
+                (editTrail)="onEditTrail($event)"
+                (deleteTrail)="onDeleteTrail($event)"
+                (exportTrail)="onExportTrailGpx($event)"
+                (openInLogbook)="openTrailInLogbook($event)"
               />
             }
           }
@@ -238,10 +324,12 @@
                   [activity]="activity"
                   [route]="detailPanelRoute()"
                   [pushMode]="false"
+                  [allowEditRoute]="true"
                   [showInActivities]="true"
                   [backLabel]="trailBackLabel()"
                   [expanded]="detailPanelExpanded()"
                   (backToTrail)="onBackToTrail()"
+                  (editRoute)="onEditDetailPanelRoute()"
                   (panelExpand)="detailPanelExpanded.set($event)"
                   (close)="onCloseDrillDown()"
                 />
@@ -251,8 +339,10 @@
                 [activity]="activity"
                 [route]="detailPanelRoute()"
                 [pushMode]="true"
-                [showInActivities]="true"
+                [allowEditRoute]="true"
+                [showInActivities]="!selectedRouteIsPlanned()"
                 [expanded]="detailPanelExpanded()"
+                (editRoute)="onEditDetailPanelRoute()"
                 (panelExpand)="detailPanelExpanded.set($event)"
                 (close)="closeDetailPanel(); clearSelectedRoute()"
               />

@@ -97,25 +97,25 @@
   }
 
   &:disabled {
-    background: #9dc9ad;
-    border-color: #9dc9ad;
-    color: #fff;
+    background: $disabled-bg;
+    border-color: $disabled-bg;
+    color: $disabled-text;
   }
 }
 
 .selected-actions-bar--active .selected-action {
-  background: $white-trans-12;
-  border-color: $white-trans-25;
+  background: $green-primary;
+  border-color: $white-trans-50;
   color: $text-on-primary;
 
   &:hover {
-    background: $white-trans-30;
+    background: $green-primary-hover;
     border-color: $white-trans-50;
   }
 }
 
 .selected-actions-bar--active .selected-action--secondary:hover {
-  background: $white-trans-30;
+  background: $green-primary-hover;
   border-color: $white-trans-50;
 }
 

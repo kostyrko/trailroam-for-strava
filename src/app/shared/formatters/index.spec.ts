@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   formatDistance,
+  formatAggregateDistance,
   formatDuration,
   formatDurationHours,
   formatSpeed,
@@ -28,6 +29,19 @@ describe('formatDistance', () => {
   });
   it('should handle exact km', () => {
     expect(formatDistance(10000)).toBe('10.00 km');
+  });
+});
+
+describe('formatAggregateDistance', () => {
+  it('should render "0 km" for a zero total', () => {
+    expect(formatAggregateDistance(0)).toBe('0 km');
+  });
+  it('should use one decimal below 100 km', () => {
+    expect(formatAggregateDistance(12345)).toBe('12.3 km');
+  });
+  it('should drop decimals at 100 km and above', () => {
+    expect(formatAggregateDistance(150_000)).toBe('150 km');
+    expect(formatAggregateDistance(100_000)).toBe('100 km');
   });
 });
 
@@ -100,6 +114,10 @@ describe('formatDate', () => {
     expect(result).toContain('21');
     expect(result).toContain('2026');
   });
+
+  it('accepts Date values and preserves an explicit locale', () => {
+    expect(formatDate(new Date('2026-06-21T10:00:00Z'), 'en-GB')).toBe('21 Jun 2026');
+  });
 });
 
 describe('formatDateShort', () => {
@@ -120,6 +138,19 @@ describe('formatDateWithTime', () => {
     const result = formatDateWithTime('2026-06-21T10:30:00Z');
     expect(result).toContain('at');
     expect(result).toContain(':');
+  });
+
+  it('can preserve locale-native combined date and time formatting', () => {
+    const date = new Date('2026-06-21T10:30:00Z');
+    expect(formatDateWithTime(date, { localeDateTime: true })).toBe(
+      date.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
   });
 });
 

@@ -1,0 +1,453 @@
+<section
+  class="creator-panel"
+  [class.creator-panel--collapsed]="collapsed"
+  role="region"
+  aria-label="Create route panel"
+>
+  @if (collapsed) {
+    <!-- ── Collapsed: compact distance pill. Maximizes map visibility while drawing. ── -->
+    <button
+      class="creator-pill"
+      type="button"
+      (click)="expand()"
+      [attr.aria-label]="'Expand route panel. Current distance ' + formatDistance(distanceMeters)"
+    >
+      <app-icon name="route" [size]="14" strokeWidth="2"></app-icon>
+      <span class="creator-pill__value">{{ formatDistance(distanceMeters) }}</span>
+      <app-icon name="chevron-down" [size]="14" strokeWidth="2"></app-icon>
+    </button>
+  } @else {
+    <header class="creator-panel__header">
+      <h3 class="creator-panel__title">
+        {{ editing() ? 'Edit Route' : 'Create Route' }}
+      </h3>
+      <div class="creator-panel__header-actions">
+        <button
+          type="button"
+          class="creator-icon-btn"
+          aria-label="Minimize route panel"
+          (click)="highlightPoint.emit(null); minimized.set(true)"
+        >
+          −
+        </button>
+        <button
+          class="creator-icon-btn"
+          type="button"
+          [disabled]="saving()"
+          (click)="cancel.emit()"
+          aria-label="Cancel and close route creator"
+        >
+          <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+        </button>
+      </div>
+    </header>
+
+    <div class="creator-body" [attr.inert]="saving() ? '' : null">
+      <div class="creator-options">
+        <div class="creator-field">
+          <label class="creator-label" for="creator-sport">Sport type</label>
+          <div class="creator-select-wrap">
+            <span class="creator-select-emoji" aria-hidden="true">{{
+              sportTypeEmojiFromString(sportType())
+            }}</span>
+            <select
+              id="creator-sport"
+              class="creator-select"
+              [ngModel]="sportType()"
+              (ngModelChange)="onSportTypeChange($event)"
+              aria-label="Sport type"
+            >
+              @for (st of SPORT_TYPES; track st) {
+                <option [value]="st">{{ formatSportType(st) }}</option>
+              }
+            </select>
+            <app-icon
+              name="chevron-down"
+              [size]="14"
+              strokeWidth="2"
+              [class]="'creator-select-arrow'"
+            ></app-icon>
+          </div>
+        </div>
+
+        @if (routingEnabled()) {
+          <div
+            class="creator-routing-profile"
+            (pointerdown)="$event.stopPropagation()"
+            (mousedown)="$event.stopPropagation()"
+            (click)="$event.stopPropagation()"
+          >
+            <label class="creator-label" for="creator-routing-profile">Routing profile</label>
+            <div class="creator-select-wrap">
+              <select
+                id="creator-routing-profile"
+                class="creator-select"
+                [value]="routingProfileId()"
+                (change)="onRoutingProfileChange($any($event.target).value)"
+              >
+                <option value="trekking">Trail &amp; mixed use</option>
+                <option value="fastbike">Fast bike</option>
+                <option value="safety">Safety first</option>
+                <option value="shortest">Shortest route</option>
+                <option value="fastbike-lowtraffic">Fast bike, low traffic</option>
+                <option value="trekking-steep">Trekking, steep terrain</option>
+                <option value="trekking-ignore-cr">Trekking, ignore cycle routes</option>
+                <option value="vm-forum-liegerad-schnell">Fast recumbent bike</option>
+              </select>
+              <app-icon
+                name="chevron-down"
+                [size]="14"
+                strokeWidth="2"
+                [class]="'creator-select-arrow'"
+              ></app-icon>
+            </div>
+          </div>
+        }
+      </div>
+      <section class="creator-routing" aria-label="Route following">
+        <div class="creator-routing__main">
+          <span class="creator-routing__icon" aria-hidden="true">
+            <app-icon name="route" [size]="16" strokeWidth="2"></app-icon>
+          </span>
+          <div>
+            <details class="creator-routing__limits">
+              <summary class="creator-routing__label" title="Routing limits">
+                Follow trails <app-icon name="info" [size]="13" />
+              </summary>
+              <p class="creator-routing__hint">
+                BRouter receives waypoint coordinates and the routing profile.
+                TrailRoam sends one request at a time and waits up to {{ timeoutSeconds }} seconds
+                per attempt. If BRouter is busy, TrailRoam retries after {{ retryDelays[0] }} second
+                and then after {{ retryDelays[1] }} seconds. For long routes, add intermediate points.
+              </p>
+            </details>
+            <p class="creator-routing__hint">
+              @if (routingPendingSegments() > 0) {
+                <span class="creator-routing__pending" role="status">
+                  @if (routingRetryAttempt()) {
+                    Routing server busy. Retrying {{ routingRetryAttempt() }} of {{ retryDelays.length }}…
+                  } @else {
+                    Routing…
+                  }
+                </span>
+              } @else if (hasFallback()) {
+                <span class="creator-warning" role="status">Some segments are straight. Check before saving.</span>
+              } @else if (!routingEnabled()) {
+                Connect points with straight lines.
+              } @else {
+                Follow roads and paths for this sport.
+              }
+            </p>
+          </div>
+        </div>
+        <label class="creator-switch">
+          <input
+            type="checkbox"
+            [checked]="routingEnabled()"
+            (change)="onRoutingEnabledChange($event)"
+            aria-label="Follow trails"
+          />
+          <span class="creator-switch__track" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <div class="creator-route-options">
+        <label class="creator-route-option">
+          <span class="creator-routing__label">Fetch missing elevation</span>
+          <span class="creator-switch">
+            <input
+              #fetchElevation
+              type="checkbox"
+              [checked]="fetchElevationData()"
+              [disabled]="saving()"
+              (change)="fetchElevationDataChange.emit(fetchElevation.checked)"
+              aria-describedby="creator-fetch-hint"
+            />
+            <span class="creator-switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+        <label class="creator-route-option">
+          <span class="creator-routing__label">Hide other routes</span>
+          <span class="creator-switch">
+            <input
+              type="checkbox"
+              [checked]="hideOtherRoutes()"
+              (change)="onHideOtherRoutesChange($event)"
+              aria-label="Hide other routes while planning"
+            />
+            <span class="creator-switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+        <p id="creator-fetch-hint" role="status" class="creator-routing__hint" [class.heights-available]="elevations()">
+          @if (elevationStatus() === 'loading') {
+            Loading elevation from Open-Meteo…
+          } @else if (elevationStatus() === 'unavailable') {
+            Elevation unavailable. You can still save the route.
+          } @else if (fetchElevationData()) {
+            Use Open-Meteo when elevation is unavailable from the route.
+          } @else {
+            No Open-Meteo lookup. Existing elevations are kept.
+          }
+        </p>
+      </div>
+
+      @if (isDrawing) {
+        <section class="creator-stats" aria-live="polite" aria-label="Live route statistics">
+          <div class="creator-stat">
+            <span class="creator-stat__label">Distance</span>
+            <span class="creator-stat__value">{{ formatDistance(distanceMeters) }}</span>
+          </div>
+          <div class="creator-stat">
+            <span class="creator-stat__label">Waypoints</span>
+            <span class="creator-stat__value">{{ pointCount }}</span>
+          </div>
+        </section>
+
+        @if (elevations(); as heights) {
+          <button
+            type="button"
+            class="creator-elevation"
+            [attr.aria-expanded]="showElevation()"
+            (click)="showElevation.set(!showElevation())"
+          >
+            <app-icon name="mountain" [size]="15" /> {{ formatElevation(ascent()) }} ascent
+            <span>{{ showElevation() ? 'Show points' : 'Elevation profile' }}</span>
+          </button>
+          @if (showElevation()) {
+            <app-elevation-profile
+              [elevations]="heights"
+              [cumulativeDistances]="distances()"
+              [totalDistanceMeters]="distanceMeters"
+              [compact]="true"
+            />
+          }
+        }
+        <div class="creator-context-actions">
+          <button
+            class="creator-action creator-action--ghost"
+            type="button"
+            [disabled]="
+              !isDirty || (routePointsEditable() && (!canUndo || routingPendingSegments() > 0))
+            "
+            data-tooltip="Undo last change"
+            aria-label="Undo last change"
+            (click)="undo.emit()"
+          >
+            <app-icon name="rotate-ccw" [size]="16" strokeWidth="2"></app-icon>
+            <span class="creator-action__label">Undo</span>
+          </button>
+          <button
+            type="button"
+            class="creator-action creator-action--ghost"
+            [disabled]="!canRedo() || routingPendingSegments() > 0"
+            (click)="redo.emit()"
+          >
+            <app-icon class="creator-redo-icon" name="rotate-ccw" [size]="16" strokeWidth="2" />Redo
+          </button>
+          <button
+            class="creator-action creator-action--ghost"
+            type="button"
+            [disabled]="!isDirty"
+            data-tooltip="Clear drawing"
+            aria-label="Clear drawing"
+            (click)="clear.emit()"
+          >
+            <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
+            <span class="creator-action__label">Clear</span>
+          </button>
+        </div>
+      }
+
+      @if (routeWaypoints().length >= 2 && !(showElevation() && elevations())) {
+        <details
+          open
+          class="creator-route-points"
+          aria-label="Route points"
+          (pointerdown)="$event.stopPropagation()"
+          (mousedown)="$event.stopPropagation()"
+          (click)="$event.stopPropagation()"
+        >
+          <summary>
+            Route points ({{ routeWaypoints().length }})
+            @if (scrollDirection()) {
+              <span class="creator-route-points__hint" aria-hidden="true">Scroll {{ scrollDirection() }}</span>
+            }
+          </summary>
+          <div class="creator-route-points__header">
+            <div>
+              <p>
+                {{
+                  addingRoutePoint()
+                    ? 'Click a straight line to split it or click elsewhere to extend. Esc stops adding.'
+                    : canEditRoutePoints()
+                      ? 'Click a straight line to insert a point. Drag a number to move it.'
+                      : 'Click the map to add points. Drag a number to move it.'
+                }}
+              </p>
+            </div>
+            @if (canEditRoutePoints()) {
+              <button
+                class="creator-route-points__add"
+                type="button"
+                [class.creator-route-points__add--active]="addingRoutePoint()"
+                [attr.aria-pressed]="addingRoutePoint()"
+                [disabled]="!addingRoutePoint() && routingPendingSegments() > 0"
+                (click)="addRoutePoint.emit()"
+              >
+                Add points
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="creator-route-points__add-edit"
+                [disabled]="routingPendingSegments() > 0"
+                (click)="editPoints.emit()"
+              >
+                Edit points
+              </button>
+            }
+          </div>
+          <ol
+            #pointList
+            class="creator-route-points__list"
+            aria-label="Route points"
+            (scroll)="updateScrollHint(pointList)"
+          >
+            @for (waypoint of routeWaypoints(); track $index; let index = $index, first = $first, last = $last) {
+              <li>
+                <button
+                  type="button"
+                  class="creator-point-link"
+                  (mouseenter)="highlightPoint.emit(index)"
+                  (mouseleave)="highlightPoint.emit(null)"
+                  (focus)="highlightPoint.emit(index)"
+                  (blur)="highlightPoint.emit(null)"
+                  (click)="focusPoint.emit(waypoint)"
+                  [attr.aria-label]="'Center map on point ' + (index + 1)"
+                >
+                  Point {{ index + 1 }}
+                </button>
+                @if (routeWaypoints().length > 2) {
+                  <span class="creator-route-points__end-action">
+                    <small>{{ first ? 'Start' : last ? 'Finish' : 'Waypoint' }}</small>
+                    <button
+                      type="button"
+                      [disabled]="routingPendingSegments() > 0"
+                      [attr.aria-label]="'Remove route point ' + (index + 1)"
+                      (click)="removeRoutePoint.emit(index)"
+                    >
+                      <app-icon name="trash-2" [size]="14" strokeWidth="2"></app-icon>
+                    </button>
+                  </span>
+                } @else if (!canEditRoutePoints() && last && !first) {
+                  <span class="creator-route-points__end-action">
+                    <small>Finish</small>
+                    <button
+                      type="button"
+                      aria-label="Remove latest route point"
+                      (click)="removeRoutePoint.emit(index)"
+                    >
+                      <app-icon name="trash-2" [size]="14" strokeWidth="2"></app-icon>
+                    </button>
+                  </span>
+                } @else {
+                  <small>{{ first ? 'Start' : last ? 'Finish' : 'Waypoint' }}</small>
+                }
+              </li>
+            }
+          </ol>
+        </details>
+      }
+
+      <!-- ════════════════════════════════════════════════════════════════ -->
+      <!-- STATE 1 — EMPTY: compact onboarding. No form, no zeroed stats.   -->
+      <!-- ════════════════════════════════════════════════════════════════ -->
+      @if (isEmpty) {
+        <div class="creator-empty" role="note">
+          <span class="creator-empty__icon" aria-hidden="true">
+            <app-icon name="route" [size]="20" strokeWidth="2"></app-icon>
+          </span>
+          <p class="creator-empty__instruction">Click on the map to start drawing your route.</p>
+          <details class="creator-empty__tips">
+            <summary>How to draw</summary>
+            <ul>
+              <li>Click to add waypoints.</li>
+              <li>Double-click or press Enter to finish.</li>
+              <li>Press Esc to cancel.</li>
+            </ul>
+          </details>
+        </div>
+      }
+
+      <!-- ════════════════════════════════════════════════════════════════ -->
+      <!-- STATE 3 — READY TO SAVE: form reveals. Progressive disclosure.   -->
+      <!-- ════════════════════════════════════════════════════════════════ -->
+      @if (isReadyToSave) {
+        <section class="creator-form" aria-label="Route details">
+          <div class="creator-field">
+            <label class="creator-label" for="creator-name">Route name</label>
+            <div class="creator-input-wrap">
+              <input
+                #nameInput
+                id="creator-name"
+                class="creator-input"
+                [class.creator-input--error]="!!error()"
+                [ngModel]="name()"
+                (input)="onNameInput($event)"
+                (keydown.enter)="$event.stopPropagation(); onSubmit()"
+                [maxlength]="MAX_NAME_LENGTH"
+                placeholder="Morning Loop"
+                autocomplete="off"
+              />
+              <span
+                class="creator-chars"
+                [class.creator-chars--warn]="name().length >= MAX_NAME_LENGTH"
+              >
+                {{ name().length }}/{{ MAX_NAME_LENGTH }}
+              </span>
+            </div>
+            @if (error(); as msg) {
+              <p class="creator-error" role="alert">{{ msg }}</p>
+            }
+          </div>
+
+          <div class="creator-field">
+            <label class="creator-label" for="creator-date">Planned date</label>
+            <input
+              id="creator-date"
+              class="creator-input creator-input--date"
+              type="date"
+              [ngModel]="date()"
+              (ngModelChange)="date.set($event)"
+            />
+          </div>
+        </section>
+      }
+    </div>
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    <!-- Keep the save action visible while planning. -->
+    <!-- Disabled-state helper sits directly under Save when relevant.    -->
+    <!-- Hidden while no route has been drawn (empty state): there is     -->
+    <!-- nothing to save, and the header Cancel still closes the creator. -->
+    <!-- ════════════════════════════════════════════════════════════════ -->
+    @if (!isEmpty) {
+      <footer class="creator-panel__footer">
+        <div class="creator-submit-wrap">
+          @if (saveDisabledReason; as reason) {
+            @if (canSave && !routingPendingSegments()) {
+              <button type="button" class="creator-submit-help" (click)="showDetails()">
+                {{ reason }}
+              </button>
+            } @else {
+              <p class="creator-submit-help">{{ reason }}</p>
+            }
+          }
+          <button class="creator-submit" type="button" [disabled]="!canSubmit" (click)="onSubmit()">
+            <app-icon name="check-circle" [size]="16" strokeWidth="2"></app-icon>
+            {{ saving() ? 'Saving…' : editing() ? 'Save Changes' : 'Save Route' }}
+          </button>
+        </div>
+      </footer>
+    }
+  }
+</section>

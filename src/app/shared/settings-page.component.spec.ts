@@ -38,6 +38,17 @@ describe('SettingsPage', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
+  it('discloses BRouter waypoint sharing in the privacy section', () => {
+    const fixture = createComponent();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Open-Meteo');
+    expect(fixture.nativeElement.textContent).toContain('Fetch missing elevation');
+    expect(fixture.nativeElement.textContent).toMatch(
+      /waypoint coordinates are sent to BRouter/i,
+    );
+  });
+
   it('should detect outdated DB version', () => {
     TestBed.configureTestingModule({
       imports: [SettingsPage],
@@ -66,5 +77,19 @@ describe('SettingsPage', () => {
     expect(cmp.formatTrigger('sync_missing_routes')).toBe('Sync missing routes');
     expect(cmp.formatTrigger('clear_synced_local_data')).toBe('Clear synced local data');
     expect(cmp.formatTrigger('unknown_trigger')).toBe('unknown_trigger');
+  });
+
+  it('preserves the locale-native sync-history timestamp format', () => {
+    const cmp = TestBed.createComponent(SettingsPage).componentInstance as any;
+    const iso = '2026-06-21T10:30:00Z';
+    expect(cmp.formatDate(iso)).toBe(
+      new Date(iso).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    );
   });
 });

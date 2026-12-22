@@ -6,6 +6,8 @@
         <div class="settings-main">
 
           <h2 class="section-title">Sync</h2>
+          <p class="settings-subtitle">Strava may temporarily limit large imports. Keep your local data and follow the retry time shown, if available.
+            Try “Sync activities” again for missing activities or “Sync missing routes” for GPS tracks.</p>
           <div class="action-grid">
             <article class="action-card">
               <div class="action-card-top">
@@ -41,37 +43,6 @@
             <article class="action-card">
               <div class="action-card-top">
                 <span class="action-card-label">DATA</span>
-                <div class="action-card-icon action-card-icon-red">
-                  <app-icon name="refresh-cw-outline" [size]="20" strokeWidth="2"></app-icon>
-                </div>
-              </div>
-              <h3 class="action-card-title">Clear and re-sync</h3>
-              <p class="action-card-desc">Deletes locally synced tours and route data, then imports them again.</p>
-              <div class="action-card-bottom">
-                <button class="btn btn-danger" type="button" [disabled]="isClearingLocalData() || syncInProgress" (click)="clearAndResync()">{{ isClearingLocalData() ? 'Clearing...' : 'Clear and re-sync' }}</button>
-              </div>
-            </article>
-
-            <article class="action-card">
-              <div class="action-card-top">
-                <span class="action-card-label">DATA</span>
-                <div class="action-card-icon action-card-icon-red">
-                  <app-icon name="trash-2" [size]="20" strokeWidth="2"></app-icon>
-                </div>
-              </div>
-              <h3 class="action-card-title">Clear synced local data</h3>
-              <p class="action-card-desc">Removes imported activities, routes, and sync state from this browser.</p>
-              <div class="action-card-bottom">
-                <button class="btn btn-danger" type="button" [disabled]="isClearingLocalData() || syncInProgress" (click)="clearSyncedLocalData()">{{ isClearingLocalData() ? 'Clearing...' : 'Clear synced local data' }}</button>
-                @if (clearLocalDataStatus()) {
-                  <p class="clear-status" role="status">{{ clearLocalDataStatus() }}</p>
-                }
-              </div>
-            </article>
-
-            <article class="action-card">
-              <div class="action-card-top">
-                <span class="action-card-label">DATA</span>
                 <div class="action-card-icon action-card-icon-green">
                   <app-icon name="download" [size]="20" strokeWidth="2"></app-icon>
                 </div>
@@ -96,6 +67,41 @@
                 <button class="btn btn-primary" type="button" [disabled]="syncInProgress" (click)="restoreLocalData()">Restore</button>
               </div>
             </article>
+          </div>
+
+          <h2 class="section-title danger-title">Danger zone</h2>
+          <div class="action-grid danger-grid">
+            <article class="action-card">
+              <div class="action-card-top">
+                <span class="action-card-label">DATA</span>
+                <div class="action-card-icon action-card-icon-red">
+                  <app-icon name="refresh-cw-outline" [size]="20" strokeWidth="2"></app-icon>
+                </div>
+              </div>
+              <h3 class="action-card-title">Clear and re-sync</h3>
+              <p class="action-card-desc">Clears local activities and routes. Sync restores only activities available on Strava.</p>
+              <div class="action-card-bottom">
+                <button class="btn btn-danger" type="button" [disabled]="isClearingLocalData() || syncInProgress" (click)="clearAndResync()">{{ isClearingLocalData() ? 'Clearing...' : 'Clear and re-sync' }}</button>
+              </div>
+            </article>
+
+            <article class="action-card">
+              <div class="action-card-top">
+                <span class="action-card-label">DATA</span>
+                <div class="action-card-icon action-card-icon-red">
+                  <app-icon name="trash-2" [size]="20" strokeWidth="2"></app-icon>
+                </div>
+              </div>
+              <h3 class="action-card-title">Clear synced local data</h3>
+              <p class="action-card-desc">Removes imported activities, routes, and sync state from this browser.</p>
+              <div class="action-card-bottom">
+                <button class="btn btn-danger" type="button" [disabled]="isClearingLocalData() || syncInProgress" (click)="clearSyncedLocalData()">{{ isClearingLocalData() ? 'Clearing...' : 'Clear synced local data' }}</button>
+                @if (clearLocalDataStatus()) {
+                  <p class="clear-status" role="status">{{ clearLocalDataStatus() }}</p>
+                }
+              </div>
+            </article>
+
           </div>
 
           <div class="history-card">
@@ -125,7 +131,11 @@
                       <td>{{ formatDate(entry.completedAt) }}</td>
                       <td>{{ formatTrigger(entry.trigger) }}</td>
                       <td>
-                        <span class="status-dot status-dot-green"></span>{{ entry.status }}
+                        @if (entry.rateLimitedCount) {
+                          <span class="status-dot status-dot-amber"></span>Rate limited
+                        } @else {
+                          <span class="status-dot" [class.status-dot-green]="entry.status === 'completed'" [class.status-dot-red]="entry.status === 'failed'"></span>{{ entry.status }}
+                        }
                       </td>
                       <td>{{ entry.totalActivitiesAfter }}</td>
                       <td>{{ entry.importedCount }}</td>
@@ -153,24 +163,34 @@
             <div class="privacy-highlight">
               <app-icon name="shield" strokeWidth="2" [class]="'privacy-highlight-icon'"></app-icon>
               <div>
-                <p class="privacy-highlight-title">Your data stays private</p>
-                <p class="privacy-highlight-text">All data is stored locally and never sent to our servers.</p>
+                <p class="privacy-highlight-title">Your library is stored locally</p>
+                <p class="privacy-highlight-text">TrailRoam has no cloud account, backend or analytics. Some features contact external services.</p>
               </div>
             </div>
 
             <div class="privacy-row">
               <app-icon name="database" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
-              <p class="privacy-row-text">Imported tours and GPS routes are stored only in the browser's IndexedDB.</p>
+              <p class="privacy-row-text">Activities, routes, places and preferences are saved in this browser. Sync uses your signed-in Strava session.</p>
             </div>
 
             <div class="privacy-row">
               <app-icon name="eye" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
-              <p class="privacy-row-text">No route or tour data is uploaded to TrailRoam servers.</p>
+              <p class="privacy-row-text">Map providers receive tile requests for the area you view. The Strava heatmap uses Strava cookies to request tiles.</p>
             </div>
 
             <div class="privacy-row">
               <app-icon name="external-link" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
-              <p class="privacy-row-text">Map place searches are sent to Photon (Komoot) to resolve names. Coordinate searches stay local.</p>
+              <p class="privacy-row-text">Photon (Komoot) receives place searches and coordinates for suggested place names. Entering coordinates in the search box works locally.</p>
+            </div>
+
+            <div class="privacy-row">
+              <app-icon name="route" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
+              <p class="privacy-row-text">With Follow trails on, waypoint coordinates are sent to BRouter with your routing profile.</p>
+            </div>
+
+            <div class="privacy-row">
+              <app-icon name="external-link" strokeWidth="2" [class]="'privacy-row-icon'"></app-icon>
+              <p class="privacy-row-text">Fetch missing elevation sends route coordinates to Open-Meteo for missing heights as you draw, edit or save. Turn it off before drawing to skip this lookup. Existing elevations are kept.</p>
             </div>
 
             <div class="privacy-row">

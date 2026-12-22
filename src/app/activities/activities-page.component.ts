@@ -1,3 +1,6 @@
+import { ListboxTriggerDirective } from '../shared/listbox-trigger.directive';
+import { formDialogs } from '../shared/dialog-dismissal';
+import { A11yModule } from '@angular/cdk/a11y';
 import {
   Component,
   computed,
@@ -15,8 +18,10 @@ import {
   typicalSpeedMs,
 } from '../shared/activity-parser.service';
 import { ImportActivityDialog } from '../shared/import-activity-dialog.component';
+import { CreateTrailDialog } from './create-trail-dialog.component';
 import { EditActivityDialog } from '../shared/edit-activity-dialog.component';
 import { generateId } from '../shared/uuid';
+import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -31,6 +36,7 @@ import {
 } from '../shared/filters.service';
 import {
   formatDistance,
+  formatAggregateDistance,
   formatElevation,
   computeSpeed,
   formatSpeedKmh,
@@ -56,9 +62,13 @@ import { ActivitiesToolbarComponent } from './activities-toolbar.component';
 import { ActivitiesStatsComponent } from './activities-stats.component';
 import { ActivitiesSourceFilterComponent } from './activities-source-filter.component';
 import { ActivitiesSelectedActionsComponent } from './activities-selected-actions.component';
-import { RouteSparklineComponent } from './route-sparkline.component';
+import { ActivitiesTableComponent } from './activities-table.component';
+import { LogbookPlacesTabComponent } from './logbook-places-tab.component';
+import { LogbookAllTabComponent } from './logbook-all-tab.component';
 import { ActivityDetailPanelComponent } from './activity-detail-panel.component';
-import { ElevationProfileComponent } from '../map/elevation-profile.component';
+import { TrailDetailPanelComponent } from '../map/trail-detail-panel.component';
+import { toLogbookSidebarTrailItem } from './logbook-trail.adapter';
+import type { MapRouteFeature } from '../map/mock-routes';
 import {
   type ActivityCategory,
   type ActivityRecord,
@@ -76,12 +86,8 @@ import { SPORT_TYPE_EMOJI, sportTypeEmoji } from '../shared/activity-display';
 import { SavedPlacesService } from '../map/saved-places.service';
 import { SavePlaceDialog, type SavePlaceDialogData } from '../shared/save-place-dialog.component';
 import { LogbookNavComponent, type LogbookNavItem } from './logbook-nav.component';
+import { ExtensionBridgeService } from '../extension/extension-bridge.service';
 import { TrailsService } from '../storage/trails.service';
-import { MapLibreService } from '../map/maplibre.service';
-import { BasemapProviderService, AVAILABLE_PROVIDERS } from '../map/basemap-provider.service';
-import type { BasemapProviderConfig } from '../map/basemap-provider';
-import type { ExpressionSpecification, GeoJSONSource } from 'maplibre-gl';
-import type { Map as MapLibreMap } from 'maplibre-gl';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100];
 
@@ -205,15 +211,19 @@ function routeStatusLabel(status: string): string {
 @Component({
   selector: 'app-activities-page',
   imports: [
+    ListboxTriggerDirective,
+    A11yModule,
     LoadingSpinnerComponent,
-    RouteSparklineComponent,
     ActivityDetailPanelComponent,
-    ElevationProfileComponent,
+    TrailDetailPanelComponent,
     IconComponent,
     ActivitiesToolbarComponent,
     ActivitiesStatsComponent,
     ActivitiesSourceFilterComponent,
     ActivitiesSelectedActionsComponent,
+    ActivitiesTableComponent,
+    LogbookPlacesTabComponent,
+    LogbookAllTabComponent,
     LogbookNavComponent,
   ],
   templateUrl: './activities-page.component.html',
@@ -233,8 +243,7 @@ export class ActivitiesPageComponent {
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly trailsService = inject(TrailsService);
-  private readonly mapLibreService = inject(MapLibreService);
-  private readonly basemapProviderService = inject(BasemapProviderService);
+  private readonly bridge = inject(ExtensionBridgeService);
 
   /** Tabbed view state for the Logbook page. */
   protected readonly logbookView = signal<string>('activities');
@@ -265,10 +274,25 @@ export class ActivitiesPageComponent {
   /** Trail expand/collapse session state. */
   protected readonly expandedTrailIds = signal<Set<string>>(new Set());
   protected readonly selectedTrail = signal<TrailRecord | null>(null);
+  protected readonly trailMapExpanded = signal(false);
+  /** Temporary parity switch for migrating the Logbook Trail Detail panel. */
+  protected readonly selectedTrailPanelItem = computed(() => {
+    const trail = this.selectedTrail();
+    const activities = this.activities();
+    if (!trail || !activities) return null;
+    const routes: MapRouteFeature[] = activities.flatMap((activity) => {
+      const route = this.routeRecordsCache.get(activity.id);
+      const coordinates = this.routesCache.get(activity.id);
+      return route && coordinates && coordinates.length >= 2
+        ? [{ activityId: activity.id, activity, route, coordinates, name: activity.name }]
+        : [];
+    });
+    return toLogbookSidebarTrailItem(trail, activities, routes);
+  });
 
   /* ── Trail elevation profile ─────────────────── */
 
-  private readonly trailGeometry = signal<RouteGeometryRecord | null>(null);
+  protected readonly trailGeometry = signal<RouteGeometryRecord | null>(null);
   private abortTrailGeometryFetch: (() => void) | null = null;
 
   protected readonly trailElevations = computed<number[] | undefined>(
@@ -285,17 +309,6 @@ export class ActivitiesPageComponent {
     return dists && dists.length > 0 ? dists[dists.length - 1] : undefined;
   });
 
-  /* ── Mini map for trail detail panel ──────────── */
-
-  private readonly trailMiniMapContainer =
-    viewChild<ElementRef<HTMLDivElement>>('trailMiniMapContainer');
-  private trailMapInstance: MapLibreMap | null = null;
-  private readonly trailMapReady = signal(false);
-  protected readonly trailMapExpanded = signal(false);
-  protected readonly trailSpeedLegend = signal(false);
-  protected readonly trailLayerMenuOpen = signal(false);
-  protected readonly trailActiveLayerId = signal('openfreemap');
-  protected readonly AVAILABLE_PROVIDERS = AVAILABLE_PROVIDERS;
 
   /**
    * Set of all activity IDs that belong to any trail. These activities are hidden behind
@@ -496,11 +509,13 @@ export class ActivitiesPageComponent {
   ): boolean {
     if (srcFilter.size > 0) {
       const isStrava = a.provider === 'strava';
+      const isCreated = a.id.startsWith('planned:');
       const isPlanned = a.activityStatus === 'planned';
       const matchesAny =
         (srcFilter.has('strava') && isStrava) ||
         (srcFilter.has('imported-completed') && !isStrava && !isPlanned) ||
-        (srcFilter.has('imported-planned') && isPlanned);
+        (srcFilter.has('imported-planned') && !isStrava && isPlanned && !isCreated) ||
+        (srcFilter.has('created') && !isStrava && isCreated);
       if (!matchesAny) return false;
     }
     if (sportFilter) {
@@ -570,6 +585,17 @@ export class ActivitiesPageComponent {
     }
 
     return groups;
+  });
+
+  /** Lookup supplied to the presentational table for its optional trail action. */
+  protected readonly trailedActivityById = computed<ReadonlyMap<string, TrailRecord>>(() => {
+    const byActivityId = new Map<string, TrailRecord>();
+    for (const trail of this.trailsService.trails()) {
+      for (const activityId of trail.activityIds) {
+        byActivityId.set(activityId, trail);
+      }
+    }
+    return byActivityId;
   });
 
   /** Returns the 1-based index of an activity within its parent trail. */
@@ -710,7 +736,9 @@ export class ActivitiesPageComponent {
   protected readonly selectedIds = signal<Set<string>>(new Set());
   protected readonly menuStyle = signal<Record<string, string>>({});
   protected readonly showLocalNotice = signal(true);
-  private readonly routesCache = new Map<string, [number, number][]>();
+  protected readonly routesCache = new Map<string, [number, number][]>();
+  /** Route metadata paired with {@link routesCache} for the shared trail-detail adapter. */
+  private readonly routeRecordsCache = new Map<string, ActivityRouteRecord>();
   protected readonly routesCacheFilled = signal(false);
   protected readonly selectedActivity = signal<ActivityRecord | null>(null);
   protected readonly selectedRoute = signal<
@@ -796,7 +824,7 @@ export class ActivitiesPageComponent {
   protected readonly nameSearch = this.filtersService.nameSearch;
   protected readonly datePresetLabel = this.filtersService.datePresetLabel;
   protected readonly sourceFilter = signal<
-    Set<'strava' | 'imported-completed' | 'imported-planned'>
+    Set<'strava' | 'imported-completed' | 'imported-planned' | 'created'>
   >(new Set());
   protected readonly sourceFilterExpanded = signal(
     localStorage.getItem('trailroam_activities_source_filter_expanded') !== 'false',
@@ -819,7 +847,9 @@ export class ActivitiesPageComponent {
     );
   }
 
-  protected toggleSourceFilter(value: 'strava' | 'imported-completed' | 'imported-planned'): void {
+  protected toggleSourceFilter(
+    value: 'strava' | 'imported-completed' | 'imported-planned' | 'created',
+  ): void {
     const s = this.sourceFilter();
     const next = new Set(s);
     if (next.has(value)) next.delete(value);
@@ -901,11 +931,13 @@ export class ActivitiesPageComponent {
     const filtered = items.filter((a) => {
       if (srcFilter.size > 0) {
         const isStrava = a.provider === 'strava';
+        const isCreated = a.id.startsWith('planned:');
         const isPlanned = a.activityStatus === 'planned';
         const matchesAny =
           (srcFilter.has('strava') && isStrava) ||
           (srcFilter.has('imported-completed') && !isStrava && !isPlanned) ||
-          (srcFilter.has('imported-planned') && isPlanned);
+          (srcFilter.has('imported-planned') && !isStrava && isPlanned && !isCreated) ||
+          (srcFilter.has('created') && !isStrava && isCreated);
         if (!matchesAny) return false;
       }
       if (sportFilter) {
@@ -959,17 +991,19 @@ export class ActivitiesPageComponent {
 
   protected readonly sourceFilterCounts = computed(() => {
     const items = this.activities();
-    if (!items) return { all: 0, strava: 0, importedCompleted: 0, importedPlanned: 0 };
+    if (!items) return { all: 0, strava: 0, importedCompleted: 0, importedPlanned: 0, created: 0 };
     const all = items.length;
     let strava = 0;
     let importedCompleted = 0;
     let importedPlanned = 0;
+    let created = 0;
     for (const a of items) {
       if (a.provider === 'strava') strava++;
+      else if (a.id.startsWith('planned:')) created++;
       else if (a.activityStatus === 'planned') importedPlanned++;
       else importedCompleted++;
     }
-    return { all, strava, importedCompleted, importedPlanned };
+    return { all, strava, importedCompleted, importedPlanned, created };
   });
 
   protected readonly selectionCount = computed(() => this.selectedIds().size);
@@ -994,11 +1028,10 @@ export class ActivitiesPageComponent {
   protected readonly statDistance = computed(() => {
     const all = this.allFiltered();
     const totalDistanceMeters = all.reduce((s, a) => s + (a.distanceMeters ?? 0), 0);
-    const distanceKm = totalDistanceMeters / 1000;
     if (totalDistanceMeters === 0) {
       return this.status() === 'empty' ? '—' : '0 km';
     }
-    return distanceKm >= 100 ? `${distanceKm.toFixed(0)} km` : `${distanceKm.toFixed(1)} km`;
+    return formatAggregateDistance(totalDistanceMeters);
   });
 
   protected readonly statMovingTime = computed(() => {
@@ -1024,7 +1057,7 @@ export class ActivitiesPageComponent {
       (a) => computeSpeed(a.averageSpeedMetersPerSecond, a.distanceMeters, a.movingTimeSeconds)!,
     );
     const avgMs = speedsMs.reduce((s, v) => s + v, 0) / speedsMs.length;
-    return `${(avgMs * 3.6).toFixed(1)} km/h`;
+    return formatSpeed(avgMs);
   });
 
   protected readonly summaryText = computed(() => {
@@ -1091,9 +1124,6 @@ export class ActivitiesPageComponent {
       if (!target?.closest('.toolbar-select') && !target?.closest('.drp-overlay')) {
         this.closeAllMenus();
       }
-      if (!target?.closest('.tdp-layer-menu') && !target?.closest('.tdp-minimap__btn')) {
-        this.trailLayerMenuOpen.set(false);
-      }
     });
     this.dataRefresh.refresh$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1118,27 +1148,6 @@ export class ActivitiesPageComponent {
       }
     });
 
-    /* ── Trail mini map lifecycle ──────────────── */
-    effect(() => {
-      const trail = this.selectedTrail();
-      const ready = this.trailMapReady();
-
-      if (trail && !ready) {
-        // Container just appeared in DOM; wait for Angular to render it
-        setTimeout(() => this.initTrailMiniMap(), 0);
-      }
-
-      if (ready && this.trailMapInstance) {
-        this.renderTrailMiniMapRoutes();
-      }
-    });
-
-    // Clean up map when trail panel closes
-    effect(() => {
-      if (!this.selectedTrail() && this.trailMapReady()) {
-        this.destroyTrailMiniMap();
-      }
-    });
 
     /* ── Trail elevation geometry loader ──────────── */
     effect(() => {
@@ -1236,9 +1245,12 @@ export class ActivitiesPageComponent {
       return;
     }
     const ids = this.selectedIds();
+    const activityIds = Array.from(ids).filter((id) => !id.startsWith('planned:'));
+    const plannedIds = Array.from(ids).filter((id) => id.startsWith('planned:'));
     await Promise.all([
-      ...Array.from(ids).map((id) => this.repositories.activities.delete(id)),
-      ...Array.from(ids).map((id) => this.repositories.activityRoutes.delete(id)),
+      ...activityIds.map((id) => this.repositories.activities.delete(id)),
+      ...activityIds.map((id) => this.repositories.activityRoutes.delete(id)),
+      ...plannedIds.map((id) => this.repositories.plannedRoutes.delete(id)),
     ]);
     this.activities.update((items) => items?.filter((a) => !ids.has(a.id)) ?? null);
     this.totalCount.update((c) => Math.max(0, c - ids.size));
@@ -1319,6 +1331,27 @@ export class ActivitiesPageComponent {
       this.selectedRoute.set(null);
       return;
     }
+    // Planned trails store their geometry directly on the planned_routes record.
+    if (activity.activityStatus === 'planned') {
+      this.repositories.plannedRoutes.get(activity.id).then((planned) => {
+        if (!planned) {
+          this.selectedRoute.set(null);
+          return;
+        }
+        this.selectedRoute.set({
+          activityId: planned.id,
+          providerActivityId: planned.id,
+          simplifiedCoordinates: planned.coordinates,
+          simplifiedPointCount: planned.pointCount,
+          pointCount: planned.pointCount,
+          bounds: planned.bounds,
+          syncedAt: planned.updatedAt,
+          updatedAt: planned.updatedAt,
+          coordinates: planned.coordinates,
+        });
+      });
+      return;
+    }
     Promise.all([
       this.repositories.activityRoutes.get(activity.id),
       this.repositories.routeGeometry.get(activity.id),
@@ -1356,6 +1389,31 @@ export class ActivitiesPageComponent {
   protected navigateToMap(event: MouseEvent, activity: ActivityRecord): void {
     event.stopPropagation();
     this.router.navigate(['/map'], { queryParams: { activityId: activity.id } });
+  }
+
+  /** Adapters for table outputs; event handling remains owned by this host. */
+  protected navigateToMapFromTable(activity: ActivityRecord): void {
+    this.router.navigate(['/map'], { queryParams: { activityId: activity.id } });
+  }
+
+  protected openOnStravaFromTable(activity: ActivityRecord): void {
+    this.openOnStrava(new MouseEvent('click'), activity);
+  }
+
+  protected downloadGpxFromTable(activity: ActivityRecord): void {
+    void this.downloadGpx(new MouseEvent('click'), activity);
+  }
+
+  protected editActivityFromTable(activity: ActivityRecord): void {
+    this.editActivity(new MouseEvent('click'), activity);
+  }
+
+  protected deleteActivityFromTable(activity: ActivityRecord): void {
+    void this.deleteActivity(new MouseEvent('click'), activity);
+  }
+
+  protected retrySyncRouteFromTable(activity: ActivityRecord): void {
+    void this.retrySyncRoute(new MouseEvent('click'), activity);
   }
 
   protected getRouteCoords(activityId: string): [number, number][] | null {
@@ -1433,13 +1491,7 @@ export class ActivitiesPageComponent {
   protected openOnStrava(event: MouseEvent, activity: ActivityRecord): void {
     event.stopPropagation();
     this.openMenuId.set(null);
-    const url = `https://www.strava.com/activities/${activity.providerActivityId}`;
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url });
-    } else {
-      window.open(url, '_blank');
-    }
+    this.bridge.openExternal(`https://www.strava.com/activities/${activity.providerActivityId}`);
   }
 
   protected async downloadGpx(event: MouseEvent, activity: ActivityRecord): Promise<void> {
@@ -1454,13 +1506,18 @@ export class ActivitiesPageComponent {
   protected async editActivity(event: MouseEvent, activity: ActivityRecord): Promise<void> {
     event.stopPropagation();
     this.openMenuId.set(null);
+    // Planned trails have no metadata row in the activities table (they live in planned_routes).
+    if (activity.activityStatus === 'planned') {
+      this.toastService.show('Editing planned trails is coming soon.');
+      return;
+    }
     const ref = this.dialog.open(EditActivityDialog, {
+      ...formDialogs.edit,
       data: {
         currentName: activity.name,
         currentSportType: activity.sportType,
         currentActivityStatus: activity.activityStatus ?? 'completed',
       },
-      disableClose: true,
     });
     const result = await ref.afterClosed().toPromise();
     if (!result) return;
@@ -1481,10 +1538,14 @@ export class ActivitiesPageComponent {
   protected async deleteActivity(event: MouseEvent, activity: ActivityRecord): Promise<void> {
     event.stopPropagation();
     this.openMenuId.set(null);
-    await Promise.all([
-      this.repositories.activities.delete(activity.id),
-      this.repositories.activityRoutes.delete(activity.id),
-    ]);
+    if (activity.activityStatus === 'planned') {
+      await this.repositories.plannedRoutes.delete(activity.id);
+    } else {
+      await Promise.all([
+        this.repositories.activities.delete(activity.id),
+        this.repositories.activityRoutes.delete(activity.id),
+      ]);
+    }
     this.activities.update((items) => items?.filter((a) => a.id !== activity.id) ?? null);
     this.totalCount.update((c) => Math.max(0, c - 1));
     this.toastService.show(`"${activity.name}" was deleted from local database.`);
@@ -1501,7 +1562,10 @@ export class ActivitiesPageComponent {
       suggestedNotes: place.notes,
       secondaryLabel: place.secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       return;
@@ -1605,8 +1669,8 @@ export class ActivitiesPageComponent {
     const isDuplicate = this.parserService.computeDuplicates(parsed, allActivities);
 
     const ref = this.dialog.open(ImportActivityDialog, {
+      ...formDialogs.import,
       data: { parsed, fileName: file.name, isDuplicate },
-      disableClose: true,
     });
 
     const result:
@@ -1759,10 +1823,7 @@ export class ActivitiesPageComponent {
   }
 
   protected startSync(): void {
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
   }
 
   protected readonly computeSpeed = computeSpeed;
@@ -1840,15 +1901,24 @@ export class ActivitiesPageComponent {
   private async loadPage(page: number): Promise<void> {
     this.status.set('loading');
     try {
-      const [items, total] = await Promise.all([
+      const [items, plannedRoutes, total] = await Promise.all([
         this.repositories.activities.list(),
+        this.repositories.plannedRoutes.list(),
         this.repositories.activities.count(),
       ]);
 
+      // Planned trails (drawn in the Trail Creator) live in planned_routes; expose them as
+      // 'planned' activity rows so they show up in the Logbook alongside real activities.
+      const plannedItems = plannedRoutes.map(plannedRouteToActivityRecord);
+      for (const planned of plannedRoutes) {
+        this.routesCache.set(planned.id, planned.coordinates);
+      }
+      const allItems = [...items, ...plannedItems];
+
       this.currentPage.set(page);
-      this.totalCount.set(total);
-      this.activities.set(items);
-      this.status.set(items.length === 0 ? 'empty' : 'loaded');
+      this.totalCount.set(total + plannedRoutes.length);
+      this.activities.set(allItems);
+      this.status.set(allItems.length === 0 ? 'empty' : 'loaded');
 
       const routeIds = items
         .filter((a) => a.hasRoute && !this.routesCache.has(a.id))
@@ -1859,6 +1929,7 @@ export class ActivitiesPageComponent {
         );
         for (const route of routes) {
           if (route) {
+            this.routeRecordsCache.set(route.activityId, route);
             this.routesCache.set(
               route.activityId,
               (route as any).simplifiedCoordinates ?? (route as any).coordinates ?? [],
@@ -1881,6 +1952,16 @@ export class ActivitiesPageComponent {
     await this.loadPage(1);
     const selected = this.selectedActivity();
     if (!selected) {
+      return;
+    }
+    // Planned trails live in planned_routes rather than the activities table.
+    if (selected.activityStatus === 'planned') {
+      const planned = await this.repositories.plannedRoutes.get(selected.id);
+      if (planned) {
+        const record = plannedRouteToActivityRecord(planned);
+        this.selectedActivity.set(record);
+        this.loadSelectedRoute(record);
+      }
       return;
     }
     const refreshed = await this.repositories.activities.get(selected.id);
@@ -2090,6 +2171,7 @@ export class ActivitiesPageComponent {
 
   protected clearSelectedTrail(): void {
     this.selectedTrail.set(null);
+    this.trailMapExpanded.set(false);
   }
 
   protected async onCreateTrail(): Promise<void> {
@@ -2105,15 +2187,14 @@ export class ActivitiesPageComponent {
       .filter((a) => selectedIds.has(a.id))
       .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
 
-    const { CreateTrailDialog } = await import('./create-trail-dialog.component');
     const ref = this.dialog.open(CreateTrailDialog, {
+      ...formDialogs.trail,
       data: {
         activities: selected,
         allActivities: all,
         suggestedName:
           (selected[0]?.name?.split(' ').slice(0, 2).join(' ') ?? 'New') + ' Adventure',
       },
-      disableClose: true,
     });
     const result: { name: string; activityIds: string[] } | undefined = await ref
       .afterClosed()
@@ -2147,15 +2228,14 @@ export class ActivitiesPageComponent {
       .filter((a): a is ActivityRecord => a !== undefined)
       .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
 
-    const { CreateTrailDialog } = await import('./create-trail-dialog.component');
     const ref = this.dialog.open(CreateTrailDialog, {
+      ...formDialogs.trail,
       data: {
         activities: memberActivities,
         allActivities: all,
         suggestedName: trail.name,
         trail,
       },
-      disableClose: true,
     });
     const result: { name: string; activityIds: string[]; trailId?: string } | undefined = await ref
       .afterClosed()
@@ -2252,269 +2332,6 @@ export class ActivitiesPageComponent {
     return map;
   }
 
-  private avgSpeedMsForActivity(
-    routeCoords: [number, number][],
-    activity: ActivityRecord,
-  ): number | undefined {
-    if (activity.averageSpeedMetersPerSecond) return activity.averageSpeedMetersPerSecond;
-    if (activity.distanceMeters && activity.movingTimeSeconds)
-      return activity.distanceMeters / activity.movingTimeSeconds;
-    return undefined;
-  }
-
-  private async initTrailMiniMap(): Promise<void> {
-    if (this.trailMapReady()) return;
-    const container = this.trailMiniMapContainer()?.nativeElement;
-    if (!container) return;
-
-    const provider = this.basemapProviderService.getDefaultProvider();
-    const map = await this.mapLibreService.createMap(container, provider);
-    this.trailMapInstance = map;
-
-    map.dragPan.enable();
-    map.scrollZoom.enable();
-    map.boxZoom.enable();
-    map.doubleClickZoom.enable();
-    map.touchZoomRotate.enable();
-    map.keyboard.enable();
-
-    import('maplibre-gl').then((ml) => {
-      const NavControl = (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-      const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-      if (NavControl) {
-        map.addControl(new NavControl({ showCompass: false }), 'top-left');
-      }
-      if (ScaleControl) {
-        map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-      }
-    });
-
-    this.trailMapReady.set(true);
-
-    const doRender = () => {
-      this.renderTrailMiniMapRoutes();
-      this.addTrailHoverPointLayer();
-    };
-    if (map.isStyleLoaded()) {
-      doRender();
-    } else {
-      map.once('load', doRender);
-    }
-  }
-
-  /* ── Elevation hover dot on trail mini map ─── */
-
-  private addTrailHoverPointLayer(): void {
-    const map = this.trailMapInstance;
-    if (!map || map.getSource('trail-hover-point')) return;
-    map.addSource('trail-hover-point', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] },
-    });
-    map.addLayer({
-      id: 'trail-hover-point-layer',
-      type: 'circle',
-      source: 'trail-hover-point',
-      paint: {
-        'circle-color': '#14211b',
-        'circle-radius': 5,
-        'circle-stroke-color': '#ffffff',
-        'circle-stroke-width': 2,
-      },
-    });
-  }
-
-  protected onTrailElevationHover(pos: { lng: number; lat: number } | null): void {
-    const map = this.trailMapInstance;
-    if (!map) return;
-    const source = map.getSource('trail-hover-point') as GeoJSONSource | undefined;
-    if (!source) return;
-    source.setData(
-      pos
-        ? {
-            type: 'FeatureCollection',
-            features: [
-              {
-                type: 'Feature',
-                geometry: { type: 'Point', coordinates: [pos.lng, pos.lat] },
-                properties: {},
-              },
-            ],
-          }
-        : { type: 'FeatureCollection', features: [] },
-    );
-  }
-
-  private renderTrailMiniMapRoutes(): void {
-    const map = this.trailMapInstance;
-    if (!map) return;
-
-    if (!map.isStyleLoaded()) {
-      map.once('load', () => this.renderTrailMiniMapRoutes());
-      return;
-    }
-
-    const t = this.selectedTrail();
-    if (!t) return;
-
-    const routeCoordsMap = this.getTrailRouteCoords();
-    const members = this.trailMembers(t);
-
-    // Collect all coordinates for bounds fitting
-    const allCoords: [number, number][] = [];
-
-    // Build speed-colored segments
-    let allSegments: GeoJSON.Feature<GeoJSON.LineString>[] = [];
-    for (const member of members) {
-      const coords = routeCoordsMap.get(member.id);
-      if (!coords || coords.length < 2) continue;
-      allCoords.push(...coords);
-      const avgMs = this.avgSpeedMsForActivity(coords, member);
-      if (avgMs) {
-        const segs = buildTrailSpeedSegments(coords, avgMs);
-        allSegments.push(...segs);
-      } else {
-        allSegments.push({
-          type: 'Feature',
-          properties: { speedRatio: 1 },
-          geometry: { type: 'LineString', coordinates: coords },
-        });
-      }
-    }
-
-    if (allSegments.length === 0) {
-      this.trailSpeedLegend.set(false);
-      return;
-    }
-
-    this.trailSpeedLegend.set(allSegments.length > 0);
-
-    // Compute global min/max speed ratios for the color ramp
-    const ratios = allSegments
-      .map((f) => f.properties?.['speedRatio'] as number)
-      .filter((v) => v !== undefined);
-    const minRatio = ratios.length > 0 ? Math.min(...ratios) : 0.5;
-    const maxRatio = ratios.length > 0 ? Math.max(...ratios) : 1.5;
-    const range = maxRatio - minRatio || 0.5;
-
-    const colorStops: (number | string)[] = [];
-    for (const sc of TRAIL_SPEED_COLORS) {
-      const tNorm = sc.at / 2.0;
-      const scaled = minRatio + tNorm * range;
-      colorStops.push(scaled, sc.color);
-    }
-    const interpolateExpr: ExpressionSpecification = [
-      'interpolate',
-      ['linear'],
-      ['get', 'speedRatio'],
-      ...colorStops,
-    ];
-
-    const sourceId = 'trail-minimap-routes';
-    const casingLayerId = 'trail-minimap-casing';
-    const lineLayerId = 'trail-minimap-line';
-
-    if (map.getLayer(lineLayerId)) map.removeLayer(lineLayerId);
-    if (map.getLayer(casingLayerId)) map.removeLayer(casingLayerId);
-    if (map.getSource(sourceId)) map.removeSource(sourceId);
-
-    map.addSource(sourceId, {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: allSegments },
-    });
-
-    map.addLayer({
-      id: casingLayerId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': '#ffffff',
-        'line-opacity': 0.9,
-        'line-width': 6,
-      },
-    });
-
-    map.addLayer({
-      id: lineLayerId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': interpolateExpr,
-        'line-opacity': 0.9,
-        'line-width': 4,
-      },
-    });
-
-    if (allCoords.length >= 2) {
-      map.fitBounds(
-        [
-          Math.min(...allCoords.map((c) => c[0])),
-          Math.min(...allCoords.map((c) => c[1])),
-          Math.max(...allCoords.map((c) => c[0])),
-          Math.max(...allCoords.map((c) => c[1])),
-        ],
-        { padding: 10, maxZoom: 15, duration: 0 },
-      );
-    }
-  }
-
-  private destroyTrailMiniMap(): void {
-    if (this.trailMapInstance) {
-      this.trailMapInstance.remove();
-      this.trailMapInstance = null;
-    }
-    this.trailMapReady.set(false);
-    this.trailSpeedLegend.set(false);
-    this.trailMapExpanded.set(false);
-  }
-
-  protected trailToggleMapExpand(): void {
-    this.trailMapExpanded.update((v) => !v);
-    setTimeout(() => this.trailMapInstance?.resize(), 100);
-  }
-
-  protected trailToggleLayerMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.trailLayerMenuOpen.update((v) => !v);
-  }
-
-  protected trailSelectLayer(config: BasemapProviderConfig): void {
-    this.trailLayerMenuOpen.set(false);
-    if (config.id === this.trailActiveLayerId()) return;
-
-    this.trailActiveLayerId.set(config.id);
-    this.basemapProviderService.setProvider(config);
-    const map = this.trailMapInstance;
-    if (map) {
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-      const pitch = map.getPitch();
-      const bearing = map.getBearing();
-      map.setStyle(config.styleUrl!);
-
-      // Poll until style is loaded (avoids unreliable load event with data: URLs)
-      let attempts = 0;
-      const poll = setInterval(() => {
-        attempts++;
-        if (map.isStyleLoaded() || attempts > 100) {
-          clearInterval(poll);
-          this.renderTrailMiniMapRoutes();
-          map.jumpTo({ center, zoom, pitch, bearing });
-          import('maplibre-gl').then((ml) => {
-            const NavControl =
-              (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-            const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-            if (NavControl) {
-              map.addControl(new NavControl({ showCompass: false }), 'top-left');
-            }
-            if (ScaleControl) {
-              map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-            }
-          });
-        }
-      }, 50);
-    }
-  }
 }
 
 /**
@@ -2605,16 +2422,6 @@ function compareActivities(a: ActivityRecord, b: ActivityRecord, column: SortCol
 /* ── Speed-colour helpers (mirrored from trail-detail-panel) ──── */
 
 const TRAIL_SPAN_SECONDS = 120;
-const TRAIL_SPEED_COLORS = [
-  { at: 0, color: '#3b82c4' },
-  { at: 0.5, color: '#5fb8a0' },
-  { at: 0.8, color: '#78c679' },
-  { at: 1.0, color: '#1f6f50' },
-  { at: 1.2, color: '#d9a23d' },
-  { at: 1.5, color: '#d9732b' },
-  { at: 2.0, color: '#b8433a' },
-];
-
 function trailHaversineDistance(lng1: number, lat1: number, lng2: number, lat2: number): number {
   const R = 6371000;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;

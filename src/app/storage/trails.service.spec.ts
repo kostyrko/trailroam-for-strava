@@ -97,6 +97,7 @@ describe('TrailsService', () => {
       settings: {} as any,
       accessState: {} as any,
       savedPlaces: {} as any,
+      plannedRoutes: {} as any,
     };
   }
 

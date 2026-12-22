@@ -9,8 +9,8 @@
 $green-primary: #1f6f50;
 $green-primary-hover: #185940;
 $green-primary-dark: #166534;
-$green-bright: #15803d;
-$green-bright-hover: #166f38;
+$green-bright: $green-primary;
+$green-bright-hover: $green-primary-hover;
 $green-dark: #14412e;
 $green-medium: #314b3f;
 $green-muted: #36634b;
@@ -23,7 +23,7 @@ $bg-green-subtle: #f4f9f6;
 $bg-green-light: #eef5f0;
 $bg-green-lighter: #e6f7ef;
 $bg-green-soft: #f0f6f2;
-$bg-green-row-selected: #eef9f3;
+$bg-green-row-selected: #dcf2e6;
 $bg-green-emoji: #e0f2e6;
 $bg-chip-hover: #d6e8dc;
 $bg-green-trail: #f4faf6;
@@ -37,29 +37,32 @@ $bg-search-box: #f6f9f7;
 
 // === Text ===
 $text-primary: #14211b;
-$text-secondary: #63746a;
-$text-muted: #a0b4a6;
-$text-muted-lighter: #859b8e;
+$text-secondary: #475c50;
+$text-muted: #51665a;
+$text-muted-lighter: $text-muted;
 $text-on-primary: #ffffff;
 $text-on-primary-hover: #ffffff;
 $text-danger: #b8433a;
 $text-danger-dark: #8f2d22;
-$text-danger-icon: #c2817a;
+$text-danger-icon: #a5382e;
 
 // === Status / source accents (badges) ===
 $bg-status-planned: #f3e8ff;
 $text-status-planned: #7c3aed;
-$text-source-strava: #b87a2d;
-$text-source-imported: #2d7fb8;
+$text-source-strava: #905614;
+$text-source-imported: #185c89;
 
 // === Borders ===
 $border-primary: #dce6df;
 $border-light: #cbd8d0;
 $border-chip: #b6cdbe;
 $border-green-trail: #b7d9c4;
-$border-table: #eef5f0;
-$border-table-row: #f1f6f3;
-$border-table-row-alt: #f0f5f2;
+$border-control: #708378;
+$disabled-bg: #e5eae7;
+$disabled-text: #526158;
+$border-table: $border-primary;
+$border-table-row: $border-primary;
+$border-table-row-alt: $border-primary;
 $border-notice: #d2b96d;
 $border-notice-btn: #f0c674;
 $border-danger: #f0d6d4;
@@ -88,7 +91,7 @@ $shadow-overlay: rgb(0 0 0 / 10%);
 $shadow-map-btn: rgb(20 33 27 / 18%);
 
 // === Focus Rings ===
-$focus-green: rgb(31 111 80 / 40%);
+$focus-green: $green-primary;
 $focus-highlight: rgb(220 38 38 / 25%);
 
 // === Dialog primitives (shared by edit / import / save dialogs) ===
@@ -98,7 +101,7 @@ $focus-error-ring: rgb(184 67 58 / 12%);
 $focus-radio-ring: rgb(31 111 80 / 20%);
 
 // === Utility ===
-$gray-icon: #9ca3af;
+$gray-icon: $text-muted;
 $gray-icon-lighter: #cbd8d0;
 $filter-highlight: #dc2626;
 $white-trans-12: rgb(255 255 255 / 12%);

@@ -1,3 +1,4 @@
+import { formDialogs } from '../shared/dialog-dismissal';
 import {
   AfterViewInit,
   Component,
@@ -7,6 +8,7 @@ import {
   inject,
   signal,
   DestroyRef,
+  Renderer2,
 } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -23,13 +25,14 @@ import {
 } from '../shared/filters.service';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { MatDialog } from '@angular/material/dialog';
+import { CreateTrailDialog } from '../activities/create-trail-dialog.component';
 import { EditActivityDialog } from '../shared/edit-activity-dialog.component';
 import { SavePlaceDialog, type SavePlaceDialogData } from '../shared/save-place-dialog.component';
 import type { SearchSelectedPayload } from './map-search-panel.component';
 import type { GeocodeResult } from './geocoding.service';
 import { RouteRendererService } from './route-renderer.service';
 import { stageColor } from './stage-colors';
-import { type ActivityCategory } from '../storage/storage.models';
+import { type ActivityCategory, type RouteGeometryRecord, type TrailRecord } from '../storage/storage.models';
 import {
   formatSportType,
   formatCategory,
@@ -39,6 +42,7 @@ import {
 import {
   formatDurationHours,
   formatDistance,
+  formatAggregateDistance,
   formatElevation,
   computeSpeed,
   formatSpeed,
@@ -47,6 +51,12 @@ import {
   formatDateShort,
   fmtDate,
 } from '../shared/formatters';
+import {
+  computeCumulativeDistancesMeters,
+  computeRouteDistanceMeters,
+} from '../shared/formatters/route-distance';
+import { generateId } from '../shared/uuid';
+import { calculateBounds, simplifyTrackForEditing } from '../strava/route-coordinate-utils';
 import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { GpxExportService } from '../shared/gpx-export.service';
@@ -54,6 +64,7 @@ import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
 import { ActivityCardComponent } from './activity-card.component';
 import { ActivityDetailPanelComponent } from '../activities/activity-detail-panel.component';
+import { matchesMapSource, type MapSource } from './map-source-filter';
 import { MapActivityPanelComponent } from './map-activity-panel.component';
 import { MapNoticeBannersComponent } from './map-notice-banners.component';
 import { MapFilterOverlayComponent } from './map-filter-overlay.component';
@@ -65,13 +76,32 @@ import { sportTypeEmojiFromString } from '../shared/activity-display';
 import { TrailsService } from '../storage/trails.service';
 import type { SidebarTrailItem } from './map-activity-panel.component';
 import { TrailDetailPanelComponent } from './trail-detail-panel.component';
+import { CreatorWaypointsComponent } from '../trail-creator/creator-waypoints.component';
+import { TrailCreatorPanelComponent } from '../trail-creator/trail-creator-panel.component';
+import { DraggableDirective } from '../shared/draggable.directive';
+import { TrailCreatorService } from '../trail-creator/trail-creator.service';
+import { TrailDrawController } from '../trail-creator/trail-draw.controller';
+import { RoutingService } from '../trail-creator/routing/routing.service';
+import { ExtensionBridgeService } from '../extension/extension-bridge.service';
+import { RoutingPreferencesService } from '../trail-creator/routing/routing-preferences.service';
+import type { RoutingProfileId } from '../trail-creator/routing/routing.models';
+import { plannedRouteToActivityRecord } from '../trail-creator/planned-route.adapter';
+import type { PlannedRouteRecord } from '../storage/storage.models';
 import { logger } from '../shared/logger';
 
 const ROUTES_WARN_THRESHOLD = 1_000;
 const POINTS_WARN_THRESHOLD = 1_000_000;
 
+/** Default top offset (px) for the floating Trail Creator panel inside the map container. */
+const CREATOR_PANEL_DEFAULT_TOP = 24;
+/** Default right offset (px) for the floating Trail Creator panel. Kept left of the 48px-wide
+ *  vertical action toolbar (which sits 12px from the right edge) with a comfortable gap, so the
+ *  panel never covers the map controls it used to hide. */
+const CREATOR_PANEL_DEFAULT_RIGHT = 76;
+
 @Component({
   selector: 'app-map-page',
+  providers: [TrailCreatorService, TrailDrawController],
   imports: [
     MapLibreMapComponent,
     LoadingSpinnerComponent,
@@ -83,12 +113,16 @@ const POINTS_WARN_THRESHOLD = 1_000_000;
     MapPlacesPanelComponent,
     MapAllPanelComponent,
     TrailDetailPanelComponent,
+    CreatorWaypointsComponent,
+    TrailCreatorPanelComponent,
+    DraggableDirective,
     IconComponent,
   ],
   templateUrl: './map-page.component.html',
   styleUrl: './map-page.component.scss',
 })
 export class MapPage implements AfterViewInit {
+  private readonly bridge = inject(ExtensionBridgeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly repositories = inject(TRAILROAM_REPOSITORIES);
@@ -100,16 +134,23 @@ export class MapPage implements AfterViewInit {
   private readonly dialog = inject(MatDialog);
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly renderer = inject(Renderer2);
   protected readonly savedPlacesService = inject(SavedPlacesService);
   private readonly geocodingService = inject(GeocodingService);
   protected readonly trailsService = inject(TrailsService);
+  protected readonly trailCreatorService = inject(TrailCreatorService);
+  private readonly routingPreferences = inject(RoutingPreferencesService);
+  private readonly trailDrawController = inject(TrailDrawController);
+  private readonly routingService = inject(RoutingService);
+  protected readonly routingRetryAttempt = this.routingService.retryAttempt;
 
   protected readonly CATEGORY_COLORS = CATEGORY_COLORS;
+  /** Default placement for the floating Trail Creator panel (see constants above). */
+  protected readonly CREATOR_PANEL_DEFAULT_TOP = CREATOR_PANEL_DEFAULT_TOP;
+  protected readonly CREATOR_PANEL_DEFAULT_RIGHT = CREATOR_PANEL_DEFAULT_RIGHT;
 
   @ViewChild(MapLibreMapComponent)
   private readonly mapComponent!: MapLibreMapComponent;
-  @ViewChild('activityPanel')
-  private readonly activityPanel?: MapActivityPanelComponent;
 
   private readonly activityIdParam = toSignal(
     this.route.queryParamMap.pipe(map((params) => params.get('activityId'))),
@@ -173,10 +214,56 @@ export class MapPage implements AfterViewInit {
 
   /** Activities | Places | All segmented-control state for the left panel. */
   protected readonly leftPanelView = signal<'activities' | 'places' | 'all'>('activities');
+
+  /**
+   * Whether the Trail Creator is active. When true, the creator toolbar + panel are mounted over
+   * the map, route click-selection is suppressed, and the draw controller is bound to the map.
+   */
+  protected readonly creatorMode = signal(false);
+  /** Sport currently selected in the creator panel; used to scope profile preferences. */
+  private readonly creatorSportType = signal('Ride');
+
+  /** Cleanup for the window Esc listener installed while the creator is open; null when inactive. */
+  private creatorKeyCleanup: (() => void) | null = null;
+
+  /** Cached planned routes from the last load — used for lookups such as GPX export. */
+  private readonly plannedRoutesCache = signal<PlannedRouteRecord[]>([]);
+  @ViewChild('creatorPanel') private creatorPanel?: TrailCreatorPanelComponent;
+  protected readonly highlightedPoint = signal<number | null>(null);
+  protected creatorMap() {
+    return this.mapComponent?.getMapInstance();
+  }
+
+  protected onCreatorFocusPoint(point: [number, number]): void {
+    this.creatorMap()?.easeTo({center: point, duration: 350});
+  }
+
+  protected onCreatorEditPoints(): void {
+    this.trailDrawController.editDraft();
+  }
+
+  protected onCreatorRedo(): void {
+    this.trailDrawController.redo();
+  }
+
+  private panelBeforeCreator: boolean | null = null;
+  private startingCreator = false;
+
+  protected onCreatorMovePoint(event: {index: number; point: [number, number]}): void {
+    this.trailDrawController.moveWaypoint(event.index, event.point);
+  }
+  private confirmingDiscard = false;
+
+  /** True when the currently selected route is a planned route (drawn in the Trail Creator). */
+  protected readonly selectedRouteIsPlanned = computed(
+    () => this.selectedRoute()?.activityId.startsWith('planned:') ?? false,
+  );
   /** Id of the place currently focused on the map (for panel row highlight). */
   protected readonly selectedPlaceId = signal<string | null>(null);
   /** Id of the currently selected trail. */
   protected readonly selectedTrailId = signal<string | null>(null);
+  /** Profile data for the presentational trail panel. */
+  protected readonly selectedTrailGeometry = signal<RouteGeometryRecord | null>(null);
   /** The set of activity IDs that belong to trails (used to filter them from standalone lists). */
   protected readonly trailedActivityIds = computed<Set<string>>(() => {
     return this.trailsService.allTrailedActivityIds();
@@ -371,16 +458,9 @@ export class MapPage implements AfterViewInit {
     const toDate = this.filtersService.dateTo();
     const search = this.filtersService.nameSearch().toLowerCase().trim();
     const srcFilter = this.mapSourceFilter();
+    const trailed = this.trailedActivityIds();
     return routes.filter((r) => {
-      if (srcFilter.size > 0) {
-        const isStrava = r.activity.provider === 'strava';
-        const isPlanned = r.activity.activityStatus === 'planned';
-        const matchesSource =
-          (srcFilter.has('strava') && isStrava) ||
-          (srcFilter.has('imported') && !isStrava && !isPlanned) ||
-          (srcFilter.has('planned') && isPlanned);
-        if (!matchesSource) return false;
-      }
+      if (!matchesMapSource(r, srcFilter, trailed.has(r.activityId))) return false;
       if (sportFilter && !matchesSportFilter(r.activity.sportType, sportFilter)) {
         return false;
       }
@@ -392,6 +472,14 @@ export class MapPage implements AfterViewInit {
       }
       return true;
     });
+  });
+
+  /** Routes supplied to the map renderer; sidebar filters remain intact while planning in isolation. */
+  private readonly renderedRoutes = computed(() => {
+    if (this.trailCreatorService.hideOtherRoutes()) return [];
+    const editingId = this.trailCreatorService.editedActivityId();
+    const routes = this.filteredRoutes();
+    return editingId ? routes.filter((route) => route.activityId !== editingId) : routes;
   });
 
   protected readonly visibleRouteCount = computed(() => this.filteredRoutes().length);
@@ -425,8 +513,7 @@ export class MapPage implements AfterViewInit {
     if (totalDistanceMeters === 0) {
       return '0 km';
     }
-    const d = totalDistanceMeters / 1000;
-    return d >= 100 ? `${d.toFixed(0)} km` : `${d.toFixed(1)} km`;
+    return formatAggregateDistance(totalDistanceMeters);
   });
 
   protected readonly statMovingTime = computed(() => {
@@ -439,7 +526,7 @@ export class MapPage implements AfterViewInit {
     if (speedCount === 0) {
       return '—';
     }
-    return `${((speedSum / speedCount) * 3.6).toFixed(1)} km/h`;
+    return formatSpeed(speedSum / speedCount);
   });
 
   protected readonly visiblePointCount = computed(() => this.routeStats().totalPoints);
@@ -494,10 +581,11 @@ export class MapPage implements AfterViewInit {
   >(() => {
     const geom = this.selectedRouteGeometry();
     const route = this.selectedRoute()?.route;
-    if (!geom || !route) {
+    const selected = this.selectedRoute();
+    if (!route || !selected) {
       return null;
     }
-    return {
+    const base = {
       activityId: route.activityId,
       providerActivityId: route.providerActivityId,
       simplifiedCoordinates: route.simplifiedCoordinates,
@@ -506,10 +594,21 @@ export class MapPage implements AfterViewInit {
       bounds: route.bounds,
       syncedAt: route.syncedAt,
       updatedAt: route.updatedAt,
-      coordinates: geom.coordinates,
-      elevations: geom.elevations,
-      cumulativeDistances: geom.cumulativeDistances,
     };
+    if (geom) {
+      return {
+        ...base,
+        coordinates: geom.coordinates,
+        elevations: geom.elevations,
+        cumulativeDistances: geom.cumulativeDistances,
+      };
+    }
+    // Planned routes have no `route_geometry` record; feed their own coordinates so the detail
+    // panel's mini-map still renders the route (no elevation is available for them).
+    if (selected.activityId.startsWith('planned:')) {
+      return { ...base, coordinates: selected.coordinates ?? [] };
+    }
+    return null;
   });
 
   protected readonly selectedRoute = computed<MapRouteFeature | null>(() => {
@@ -520,9 +619,9 @@ export class MapPage implements AfterViewInit {
     return this.selectedMapRoute();
   });
 
-  protected readonly mapSourceFilter = signal<Set<'strava' | 'imported' | 'planned'>>(new Set());
+  protected readonly mapSourceFilter = signal<Set<MapSource>>(new Set());
 
-  protected onSourceFilterChange(filter: Set<'strava' | 'imported' | 'planned'>): void {
+  protected onSourceFilterChange(filter: Set<MapSource>): void {
     this.mapSourceFilter.set(filter);
     this.scheduleEmphasisUpdate();
     this.tryRenderRoutes('source-filter');
@@ -562,7 +661,10 @@ export class MapPage implements AfterViewInit {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.retryDestroyed.set(true));
+    this.destroyRef.onDestroy(() => {
+      this.retryDestroyed.set(true);
+      if (this.creatorMode() || this.startingCreator) this.exitCreatorMode();
+    });
     this.loadRoutes().then(() => this.restorePanelState());
     void this.savedPlacesService.load();
     void this.trailsService.load();
@@ -584,6 +686,7 @@ export class MapPage implements AfterViewInit {
       this.mapReady();
       this.leftPanelView();
       const filtered = this.filteredRoutes();
+      this.renderedRoutes();
       if (this.dataLoaded() && this.mapReady()) {
         this.tryRenderRoutes('effect');
       }
@@ -665,6 +768,7 @@ export class MapPage implements AfterViewInit {
     this.selectedMapRoute.set(null);
     this.selectedRouteGeometry.set(null);
     this.detailPanelOpen.set(true);
+    void this.loadSelectedTrailGeometry(trailId);
     // Fit map to ALL routes in the trail (collective bounds)
     const trail = this.trailsService.trails().find((t) => t.id === trailId);
     if (trail) {
@@ -700,7 +804,9 @@ export class MapPage implements AfterViewInit {
     const colors = new Map<string, string>();
     let stageIndex = 0;
     for (const id of activityIds) {
-      if (!renderedIds.has(id)) { continue; }
+      if (!renderedIds.has(id)) {
+        continue;
+      }
       colors.set(id, stageColor(stageIndex));
       stageIndex++;
     }
@@ -719,7 +825,9 @@ export class MapPage implements AfterViewInit {
   private fitToTrailBoundsWithRetry(coords: [number, number][], attempt = 0): void {
     if (attempt >= 100) return; // ~3 seconds max
     const scheduled = this.routeRendererService.fitToRoute(coords);
-    if (scheduled) { return; }
+    if (scheduled) {
+      return;
+    }
     setTimeout(() => this.fitToTrailBoundsWithRetry(coords, attempt + 1), 30);
   }
 
@@ -801,6 +909,7 @@ export class MapPage implements AfterViewInit {
 
   protected clearSelectedTrail(): void {
     this.selectedTrailId.set(null);
+    this.selectedTrailGeometry.set(null);
     this.routeRendererService.clearEmphasis();
     this.trailViewState.set(null);
   }
@@ -809,11 +918,92 @@ export class MapPage implements AfterViewInit {
     return this.sidebarTrailItems().find((t) => t.trail.id === trailId);
   }
 
+  private async loadSelectedTrailGeometry(trailId: string): Promise<void> {
+    const trail = this.trailsService.trails().find((item) => item.id === trailId);
+    if (!trail) {
+      this.selectedTrailGeometry.set(null);
+      return;
+    }
+    const geometries = await Promise.all(
+      trail.activityIds.map((activityId) => this.repositories.routeGeometry.get(activityId)),
+    );
+    if (this.selectedTrailId() !== trailId) return;
+
+    const elevations: number[] = [];
+    const cumulativeDistances: number[] = [];
+    const coordinates: [number, number][] = [];
+    let offset = 0;
+    for (const geometry of geometries) {
+      if (!geometry?.elevations?.length || !geometry.cumulativeDistances) continue;
+      for (let index = 0; index < geometry.elevations.length; index++) {
+        elevations.push(geometry.elevations[index]);
+        cumulativeDistances.push((geometry.cumulativeDistances[index] ?? 0) + offset);
+      }
+      offset += geometry.cumulativeDistances[geometry.cumulativeDistances.length - 1] ?? 0;
+      coordinates.push(...(geometry.coordinates ?? []));
+    }
+    this.selectedTrailGeometry.set(elevations.length ? {
+      activityId: trailId, providerActivityId: '', coordinates, elevations, cumulativeDistances,
+      syncedAt: '', updatedAt: '',
+    } : null);
+  }
+
+  protected async onEditTrail(trail: TrailRecord): Promise<void> {
+    const allActivities = this.allRoutes().map((route) => route.activity);
+    const members = trail.activityIds
+      .map((id) => allActivities.find((activity) => activity.id === id))
+      .filter((activity): activity is NonNullable<typeof activity> => !!activity);
+    const result = await this.dialog.open(CreateTrailDialog, {
+      ...formDialogs.trail,
+      data: { activities: members, allActivities, suggestedName: trail.name, trail },
+    }).afterClosed().toPromise();
+    if (!result) return;
+    try {
+      if (result.name !== trail.name) await this.trailsService.rename(trail.id, result.name);
+      const nextIds = new Set(result.activityIds);
+      for (const id of trail.activityIds.filter((id) => !nextIds.has(id))) await this.trailsService.removeFromTrail(trail.id, id);
+      const previousIds = new Set(trail.activityIds);
+      for (const id of result.activityIds.filter((id: string) => !previousIds.has(id))) await this.trailsService.addToTrail(trail.id, id);
+      this.dataRefresh.emitRefresh();
+      this.toastService.show(`Trail "${result.name}" updated.`);
+    } catch { this.toastService.show('Failed to update Trail.'); }
+  }
+
+  protected async onDeleteTrail(trail: TrailRecord): Promise<void> {
+    const confirmed = await this.confirmService.confirm({
+      title: 'Delete Trail?', message: 'This removes the grouping only. Activities will remain in your library.',
+      confirmLabel: 'Delete Trail', danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await this.trailsService.remove(trail.id);
+      this.dataRefresh.emitRefresh();
+      this.toastService.show(`Trail "${trail.name}" deleted.`);
+      this.closeDetailPanel();
+      this.clearSelectedTrail();
+    } catch { this.toastService.show('Failed to delete trail.'); }
+  }
+
+  protected async onExportTrailGpx(trail: TrailRecord): Promise<void> {
+    const activities = this.allRoutes().map((route) => route.activity);
+    const segments = trail.activityIds.flatMap((id) => {
+      const activity = activities.find((item) => item.id === id);
+      return activity ? [{ name: activity.name, startDate: activity.startDate, activityId: activity.id }] : [];
+    });
+    const result = await this.gpxExportService.exportTrail(trail.name, segments);
+    if (!result.success) this.toastService.show(result.reason);
+  }
+
+  protected openTrailInLogbook(trail: TrailRecord): void {
+    this.router.navigate(['/logbook'], { queryParams: { trailId: trail.id } });
+  }
+
   private async loadRoutes(): Promise<void> {
     try {
-      const [activities, activityRoutes] = await Promise.all([
+      const [activities, activityRoutes, plannedRoutes] = await Promise.all([
         this.repositories.activities.list(),
         this.repositories.activityRoutes.list(),
+        this.repositories.plannedRoutes.list(),
       ]);
 
       const activityRecordsById = new Map(activities.map((a) => [a.id, a]));
@@ -834,6 +1024,34 @@ export class MapPage implements AfterViewInit {
           coordinates: coords,
           name: activity.name,
           fullGeometryId: routeRecord.activityId,
+        });
+      }
+
+      this.plannedRoutesCache.set(plannedRoutes);
+
+      // Planned routes: synthesise MapRouteFeature-shaped records so they reuse the existing
+      // render path. The pseudo-ActivityRecord / ActivityRouteRecord carry only the fields the
+      // renderer and detail card read (id, name, category, coordinates, bounds, pointCount).
+      // `activityId` is prefixed `planned:` so click handlers can branch on it (T-214).
+      for (const planned of plannedRoutes) {
+        const pseudoActivity = plannedRouteToActivityRecord(planned);
+        const pseudoRoute = {
+          activityId: planned.id,
+          providerActivityId: planned.id,
+          simplifiedCoordinates: planned.coordinates,
+          simplifiedPointCount: planned.pointCount,
+          pointCount: planned.pointCount,
+          bounds: planned.bounds,
+          syncedAt: planned.createdAt,
+          updatedAt: planned.updatedAt,
+        };
+        routes.push({
+          activityId: planned.id,
+          activity: pseudoActivity,
+          route: pseudoRoute,
+          coordinates: planned.coordinates,
+          name: planned.name,
+          fullGeometryId: undefined,
         });
       }
 
@@ -883,7 +1101,7 @@ export class MapPage implements AfterViewInit {
       this.routeRendererService.clearRoutes();
       return;
     }
-    const routes = this.filteredRoutes();
+    const routes = this.renderedRoutes();
     const selectId = this.selectedActivityId();
     mapComp.renderRouteFeatures(routes, selectId ?? undefined);
   }
@@ -952,6 +1170,9 @@ export class MapPage implements AfterViewInit {
   }
 
   protected selectRoute(route: MapRouteFeature): void {
+    // Suppress route selection while the Trail Creator is active — clicks on the map (including
+    // existing route lines) must not steal focus from the in-progress drawing.
+    if (this.creatorMode()) return;
     this.selectedRouteGeometry.set(null);
     this.selectedMapRoute.set(route);
     if (this.selectedActivityId()) {
@@ -961,7 +1182,443 @@ export class MapPage implements AfterViewInit {
     this.scheduleEmphasisUpdate();
   }
 
+  /**
+   * Confirms and deletes a planned route by id and refreshes the map. Shared by the left-panel list
+   * and the activity detail panel's delete action.
+   */
+  private async confirmAndDeletePlannedRoute(id: string, name: string): Promise<void> {
+    const confirmed = await this.confirmService.confirm({
+      title: 'Delete this planned route?',
+      message: `"${name}" will be permanently deleted.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      if (id.startsWith('planned:')) {
+        await this.repositories.plannedRoutes.delete(id);
+      } else {
+        await this.repositories.plannedRoutes.removeImportedPlan(id);
+      }
+      this.toastService.show(`"${name}" was deleted.`);
+      // If the deleted route was selected, clear it so the map and panels reset.
+      if (this.selectedRoute()?.activityId === id) {
+        this.clearSelectedRoute();
+      }
+      this.dataRefresh.emitRefresh();
+    } catch {
+      this.toastService.show('Could not delete the planned route. Please try again.');
+    }
+  }
+
+  /** Deletes a planned route from the left-panel list (after confirmation) and refreshes the map. */
+  protected async onDeletePlannedRouteFromPanel(route: MapRouteFeature): Promise<void> {
+    if (this.creatorMode()) {
+      this.toastService.show('Finish planning before deleting a route.');
+      return;
+    }
+    await this.confirmAndDeletePlannedRoute(route.activityId, route.activity.name);
+  }
+
+  /** GPX export of a planned route. Delegates to GpxExportService, which builds a single-segment
+   *  GPX from the route coordinates. */
+  protected async exportPlannedRouteGpx(route: PlannedRouteRecord): Promise<void> {
+    try {
+      await this.gpxExportService.exportPlannedRoute(route);
+    } catch {
+      this.toastService.show('Could not export the GPX file. Please try again.');
+    }
+  }
+
+  /** User clicked "Edit route" on the activity card: opens the node editor for that route. */
+  protected async onEditPlannedRoute(route: MapRouteFeature): Promise<void> {
+    if (this.creatorMode() || this.startingCreator) {
+      this.toastService.show('Finish planning before editing another route.');
+      return;
+    }
+    const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
+    if (!planned) {
+      // Imported activities marked as planned are not Trail Creator routes; convert them on edit.
+      if (route.activity.activityStatus !== 'planned') {
+        this.toastService.show('Could not find the planned route to edit.');
+        return;
+      }
+      this.clearSelectedRoute();
+      this.closeDetailPanel();
+      this.clearSelectedTrail();
+      await this.enterImportedPlannedEdit(route);
+      return;
+    }
+    this.clearSelectedRoute();
+    // Close the right-side detail panel (and any trail selection) so the editor has the full map.
+    this.closeDetailPanel();
+    this.clearSelectedTrail();
+    await this.enterEditMode(planned);
+  }
+
+  /**
+   * Opens the node editor for an imported activity marked as planned. Seeds the session with a
+   * synthetic {@link PlannedRouteRecord} built from the activity's geometry (full
+   * `route_geometry` when available, else the map feature's coordinates). Saving persists it as a
+   * Trail Creator planned route and deletes the original imported activity (see
+   * {@link onCreatorSave}); cancelling leaves the imported activity untouched.
+   */
+  private async enterImportedPlannedEdit(route: MapRouteFeature): Promise<void> {
+    let coordinates = route.coordinates as [number, number][];
+    let heights: number[] | undefined;
+    if (route.fullGeometryId) {
+      const geometry = await this.repositories.routeGeometry.get(route.fullGeometryId);
+      if (geometry && geometry.coordinates.length >= 2) {
+        coordinates = geometry.coordinates as [number, number][];
+        heights = geometry.elevations;
+      }
+    }
+    if (coordinates.length < 2) {
+      this.toastService.show('This route has no editable geometry.');
+      return;
+    }
+    // Imported tracks often carry thousands of recorded points, which makes the node editor
+    // unusable. Simplify geometry-aware: corners stay draggable, straight runs collapse — the
+    // user can re-add nodes where needed.
+    const track = simplifyTrackForEditing(coordinates, heights);
+    coordinates = track.coordinates;
+    const activity = route.activity;
+    const now = new Date().toISOString();
+    const seed: PlannedRouteRecord = {
+      // Fresh `planned:` id — the record is persisted as a new Trail Creator route on save,
+      // distinct from the imported activity it was converted from.
+      id: `planned:${generateId()}`,
+      name: activity.name,
+      elevations: track.elevations,
+      plannedDate: fmtDate(new Date(activity.startDate)),
+      coordinates,
+      sportType: activity.sportType,
+      activityCategory: activity.activityCategory,
+      distanceMeters: computeRouteDistanceMeters(coordinates),
+      pointCount: coordinates.length,
+      bounds: calculateBounds(coordinates) as PlannedRouteRecord['bounds'],
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.enterEditMode(seed, activity.id);
+  }
+
+  /** User clicked "Edit route" in the activity detail panel menu: opens the node editor. */
+  protected onEditDetailPanelRoute(): void {
+    const route = this.selectedRoute();
+    if (route) {
+      this.onEditPlannedRoute(route);
+    }
+  }
+
+  // ── Trail Creator ─────────────────────────────────────────────────────────
+  //
+  // MapPage is the orchestrator: it owns the creatorMode signal, delegates drawing to
+  // TrailDrawController and persistence to TrailCreatorService. No Dexie or Terra Draw code
+  // lives here — the controller and service own those concerns respectively.
+
+  /** Toggles the Trail Creator on. Initialises the draw controller against the live map and
+   *  auto-starts point-to-point drawing — the only mode in v2.0.0. */
+  protected async enterCreatorMode(): Promise<void> {
+    await this.startCreator();
+  }
+
+  private async startCreator(route?: PlannedRouteRecord, importedId: string | null = null): Promise<void> {
+    if (this.creatorMode() || this.startingCreator || this.destroyRef.destroyed) return;
+    const map = this.mapComponent?.getMapInstance();
+    if (!map || !this.mapComponent?.styleReady()) {
+      this.toastService.show('Map is not ready yet — try again in a moment.');
+      return;
+    }
+    this.startingCreator = true;
+    try {
+      const [, fetchElevation] = await Promise.all([
+        this.trailDrawController.init(map),
+        this.repositories.settings.get().then(settings => settings?.fetchElevationData ?? true).catch(() => {
+          this.toastService.show('Could not load preferences. Elevation lookup is off for this route.');
+          return false;
+        }),
+      ]);
+      if (this.destroyRef.destroyed) {
+        this.trailDrawController.teardown();
+        return;
+      }
+      this.trailCreatorService.setFetchElevationData(fetchElevation);
+      if (route) this.trailCreatorService.beginEdit(route, importedId);
+      else this.trailCreatorService.begin('linestring');
+      const sport = route?.sportType ?? 'Ride';
+      this.creatorSportType.set(sport);
+      await this.applyRoutingProfileForSport(sport);
+      if (this.destroyRef.destroyed) return;
+      if (route) {
+        this.trailDrawController.startEdit(route.coordinates, route.waypointIndices);
+        if (!route.waypointIndices && this.trailCreatorService.routingEnabled()) {
+          this.trailDrawController.setRoutingEnabled(true);
+        }
+      } else {
+        this.trailDrawController.start('linestring');
+      }
+      this.panelBeforeCreator = this.panelExpanded();
+      this.panelExpanded.set(false);
+      this.creatorMode.set(true);
+      this.registerCreatorKeyHandler();
+    } catch {
+      this.exitCreatorMode();
+      this.toastService.show('Could not start the Trail Creator. Please try again.');
+    } finally {
+      this.startingCreator = false;
+    }
+  }
+
+  protected readonly creatorDate = computed(() => {
+    const route = this.trailCreatorService.editingRoute();
+    return route ? route.plannedDate || fmtDate(new Date(route.createdAt)) : '';
+  });
+
+  private hasDraftChanges(): boolean {
+    return this.creatorMode() && (this.trailCreatorService.geometryChanged() ||
+      !!this.creatorPanel?.detailsChanged());
+  }
+
+  async canLeaveCreator(): Promise<boolean> {
+    if (this.trailCreatorService.saving() || this.confirmingDiscard) return false;
+    if (!this.hasDraftChanges()) return true;
+    this.confirmingDiscard = true;
+    try {
+      return await this.confirmService.confirm({
+        title: 'Discard the route in progress?',
+        message: 'Your unsaved drawing will be lost.',
+        confirmLabel: 'Discard',
+        danger: true,
+      });
+    } finally {
+      this.confirmingDiscard = false;
+    }
+  }
+
+  protected async onCreatorCancel(): Promise<void> {
+    if (await this.canLeaveCreator()) this.exitCreatorMode();
+  }
+
+  /** Exits creator mode: stops drawing, drops in-progress geometry, restores map behaviour. */
+  protected exitCreatorMode(): void {
+    this.trailDrawController.teardown();
+    this.unregisterCreatorKeyHandler();
+    this.trailCreatorService.reset();
+    this.highlightedPoint.set(null);
+    if (this.panelBeforeCreator !== null) this.panelExpanded.set(this.panelBeforeCreator);
+    this.panelBeforeCreator = null;
+    this.creatorMode.set(false);
+  }
+
+  /**
+   * Opens the node editor for an existing planned route: loads its LineString into Terra Draw's
+   * Select mode so nodes are visible and draggable, and double-clicking the route inserts a node.
+   * The edited coordinates stream into {@link TrailCreatorService} in real time and are persisted
+   * when the user saves from the panel.
+   */
+  protected async enterEditMode(route: PlannedRouteRecord, importedId: string | null = null): Promise<void> {
+    await this.startCreator(route, importedId);
+  }
+
+  /** Dragging the floating creator panel must not pan the map underneath it. */
+  protected onCreatorPanelDragStarted(): void {
+    this.mapComponent?.getMapInstance()?.dragPan.disable();
+  }
+
+  /** Re-enable map panning once the panel drag gesture finishes. */
+  protected onCreatorPanelDragEnded(): void {
+    this.mapComponent?.getMapInstance()?.dragPan.enable();
+  }
+
+  /**
+   * Installs a window-level Esc listener that cancels the creator. Registered on enter and removed
+   * on exit so it is only active while the creator is open. `Escape` reaches the listener even when
+   * Terra Draw's own canvas has pointer focus.
+   */
+  private registerCreatorKeyHandler(): void {
+    if (this.creatorKeyCleanup) return;
+    const renderer = this.renderer;
+    const remove = renderer.listen('window', 'keydown', (event: KeyboardEvent) => {
+      if (!this.creatorMode() || this.trailCreatorService.saving() || this.confirmingDiscard) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' &&
+          !(event.target instanceof HTMLInputElement) && !this.isNativeEnterControl(event.target)) {
+        event.preventDefault();
+        if (event.shiftKey) this.onCreatorRedo();
+        else this.onCreatorUndo();
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (this.trailCreatorService.addingRoutePoint()) {
+          this.trailCreatorService.setAddingRoutePoint(false);
+          event.preventDefault();
+          return;
+        }
+        event.preventDefault();
+        void this.onCreatorCancel();
+        return;
+      }
+      // Enter finishes the in-progress route (the panel's "press Enter to finish" hint). Terra Draw's
+      // own keyboard handling is bound to the map canvas, which never has focus in this app, so the
+      // host routes the key to the draw controller instead.
+      //
+      // Single-line text inputs (the route-name field) are deliberately NOT excluded: their own
+      // (keydown.enter) submit handler fires independently and wins when a name is typed, while an
+      // empty field falls through here so Enter still finishes the drawing. Controls with a native
+      // Enter behaviour we must preserve (button/link activation, select opening, multiline text)
+      // are excluded so keyboard accessibility is unaffected.
+      if (event.key === 'Enter' && !this.isNativeEnterControl(event.target)) {
+        if (this.trailDrawController.finish()) {
+          event.preventDefault();
+        }
+      }
+    });
+    const removeUnload = renderer.listen('window', 'beforeunload', (event: BeforeUnloadEvent) => {
+      if (this.hasDraftChanges() || this.trailCreatorService.saving()) event.preventDefault();
+    });
+    this.creatorKeyCleanup = () => {
+      remove();
+      removeUnload();
+    };
+  }
+
+  /** Whether an Enter keydown targets a control whose native Enter behaviour must win. */
+  private isNativeEnterControl(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return (
+      tag === 'BUTTON' ||
+      tag === 'A' ||
+      tag === 'SELECT' ||
+      tag === 'TEXTAREA' ||
+      target.isContentEditable
+    );
+  }
+
+  private unregisterCreatorKeyHandler(): void {
+    this.creatorKeyCleanup?.();
+    this.creatorKeyCleanup = null;
+  }
+
+  /** User clicked Undo. Removes the last node of the in-progress route (one per click); the
+   *  controller's change event refreshes the service coordinates and canUndo state. */
+  protected onCreatorUndo(): void {
+    this.trailDrawController.undo();
+  }
+
+  /** User clicked Clear: removes the drawn track from the map and resets the service state. */
+  protected async onCreatorClear(): Promise<void> {
+    if (!(await this.confirmService.confirm({
+      title: 'Clear this drawing?',
+      message: 'All points in the current drawing will be removed.',
+      confirmLabel: 'Clear',
+      danger: true,
+    }))) return;
+    this.trailDrawController.clear();
+    this.trailCreatorService.clear();
+  }
+
+  /** Hides or restores the persisted-route renderer while the active route stays visible in Terra Draw. */
+  protected onCreatorHideOtherRoutesChange(hidden: boolean): void {
+    this.trailCreatorService.setHideOtherRoutes(hidden);
+  }
+
+  /** Toggle continuous point placement at the end of the route. */
+  protected onCreatorAddRoutePoint(): void {
+    this.trailDrawController.toggleAddingRoutePoints();
+  }
+
+  /** Only a live drawing uses undo to remove its latest click. */
+  protected onCreatorRemoveRoutePoint(index: number): void {
+    if (
+      !this.trailCreatorService.isRoutePointEditing() &&
+      index === this.trailCreatorService.routePoints().length - 1
+    ) {
+      this.trailDrawController.undo();
+      return;
+    }
+    this.trailDrawController.removeRouteWaypoint(index);
+  }
+
+  /** Applies the panel's routing toggle while keeping MapPage as the UI/state orchestrator. */
+  protected onCreatorRoutingEnabledChange(enabled: boolean): void {
+    this.trailDrawController.setRoutingEnabled(enabled);
+  }
+
+  protected async onFetchElevationDataChange(enabled: boolean): Promise<void> {
+    this.trailCreatorService.setFetchElevationData(enabled);
+    try {
+      const settings = await this.repositories.settings.getOrCreateDefault();
+      await this.repositories.settings.put({
+        ...settings,
+        fetchElevationData: enabled,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch {
+      this.toastService.show('Elevation preference changed for this route only. Could not save the setting.');
+    }
+  }
+
+  /** Applies and remembers an explicit routing-profile choice for the selected sport. */
+  protected onCreatorRoutingProfileChange(profile: RoutingProfileId): void {
+    this.trailDrawController.setRoutingProfile(profile);
+    void this.routingPreferences
+      .saveProfileForSportType(this.creatorSportType(), profile)
+      .catch((err) => logger.warn('Could not save routing profile preference:', err));
+  }
+
+  /** Restores a saved profile override whenever the route's selected sport type changes. */
+  protected async onCreatorSportTypeChange(sportType: string): Promise<void> {
+    this.creatorSportType.set(sportType);
+    await this.applyRoutingProfileForSport(sportType);
+  }
+
+  private async applyRoutingProfileForSport(sportType: string): Promise<void> {
+    const fallback = this.routingService.profileForSportType(sportType);
+    try {
+      const profile = await this.routingPreferences.profileForSportType(sportType, fallback);
+      // A newer sport selection may have completed while settings were being read.
+      if (this.creatorSportType() === sportType) {
+        this.trailDrawController.setRoutingProfile(profile);
+      }
+    } catch (err) {
+      logger.warn('Could not load routing profile preference:', err);
+      if (this.creatorSportType() === sportType) {
+        this.trailDrawController.setRoutingProfile(fallback);
+      }
+    }
+  }
+
+  /** User clicked Save in the panel. Delegates persistence to the service. */
+  protected async onCreatorSave(input: {
+    name: string;
+    sportType: string;
+    date: string;
+  }): Promise<void> {
+    // Read this before save(), which resets the editing state on success.
+    const wasEditing = this.trailCreatorService.isEditing();
+    if (!this.creatorMode() || this.trailCreatorService.saving() || this.trailCreatorService.routingPendingSegments()) return;
+    try {
+      const saved = await this.trailCreatorService.save(input);
+      if (saved) {
+        this.toastService.show(wasEditing ? `"${saved.name}" was updated.` : `"${saved.name}" was saved.`);
+        this.exitCreatorMode();
+      }
+    } catch {
+      this.toastService.show('Could not save the planned route. Please try again.');
+    }
+  }
+
   private fetchFullGeometryForRoute(route: MapRouteFeature): void {
+    // Planned routes have no `route_geometry` record — build a synthetic geometry from the stored
+    // coordinates + elevation profile so the activity card and detail panel render the chart via
+    // the same path as real activities. Records saved without elevation simply show no chart.
+    if (route.activityId.startsWith('planned:')) {
+      this.setPlannedRouteGeometry(route);
+      return;
+    }
     if (route.fullGeometryId) {
       this.repositories.routeGeometry.get(route.fullGeometryId).then((geom) => {
         if (geom) {
@@ -988,6 +1645,30 @@ export class MapPage implements AfterViewInit {
     } else {
       this.selectedRouteGeometry.set(null);
     }
+  }
+
+  /**
+   * Builds a synthetic {@link RouteGeometryRecord} for a planned route from its stored coordinates
+   * and (optional) elevation profile, so the shared activity card / detail-panel rendering paths
+   * display the route and elevation chart without any planned-route-specific component.
+   */
+  private setPlannedRouteGeometry(route: MapRouteFeature): void {
+    const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
+    if (!planned || !planned.coordinates || planned.coordinates.length < 2) {
+      this.selectedRouteGeometry.set(null);
+      return;
+    }
+    const elevations =
+      planned.elevations?.length === planned.coordinates.length ? planned.elevations : undefined;
+    this.selectedRouteGeometry.set({
+      activityId: planned.id,
+      providerActivityId: planned.id,
+      coordinates: planned.coordinates,
+      elevations,
+      cumulativeDistances: computeCumulativeDistancesMeters(planned.coordinates),
+      syncedAt: planned.createdAt,
+      updatedAt: planned.updatedAt,
+    });
   }
 
   protected clearSelectedRoute(): void {
@@ -1017,7 +1698,7 @@ export class MapPage implements AfterViewInit {
 
   protected clearAllFilters(): void {
     this.filtersService.clearAll();
-    this.activityPanel?.resetSourceFilter();
+    this.mapSourceFilter.set(new Set());
     this.scheduleEmphasisUpdate();
     this.tryRenderRoutes('clear-filters');
     const totalPoints = this.allRoutes().reduce((sum, r) => sum + (r.route.pointCount ?? 0), 0);
@@ -1028,13 +1709,21 @@ export class MapPage implements AfterViewInit {
 
   protected syncActivities(): void {
     this.dataRefresh.startSync('Syncing...');
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-    }
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
   }
 
   protected async downloadDetailGpx(route: MapRouteFeature): Promise<void> {
+    // Planned routes have no `route_geometry` record, so they export straight from the coordinates
+    // stored on the planned route itself.
+    if (route.activityId.startsWith('planned:')) {
+      const planned = this.plannedRoutesCache().find((r) => r.id === route.activityId);
+      if (planned) {
+        await this.exportPlannedRouteGpx(planned);
+      } else {
+        this.toastService.show('Could not export the planned route GPX.');
+      }
+      return;
+    }
     const result = await this.gpxExportService.exportActivity(route.activity);
     if (!result.success) {
       this.toastService.show(result.reason);
@@ -1053,12 +1742,12 @@ export class MapPage implements AfterViewInit {
   protected async onRenameActivity(route: MapRouteFeature): Promise<void> {
     const a = route.activity;
     const ref = this.dialog.open(EditActivityDialog, {
+      ...formDialogs.edit,
       data: {
         currentName: a.name,
         currentSportType: a.sportType,
         currentActivityStatus: a.activityStatus ?? 'completed',
       },
-      disableClose: true,
     });
     const result = await ref.afterClosed().toPromise();
     if (!result) return;
@@ -1090,16 +1779,12 @@ export class MapPage implements AfterViewInit {
     activity: import('../storage/storage.models').ActivityRecord,
   ): void {
     event.stopPropagation();
-    const url = `https://www.strava.com/activities/${activity.providerActivityId}`;
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url });
-    } else {
-      window.open(url, '_blank');
-    }
+    this.bridge.openExternal(`https://www.strava.com/activities/${activity.providerActivityId}`);
   }
 
   protected onPanelSelectRoute(route: MapRouteFeature): void {
+    // Planned routes behave like any other route here: they open the standard activity card /
+    // detail panel (Strava actions hidden, GPX export handled from their stored coordinates).
     // When a sidebar activity is selected while a trail is open (and NOT in drill-down mode),
     // close the trail panel so only the activity detail is shown standalone.
     if (this.selectedTrailId() && !this.trailDrillDownActive()) {
@@ -1188,7 +1873,10 @@ export class MapPage implements AfterViewInit {
       suggestedName: result.providerName ?? result.label,
       secondaryLabel: result.secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       return;
@@ -1245,7 +1933,10 @@ export class MapPage implements AfterViewInit {
       suggestedName,
       secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       this.mapComponent?.clearTempMarker();
@@ -1298,7 +1989,10 @@ export class MapPage implements AfterViewInit {
       suggestedNotes: place.notes,
       secondaryLabel: place.secondaryLabel,
     };
-    const ref = this.dialog.open(SavePlaceDialog, { data, disableClose: true });
+    const ref = this.dialog.open(SavePlaceDialog, {
+      ...formDialogs.place,
+      data,
+    });
     const confirmed = await ref.afterClosed().toPromise();
     if (!confirmed) {
       return;
@@ -1314,6 +2008,7 @@ export class MapPage implements AfterViewInit {
   }
 
   protected onPanelExpandedChange(expanded: boolean): void {
+    if (this.creatorMode()) this.panelBeforeCreator = null;
     this.panelExpanded.set(expanded);
     this.persistPanelState(expanded);
   }
@@ -1351,7 +2046,8 @@ export class MapPage implements AfterViewInit {
     }
     this.panelLoaded = true;
     const settings = await this.repositories.settings.getOrCreateDefault();
-    this.panelExpanded.set(settings.mapExplorerPanelExpanded ?? true);
+    if (this.creatorMode()) this.panelBeforeCreator = settings.mapExplorerPanelExpanded ?? true;
+    else this.panelExpanded.set(settings.mapExplorerPanelExpanded ?? true);
     this.panelReady.set(true);
   }
 

@@ -54,7 +54,7 @@
         <span class="refresh-btn__label-short">Refresh</span>
       </button>
 
-      <div class="sync-menu-wrapper">
+      <div class="sync-menu-wrapper" appMenuKeys>
         <button
           class="sync-btn"
           type="button"
@@ -107,9 +107,9 @@
         }
       </div>
 
-      <div class="app-menu-wrapper">
+      <div class="app-menu-wrapper" appMenuKeys>
         <button
-          class="app-menu-btn"
+          class="app-menu-btn" aria-label="App menu"
           type="button"
           aria-haspopup="menu"
           [attr.aria-expanded]="appMenuOpen()"
@@ -237,13 +237,16 @@
   @if (syncSummary(); as summary) {
     <section class="sync-summary" aria-labelledby="sync-summary-title" role="status">
       <div>
+        @let paused = summary.lastErrorCode === 'INCOMPLETE_ACTIVITY_LIST' || summary.lastErrorCode === 'STRAVA_RATE_LIMITED';
         <p class="sync-summary-kicker">
-          Sync completed
+          {{ paused ? 'Sync paused' : 'Sync completed' }}
           @if (summary.completedAt; as completedAt) {
             · {{ formatTimestamp(completedAt) }}
           }
         </p>
-        @if (
+        @if (paused) {
+          <p id="sync-summary-title">{{ summary.lastErrorMessage }} Imported {{ summary.importedCount }} new activities and {{ summary.routesSyncedCount }} routes.</p>
+        } @else if (
           summary.importedCount ||
           summary.updatedCount ||
           summary.skippedCount ||

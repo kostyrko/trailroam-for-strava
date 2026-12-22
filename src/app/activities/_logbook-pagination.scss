@@ -1,0 +1,127 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+// ═════════════════════════════════════════════════════════════════
+// PAGINATION
+// ═════════════════════════════════════════════════════════════════
+
+%center-flex-row {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+}
+
+.pagination {
+  @extend %center-flex-row;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.page-size-control {
+  @extend %center-flex-row;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.page-size-control .filter-label {
+  color: $text-secondary;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.custom-select {
+  cursor: pointer;
+  outline: none;
+  position: relative;
+  user-select: none;
+}
+
+.custom-select-trigger {
+  align-items: center;
+  background: $bg-white;
+  border: 1px solid $border-control;
+  border-radius: 6px;
+  color: $text-primary;
+  display: inline-flex;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 8px;
+  min-height: 34px;
+  min-width: 60px;
+  padding: 4px 12px;
+}
+
+.select-arrow {
+  color: $text-muted;
+  font-size: 0.75rem;
+}
+
+.custom-select-options {
+  background: $bg-white;
+  border: 1px solid $border-control;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px $shadow-xl;
+  left: 0;
+  list-style: none;
+  margin: 4px 0 0;
+  min-width: 100%;
+  padding: 4px;
+  position: absolute;
+  top: 100%;
+  z-index: 20;
+
+  li {
+    border-radius: 6px;
+    cursor: pointer;
+    padding: 6px 12px;
+    white-space: nowrap;
+
+    &:hover,
+    &.active {
+      background: $bg-green-light;
+    }
+  }
+}
+
+.page-btn {
+  background: $bg-white;
+  border: 1px solid $border-control;
+  border-radius: 6px;
+  color: $text-primary;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 34px;
+  padding: 6px 14px;
+
+  &:hover:not(:disabled) {
+    background: $bg-green-light;
+  }
+
+  &:disabled {
+    color: $text-muted;
+    cursor: default;
+  }
+}
+
+.page-num {
+  min-width: 36px;
+  padding: 6px 8px;
+}
+
+.page-active {
+  background: $green-primary;
+  border-color: $green-primary;
+  color: $text-on-primary;
+
+  &:hover:not(:disabled) {
+    background: $green-primary-hover;
+    border-color: $green-primary-hover;
+  }
+}
+
+.page-ellipsis {
+  color: $text-muted;
+  font-size: 0.875rem;
+  padding: 0 2px;
+}

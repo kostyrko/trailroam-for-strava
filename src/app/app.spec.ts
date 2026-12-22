@@ -11,7 +11,9 @@ import {
 } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { App } from './app';
+import { App, ReleaseDialog } from './app';
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { ExtensionBridgeService } from './extension/extension-bridge.service';
 
 Dexie.dependencies.indexedDB = indexedDB;
 Dexie.dependencies.IDBKeyRange = IDBKeyRange;
@@ -181,6 +183,24 @@ describe('App', () => {
       expect(summary.textContent).not.toContain('Failed');
     });
 
+    it('shows retry guidance instead of a successful sync when Strava limits requests', async () => {
+      configureApp(() => ({
+        id: 'default',
+        status: 'failed',
+        rateLimitedCount: 1,
+        lastErrorCode: 'STRAVA_RATE_LIMITED',
+        lastErrorMessage: 'Try “Sync missing routes” later.',
+      }));
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await flushMicrotasks();
+      fixture.detectChanges();
+      const summary = fixture.nativeElement.querySelector('.sync-summary') as HTMLElement;
+      expect(summary.textContent).toContain('Sync paused');
+      expect(summary.textContent).toContain('Try “Sync missing routes” later.');
+      expect(summary.textContent).not.toContain('Sync completed');
+    });
+
     it('should dismiss sync summary when dismiss button is clicked', async () => {
       configureApp(() => ({
         id: 'default',
@@ -294,11 +314,11 @@ describe('MapPage', () => {
     },
   ];
 
-  function configureMapPage(
+  async function configureMapPage(
     queryParams: Record<string, string> = {},
     activities = mockActivities,
     activityRoutes = mockRoutes,
-  ): void {
+  ): Promise<void> {
     onMapEvent = vi.fn();
     renderRoutes = vi.fn();
     selectRoute = vi.fn();
@@ -393,10 +413,14 @@ describe('MapPage', () => {
         },
       ],
     });
+
+    // MapPage uses @defer to lazy-load the Trail Creator panel and planned-route card, which makes
+    // its metadata async-resolvable. Compile before createComponent so the deferred deps resolve.
+    await TestBed.compileComponents();
   }
 
   it('should render map shell when no basemap error', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -407,7 +431,7 @@ describe('MapPage', () => {
   });
 
   it('should set mapReady after ngAfterViewInit', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -419,7 +443,7 @@ describe('MapPage', () => {
   });
 
   it('should update to basemap error state when showBasemapError is called', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -433,7 +457,7 @@ describe('MapPage', () => {
   });
 
   it('should select route and set selectedActivityId', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -476,7 +500,7 @@ describe('MapPage', () => {
   });
 
   it('should clear selected route on clearSelectedActivity', async () => {
-    configureMapPage();
+    await configureMapPage();
 
     const fixture = TestBed.createComponent(MapPage);
     fixture.detectChanges();
@@ -608,5 +632,38 @@ describe('SettingsPage', () => {
     const statusEl = compiled.querySelector('.clear-status');
     expect(statusEl).toBeTruthy();
     expect(statusEl?.textContent).toContain('cleared');
+  });
+});
+
+describe('Release dialog', () => {
+  it('leaves local data intact if clearing is cancelled', async () => {
+    const clear = vi.fn();
+    const confirm = vi.fn().mockResolvedValue(false);
+    const close = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [ReleaseDialog],
+      providers: [
+        { provide: ConfirmService, useValue: { confirm } },
+        { provide: MatDialogRef, useValue: { close } },
+        { provide: MAT_DIALOG_DATA, useValue: { schemaOutdated: true } },
+        { provide: ExtensionBridgeService, useValue: { openExternal: vi.fn() } },
+        {
+          provide: TRAILROAM_REPOSITORIES,
+          useValue: {
+            activities: { clear },
+            activityRoutes: { clear },
+            routeGeometry: { clear },
+            syncState: { clear },
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ReleaseDialog);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.btn-danger').click();
+    await fixture.whenStable();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }));
+    expect(clear).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
   });
 });

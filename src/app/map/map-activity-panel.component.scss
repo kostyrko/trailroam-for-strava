@@ -1,4 +1,5 @@
 @use 'variables' as *;
+@use 'mixins' as *;
 @use 'panel-common';
 
 // ── Fullscreen mode ──────────────────────────────────────────────
@@ -62,7 +63,7 @@
 
 .panel-sort-btn {
   background: transparent;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 6px;
   color: $text-secondary;
   cursor: pointer;
@@ -81,9 +82,9 @@
   }
 
   &.active {
-    background: $bg-green-lighter;
+    background: $green-primary;
     border-color: $green-primary;
-    color: $green-primary;
+    color: $text-on-primary;
   }
 }
 
@@ -138,8 +139,7 @@
 }
 
 .panel-item--selected {
-  background: $bg-green-lighter;
-  border-left: 4px solid $green-primary;
+  background: $bg-green-row-selected;
   font-weight: 700;
   position: relative;
 
@@ -166,14 +166,12 @@
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .panel-item-meta {
   color: $text-secondary;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.3;
   margin-top: 2px;
@@ -182,9 +180,57 @@
 .panel-item-date {
   color: $text-muted-lighter;
   flex-shrink: 0;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
+}
+
+// Planned routes replace the date with a ⋯ actions menu containing Delete. The row button cannot
+// contain a nested <button>, so the trigger sits as an absolutely-positioned sibling in the wrap.
+.panel-item-wrap {
+  position: relative;
+}
+
+.panel-item-menu {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.panel-item-menu-trigger {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  padding: 4px;
+
+  &:hover {
+    background: $bg-green-light;
+    color: $text-primary;
+  }
+}
+
+// The dropdown is rendered by the CDK connected overlay (attached to the global overlay
+// container), so it is not clipped by the scrollable list and stays visible on top of the panel.
+.panel-item-dropdown {
+  @include dropdown-menu;
+  list-style: none;
+  margin: 0;
+  min-width: 150px;
+  padding: 4px;
+}
+
+.panel-item-dropdown-item {
+  @include dropdown-item-compact;
+
+  &.panel-item-dropdown-item--danger {
+    @include btn-danger-item;
+  }
 }
 
 // ── Status badge ────────────────────────────────────────────────
@@ -235,7 +281,7 @@
   width: 100%;
 
   &:hover:not(:disabled) {
-    background: #166f38;
+    background: $green-primary-hover;
   }
 
   &:disabled {
@@ -282,7 +328,7 @@
 
 .panel-source-chip {
   background: $bg-green-subtle;
-  border: 1px solid $border-primary;
+  border: 1px solid $border-control;
   border-radius: 6px;
   color: $green-medium;
   cursor: pointer;
@@ -302,8 +348,16 @@
   }
 
   &.active {
-    background: $bg-green-lighter;
+    background: $green-primary;
     border-color: $green-primary;
-    color: $green-primary;
+    color: $text-on-primary;
   }
+}
+
+.panel-source-chip--trail {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  grid-column: 1 / -1;
+  justify-content: center;
 }

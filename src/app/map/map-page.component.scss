@@ -169,10 +169,17 @@
 // MAP PAGE LAYOUT
 // ═════════════════════════════════════════════════════════════════
 
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
 .map-page-layout {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
-  height: calc(100dvh - 64px);
+  min-height: 360px;
   position: relative;
 }
 
@@ -285,9 +292,31 @@
   position: relative;
 }
 
+// Trail Creator active: a crosshair cursor signals click-to-add-waypoint over the whole map shell.
+.map-content-main--adding ::ng-deep .maplibregl-canvas,
+.map-content-main--creator {
+  cursor: crosshair;
+}
+
 // ═════════════════════════════════════════════════════════════════
 // MAP CONTENT OVERLAYS
 // ═════════════════════════════════════════════════════════════════
+
+.creator-routing-spinner {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 160;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba($bg-white, 0.92);
+  box-shadow: 0 2px 8px $shadow-map-btn;
+}
 
 .map-filters-overlay {
   align-items: center;
@@ -486,4 +515,27 @@
 
 .sidebar-collapse-handle--hidden {
   display: none;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// TRAIL CREATOR — floating draggable panel
+//
+// The pencil toggle lives inside MapLibreMapComponent (under the search button). The creator
+// panel itself is now a floating, draggable window: `appDraggable` (see
+// map-page.component.html) keeps the panel beside the map toolbar until its header is dragged.
+// ═════════════════════════════════════════════════════════════════
+
+// Keep browsing controls mounted so their local filters survive the drawing session.
+.map-page-layout--planning {
+  // Keep the right-side menus above the floating route creator (175).
+  ::ng-deep .map-layer-wrapper {
+    z-index: 180 !important;
+  }
+
+  > app-map-filter-overlay,
+  > .map-empty-overlay,
+  > .map-loading-overlay,
+  .detail-panel-wrapper {
+    display: none;
+  }
 }

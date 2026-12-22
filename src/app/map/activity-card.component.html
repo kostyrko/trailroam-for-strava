@@ -4,15 +4,17 @@
       <h2 class="card-title" [title]="route().name">{{ route().name }}</h2>
     </div>
     <div class="card-header-right">
-      <button
-        class="card-icon-btn"
-        type="button"
-        (click)="onRename()"
-        aria-label="Edit activity name"
-        title="Edit name"
-      >
-        <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
-      </button>
+      @if (route().activity.activityStatus !== 'planned') {
+        <button
+          class="card-icon-btn"
+          type="button"
+          (click)="onRename()"
+          aria-label="Edit activity name"
+          title="Edit name"
+        >
+          <app-icon name="pencil" [size]="16" strokeWidth="2"></app-icon>
+        </button>
+      }
       <button
         class="card-icon-btn"
         type="button"
@@ -38,20 +40,9 @@
   </div>
 
   <div class="card-stats">
-    <div class="stat-block">
-      <span class="stat-value">{{ formatDistance(route().activity.distanceMeters) }}</span>
-      <span class="stat-label">Distance</span>
-    </div>
-    <div class="stat-block">
-      <span class="stat-value">{{ formatDuration(route().activity.movingTimeSeconds) }}</span>
-      <span class="stat-label">Moving time</span>
-    </div>
-    <div class="stat-block">
-      <span class="stat-value">{{
-        formatElevation(route().activity.totalElevationGainMeters)
-      }}</span>
-      <span class="stat-label">Elev. gain</span>
-    </div>
+    <app-stat-tile class="stat-block" [value]="formatDistance(route().activity.distanceMeters)" label="Distance" valueClass="stat-value" labelClass="stat-label" />
+    <app-stat-tile class="stat-block" [value]="formatDuration(route().activity.movingTimeSeconds)" label="Moving time" valueClass="stat-value" labelClass="stat-label" />
+    <app-stat-tile class="stat-block" [value]="formatElevation(route().activity.totalElevationGainMeters)" label="Elev. gain" valueClass="stat-value" labelClass="stat-label" />
   </div>
 
   @if (geometry(); as geom) {
@@ -74,13 +65,13 @@
         View Details
       </button>
     </div>
-    <div class="card-menu-wrapper">
+    <div class="card-menu-wrapper" appOverflowMenu #m="appOverflowMenu">
       <button
         class="card-icon-btn card-menu-trigger"
         type="button"
-        (click)="toggleMenu($event)"
+        (click)="m.toggle($event)"
         aria-haspopup="menu"
-        [attr.aria-expanded]="menuOpen()"
+        [attr.aria-expanded]="m.menuOpen()"
         aria-label="More actions"
       >
         <app-icon
@@ -90,25 +81,35 @@
           strokeWidth="2"
         ></app-icon>
       </button>
-      @if (menuOpen()) {
+      @if (m.menuOpen()) {
         <ul class="card-dropdown" role="menu" (click)="$event.stopPropagation()">
           <li role="none">
-            <button class="card-dropdown-item" role="menuitem" (click)="onDownloadGpx($event)">
+            <button class="card-dropdown-item" role="menuitem" (click)="onDownloadGpx(m)">
               <app-icon name="download" [size]="16" strokeWidth="2" [class]="'dd-icon'"></app-icon>
               Download GPX
             </button>
           </li>
-          <li role="none">
-            <button class="card-dropdown-item" role="menuitem" (click)="onOpenStrava($event)">
-              <app-icon
-                name="external-link"
-                [size]="16"
-                strokeWidth="2"
-                [class]="'dd-icon'"
-              ></app-icon>
-              Open in Strava
-            </button>
-          </li>
+          @if (route().activity.activityStatus === 'planned') {
+            <li role="none">
+              <button class="card-dropdown-item" role="menuitem" (click)="onEditRoute(m)">
+                <app-icon name="pencil" [size]="16" strokeWidth="2" [class]="'dd-icon'"></app-icon>
+                Edit route
+              </button>
+            </li>
+          }
+          @if (route().activity.provider === 'strava') {
+            <li role="none">
+              <button class="card-dropdown-item" role="menuitem" (click)="onOpenStrava(m)">
+                <app-icon
+                  name="external-link"
+                  [size]="16"
+                  strokeWidth="2"
+                  [class]="'dd-icon'"
+                ></app-icon>
+                Open in Strava
+              </button>
+            </li>
+          }
         </ul>
       }
     </div>

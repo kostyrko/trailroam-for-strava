@@ -14,7 +14,7 @@
 .clear-filters-btn {
   align-items: center;
   background: transparent;
-  border: 1px solid $border-light;
+  border: 1px solid $border-control;
   border-radius: 8px;
   color: $green-medium;
   cursor: pointer;
@@ -23,7 +23,7 @@
   font-size: 0.8125rem;
   font-weight: 600;
   gap: 6px;
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 14px;
   white-space: nowrap;
 
@@ -47,7 +47,7 @@
   font-size: 0.8125rem;
   font-weight: 600;
   gap: 6px;
-  height: 36px;
+  height: 40px;
   margin-left: auto;
   padding: 0 14px;
   transition:

@@ -1,0 +1,225 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+%active-bg-border {
+  &:active {
+    background: $border-primary;
+  }
+}
+
+%text-ellipsis {
+  @include text-ellipsis;
+}
+
+// ── Shared table patterns (used by activities, places, and all tabs) ──
+
+.activities-table-wrap,
+.logbook-places__table-wrap,
+.logbook-all__table-wrap {
+  border: 1px solid $border-primary;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.activities-table,
+.logbook-places__table,
+.logbook-all__table {
+  background: $bg-white;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  width: 100%;
+}
+
+.activities-table th,
+.logbook-places__table th,
+.logbook-all__table th {
+  background: #e5eee8;
+  color: $green-medium;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 10px 14px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+
+  &.sortable {
+    cursor: pointer;
+    user-select: none;
+
+    &:hover {
+      background: $border-primary;
+    }
+  }
+}
+
+.activities-table td,
+.logbook-places__table td,
+.logbook-all__table td {
+  border-top: 1px solid $border-table;
+  padding: 10px 14px;
+  vertical-align: middle;
+}
+
+.cell-date-secondary,
+.logbook-place-row__notes {
+  color: $text-secondary;
+  font-size: 0.8125rem;
+}
+
+// ═════════════════════════════════════════════════════════════════
+// ACTIVITY ACTIONS (MAP NAV, MENU)
+// ═════════════════════════════════════════════════════════════════
+
+.col-actions-header {
+  width: 80px;
+}
+
+.cell-actions {
+  padding: 4px 8px;
+  text-align: center;
+  width: 80px;
+}
+
+.activity-actions-cell,
+.logbook-place-row__actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.no-track-indicator {
+  @include minimap-btn-tooltip;
+  color: $text-muted;
+  display: inline-flex;
+  justify-content: center;
+  min-width: 32px;
+  position: relative;
+}
+
+.map-nav-btn {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: $text-muted;
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0;
+  position: relative;
+
+  &:hover {
+    background: $bg-green-light;
+    border-color: $border-primary;
+    color: $green-primary;
+  }
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+  }
+}
+
+.map-nav-btn svg,
+.cell-sparkline svg {
+  display: block;
+}
+
+.activity-menu-wrapper {
+  position: relative;
+}
+
+.activity-menu-trigger {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 1.125rem;
+  font-weight: 700;
+  justify-content: center;
+  letter-spacing: 2px;
+  line-height: 1;
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0;
+  position: relative;
+
+  &:hover {
+    background: $bg-green-light;
+    border-color: $border-primary;
+    color: $text-primary;
+  }
+
+  &[data-tooltip] {
+    @include minimap-btn-tooltip;
+  }
+
+  @extend %active-bg-border;
+}
+
+.activity-dropdown {
+  @include dropdown-menu;
+  min-width: 160px;
+  padding: 4px;
+  z-index: 1000;
+}
+
+.act-dropdown-item {
+  @include dropdown-item-compact;
+  color: $green-medium;
+  font-weight: 600;
+  gap: 10px;
+  white-space: nowrap;
+
+  @extend %active-bg-border;
+}
+
+.act-dropdown-icon {
+  color: $text-muted;
+  flex-shrink: 0;
+}
+
+.act-dropdown-item:hover .act-dropdown-icon {
+  color: $text-secondary;
+}
+
+.act-dropdown-item-danger {
+  color: $text-danger-dark;
+
+  &:hover {
+    background: $danger-bg-hover;
+  }
+
+  .act-dropdown-icon {
+    color: $text-danger-icon;
+  }
+
+  &:hover .act-dropdown-icon {
+    color: $text-danger-dark;
+  }
+}
+
+.act-dropdown-item-disabled {
+  color: $text-muted;
+  cursor: default;
+  opacity: 0.6;
+
+  &:hover {
+    background: transparent;
+  }
+
+  .act-dropdown-icon {
+    color: $gray-icon-lighter;
+  }
+}

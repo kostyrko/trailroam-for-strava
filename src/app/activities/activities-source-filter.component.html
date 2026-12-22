@@ -1,24 +1,66 @@
-<div class="source-filter-collapsible-header" (click)="toggleExpanded.emit()" role="button" tabindex="0" (keydown.enter)="toggleExpanded.emit()" aria-label="Toggle source filter">
+<div
+  class="source-filter-collapsible-header"
+  (click)="toggleExpanded.emit()"
+  role="button"
+  tabindex="0"
+  (keydown.enter)="toggleExpanded.emit()"
+  (keydown.space)="$event.preventDefault(); toggleExpanded.emit()"
+  [attr.aria-expanded]="sourceFilterExpanded"
+  aria-label="Toggle source filter"
+>
   <span class="source-filter-toggle">{{ sourceFilterExpanded ? '&#9660;' : '&#9654;' }}</span>
   <span class="source-filter-label">Source filter</span>
 </div>
-<div class="source-filter-collapsible-body" [class.source-filter-collapsible-body--open]="sourceFilterExpanded">
+<div
+  class="source-filter-collapsible-body"
+  [attr.inert]="sourceFilterExpanded ? null : ''"
+  [class.source-filter-collapsible-body--open]="sourceFilterExpanded"
+>
   <div class="source-filter-bar">
-    <button class="source-filter-chip" [class.source-filter-chip--active]="activeSourceSet.size === 0" (click)="selectAll.emit()">
+    <button
+      class="source-filter-chip"
+      [class.source-filter-chip--active]="activeSourceSet.size === 0"
+            [attr.aria-pressed]="activeSourceSet.size === 0"
+      (click)="selectAll.emit()"
+    >
       All Activities
       <span class="source-filter-count">{{ allCount }}</span>
     </button>
-    <button class="source-filter-chip" [class.source-filter-chip--active]="activeSourceSet.has('strava')" (click)="onChipClick('strava')">
+    <button
+      class="source-filter-chip"
+      [class.source-filter-chip--active]="activeSourceSet.has('strava')"
+            [attr.aria-pressed]="activeSourceSet.has('strava')"
+      (click)="onChipClick('strava')"
+    >
       &#9889; Strava (Synced)
       <span class="source-filter-count">{{ stravaCount }}</span>
     </button>
-    <button class="source-filter-chip" [class.source-filter-chip--active]="activeSourceSet.has('imported-completed')" (click)="onChipClick('imported-completed')">
+    <button
+      class="source-filter-chip"
+      [class.source-filter-chip--active]="activeSourceSet.has('imported-completed')"
+            [attr.aria-pressed]="activeSourceSet.has('imported-completed')"
+      (click)="onChipClick('imported-completed')"
+    >
       &#11014; Imported (Done)
       <span class="source-filter-count">{{ importedCompletedCount }}</span>
     </button>
-    <button class="source-filter-chip" [class.source-filter-chip--active]="activeSourceSet.has('imported-planned')" (click)="onChipClick('imported-planned')">
-      &#9711; Imported (Planned)
+    <button
+      class="source-filter-chip"
+      [class.source-filter-chip--active]="activeSourceSet.has('imported-planned')"
+            [attr.aria-pressed]="activeSourceSet.has('imported-planned')"
+      (click)="onChipClick('imported-planned')"
+    >
+      &#11014; Imported (Planned)
       <span class="source-filter-count">{{ importedPlannedCount }}</span>
+    </button>
+    <button
+      class="source-filter-chip"
+      [class.source-filter-chip--active]="activeSourceSet.has('created')"
+            [attr.aria-pressed]="activeSourceSet.has('created')"
+      (click)="onChipClick('created')"
+    >
+      &#9998; Created
+      <span class="source-filter-count">{{ createdCount }}</span>
     </button>
   </div>
 </div>

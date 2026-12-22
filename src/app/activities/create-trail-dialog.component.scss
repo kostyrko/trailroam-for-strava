@@ -1,0 +1,301 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+:host {
+  display: block;
+  width: 520px;
+  max-width: 100%;
+  padding: 24px;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+
+/* ── Title ──────────────────────────────── */
+h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: $text-primary;
+  margin: 0 0 2px;
+}
+.subtitle {
+  font-size: 0.8125rem;
+  color: $text-secondary;
+  margin: 0 0 16px;
+}
+
+/* ── Trail name input ───────────────────── */
+.field-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: $green-medium;
+  margin: 0 0 6px;
+}
+input[type='text'] {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid $border-control;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: $text-primary;
+  outline: none;
+}
+input[type='text']:focus {
+  border-color: $green-primary;
+  box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.15);
+}
+.char-count {
+  font-size: 0.75rem;
+  color: $text-muted;
+  text-align: right;
+  margin-top: 3px;
+  margin-bottom: 12px;
+}
+
+/* ── Summary stats panel ────────────────── */
+.summary-panel {
+  background: $bg-green-subtle;
+  border: 1px solid $border-primary;
+  border-radius: 8px;
+  display: flex;
+  gap: 0;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+.summary-stat {
+  flex: 1;
+  padding: 12px 8px;
+  text-align: center;
+}
+.summary-stat + .summary-stat {
+  border-left: 1px solid $border-primary;
+}
+.summary-stat__value {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: $text-primary;
+  line-height: 1.3;
+}
+.summary-stat__label {
+  display: block;
+  font-size: 0.75rem;
+  color: $text-secondary;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* ── Activity list ──────────────────────── */
+.activity-list {
+  margin-bottom: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid $border-primary;
+  border-radius: 8px;
+  padding: 4px;
+}
+.activity-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px;
+  border-radius: 6px;
+  transition: background 120ms ease;
+}
+.activity-list-item:hover {
+  background: $bg-green-subtle;
+}
+.activity-emoji-wrap {
+  align-items: center;
+  border-radius: 6px;
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+.activity-emoji-wrap span {
+  font-size: 1rem;
+  line-height: 1;
+}
+.activity-info {
+  flex: 1;
+  min-width: 0;
+}
+.activity-info__name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: $text-primary;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-info__meta {
+  font-size: 0.75rem;
+  color: $text-secondary;
+  margin-top: 1px;
+}
+.btn-remove {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: $text-muted;
+  cursor: pointer;
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 32px;
+  justify-content: center;
+  padding: 0;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+  width: 32px;
+}
+.btn-remove:hover,
+.btn-remove:focus-visible {
+  background: #fce4e4;
+  color: #dc2626;
+}
+.btn-remove:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: -2px;
+}
+
+/* ── Add more button ────────────────────── */
+.btn-add-more {
+  align-items: center;
+  background: transparent;
+  border: 1px dashed $border-control;
+  border-radius: 8px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+  width: 100%;
+}
+.btn-add-more:hover {
+  background: $bg-green-subtle;
+  border-color: $green-primary;
+  color: $green-primary;
+}
+.btn-add-more:focus-visible {
+  outline: 2px solid $green-primary;
+  outline-offset: -2px;
+}
+
+/* ── Inline picker (add-more expanded) ──── */
+.picker-section {
+  margin-bottom: 16px;
+}
+.picker-search {
+  margin-bottom: 8px;
+}
+.picker-search input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid $border-control;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: $text-primary;
+  outline: none;
+}
+.picker-search input:focus {
+  border-color: $green-primary;
+  box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.15);
+}
+.picker-list {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid $border-primary;
+  border-radius: 8px;
+  padding: 4px;
+}
+.picker-item {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: $green-medium;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 0.8125rem;
+  gap: 8px;
+  padding: 6px 8px;
+  text-align: left;
+  transition: background 120ms ease;
+  width: 100%;
+}
+.picker-item:hover {
+  background: $bg-green-light;
+}
+.picker-item:focus-visible {
+  outline: 2px solid $green-primary;
+  outline-offset: -2px;
+}
+.picker-item__emoji {
+  flex-shrink: 0;
+  font-size: 0.875rem;
+}
+.picker-item__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-item__date {
+  flex-shrink: 0;
+  color: $text-muted;
+  font-size: 0.75rem;
+}
+.picker-empty {
+  color: $text-muted;
+  font-size: 0.8125rem;
+  padding: 12px;
+  text-align: center;
+}
+
+/* ── Footer ─────────────────────────────── */
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.btn {
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  height: 40px;
+  padding: 0 16px;
+}
+.btn-primary {
+  @include btn-dialog-primary;
+}
+.btn-secondary {
+  @include btn-dialog-secondary;
+}

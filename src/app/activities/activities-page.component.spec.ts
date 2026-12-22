@@ -1,8 +1,11 @@
 import Dexie from 'dexie';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
+import { MatDialog } from '@angular/material/dialog';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import { CreateTrailDialog } from './create-trail-dialog.component';
+import { ActivityDetailPanelComponent } from './activity-detail-panel.component';
 import { ActivitiesPageComponent } from './activities-page.component';
 import {
   TRAILROAM_DATABASE,
@@ -40,7 +43,11 @@ function flushMicrotasks(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function createMockRepositories(activities: ActivityRecord[], totalCount: number) {
+function createMockRepositories(
+  activities: ActivityRecord[],
+  totalCount: number,
+  plannedRoutes: import('../storage/storage.models').PlannedRouteRecord[] = [],
+) {
   return {
     activities: {
       put: vi.fn(),
@@ -85,6 +92,14 @@ function createMockRepositories(activities: ActivityRecord[], totalCount: number
       updateActivityIds: vi.fn(),
       findByActivityId: vi.fn(),
     },
+    plannedRoutes: {
+      list: vi.fn().mockResolvedValue(plannedRoutes),
+      put: vi.fn(),
+      get: vi.fn(),
+      delete: vi.fn(),
+      count: vi.fn().mockResolvedValue(0),
+      clear: vi.fn(),
+    },
   };
 }
 
@@ -109,6 +124,33 @@ function mockDatabaseProviders(): any[] {
 }
 
 describe('ActivitiesPageComponent', () => {
+  it('opens the trail dialog immediately with selected activities in chronological order', async () => {
+    const first = createActivity();
+    const second = createActivity({ id: 'strava:101', startDate: '2026-05-02T08:00:00Z' });
+    const open = vi.fn(() => ({ afterClosed: () => of(undefined) }));
+    TestBed.configureTestingModule({
+      imports: [ActivitiesPageComponent],
+      providers: [
+        ...mockDatabaseProviders(),
+        { provide: MatDialog, useValue: { open } },
+        { provide: TRAILROAM_REPOSITORIES, useValue: createMockRepositories([second, first], 2) },
+      ],
+    });
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    const page = fixture.componentInstance;
+    page['toggleSelection'](second.id);
+    page['toggleSelection'](first.id);
+
+    const closed = page['onCreateTrail']();
+    expect(open).toHaveBeenCalledWith(
+      CreateTrailDialog,
+      expect.objectContaining({ data: expect.objectContaining({ activities: [first, second] }) }),
+    );
+    await closed;
+  });
+
   it('should render loading state initially', () => {
     TestBed.configureTestingModule({
       imports: [ActivitiesPageComponent],
@@ -197,6 +239,49 @@ describe('ActivitiesPageComponent', () => {
     expect(rows[0].textContent).toContain('Evening Hike');
     expect(rows[1].textContent).toContain('Morning Ride');
 
+    expect(compiled.querySelector('.activities-count')?.textContent).toContain('2 items');
+  });
+
+  it('should show planned trails (created in the Trail Creator) as rows in the Logbook', async () => {
+    const activities = [createActivity({ id: 'strava:1', name: 'Morning Ride' })];
+    const plannedRoutes: import('../storage/storage.models').PlannedRouteRecord[] = [
+      {
+        id: 'planned:abc',
+        name: 'My Trail',
+        coordinates: [
+          [19.9, 50.05],
+          [19.91, 50.06],
+        ],
+        sportType: 'Hike',
+        activityCategory: 'hike',
+        distanceMeters: 500,
+        pointCount: 2,
+        createdAt: '2026-01-20T10:00:00.000Z',
+        updatedAt: '2026-01-20T10:00:00.000Z',
+      },
+    ];
+
+    TestBed.configureTestingModule({
+      imports: [ActivitiesPageComponent],
+      providers: [
+        provideActivatedRoute(),
+        {
+          provide: TRAILROAM_REPOSITORIES,
+          useValue: createMockRepositories(activities, 1, plannedRoutes),
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const rows = compiled.querySelectorAll('.activity-row');
+
+    expect(rows.length).toBe(2);
+    expect(compiled.textContent).toContain('My Trail');
     expect(compiled.querySelector('.activities-count')?.textContent).toContain('2 items');
   });
 
@@ -561,6 +646,27 @@ describe('trail row sort', () => {
     };
   }
 
+  it('resets the expanded trail pane when closed', async () => {
+    const repos = createMockRepositories([createActivity(), createActivity({ id: 'strava:101' })], 2);
+    const trail = makeTrailRec('trail:1', 'Weekend ride', ['strava:100', 'strava:101']);
+    repos.trails.list.mockResolvedValue([trail]);
+    TestBed.configureTestingModule({
+      imports: [ActivitiesPageComponent],
+      providers: [provideActivatedRoute(), { provide: TRAILROAM_REPOSITORIES, useValue: repos }],
+    });
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.detectChanges();
+
+    const page = fixture.componentInstance;
+    page['onSelectTrail'](trail);
+    page['trailMapExpanded'].set(true);
+    page['clearSelectedTrail']();
+    expect(page['selectedTrail']()).toBeNull();
+    expect(page['trailMapExpanded']()).toBe(false);
+  });
+
   it('sorts two trail rows by distance (aggregate)', async () => {
     const activities = [
       createActivity({
@@ -718,6 +824,25 @@ describe('ActivitiesPageComponent — Logbook tabs', () => {
       providers: [provideActivatedRoute(), { provide: TRAILROAM_REPOSITORIES, useValue: repos }],
     });
   }
+
+  it('opens activity details in All without leaving the tab for a trackless activity', async () => {
+    const workout = createActivity({ hasRoute: false, routeSyncStatus: 'no_route' });
+    setupWithPlaces([workout], [], 1);
+    // Exercise the page's panel binding without creating a WebGL map in jsdom.
+    TestBed.overrideTemplate(ActivityDetailPanelComponent, '{{ activity()?.name }}');
+    const fixture = TestBed.createComponent(ActivitiesPageComponent);
+    fixture.detectChanges();
+    await flushMicrotasks();
+    fixture.componentInstance['logbookView'].set('all');
+    fixture.detectChanges();
+
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLElement>('.logbook-all-row--activity')!.click();
+    fixture.detectChanges();
+
+    expect(page.querySelector('app-logbook-all-tab')).toBeTruthy();
+    expect(page.querySelector('app-activity-detail-panel')?.textContent).toContain(workout.name);
+  });
 
   describe('filteredPlaces', () => {
     it('returns all places when search query is empty, sorted by date descending', async () => {

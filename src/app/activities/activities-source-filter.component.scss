@@ -32,7 +32,7 @@
 }
 
 .source-filter-collapsible-body--open {
-  max-height: 80px;
+  max-height: 240px;
   opacity: 1;
 }
 
@@ -54,7 +54,7 @@
 .source-filter-chip {
   align-items: center;
   background: $bg-green-subtle;
-  border: 1px solid $border-light;
+  border: 1px solid $border-control;
   border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
@@ -86,11 +86,11 @@
 .source-filter-count {
   background: $black-trans-10;
   border-radius: 10px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   padding: 0 6px;
 }
 
 .source-filter-chip--active .source-filter-count {
-  background: $black-trans-20;
+  background: $green-primary-hover;
 }

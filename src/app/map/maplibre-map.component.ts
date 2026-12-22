@@ -104,6 +104,18 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   @Output()
   readonly placeSelected = new EventEmitter<SearchSelectedPayload>();
 
+  readonly styleReady = signal(false);
+
+  /** Emits when the user clicks the "Create a planned route" toggle button. */
+  @Output()
+  readonly createRouteRequested = new EventEmitter<void>();
+
+  /**
+   * Whether the Trail Creator is currently active. When true, the pencil toggle button is hidden
+   * (the creator toolbar takes over the map). Pure display input — the host owns creator state.
+   */
+  readonly creatorModeActive = input(false);
+
   /** Emits when the user clicks "Save place" for the selected search result. */
   @Output()
   readonly savePlaceRequested = new EventEmitter<GeocodeResult>();
@@ -239,6 +251,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
       // so saved-place markers are always present after switching basemaps.
       void this.reconcileSavedPlaceMarkers();
     });
+    this.styleReady.set(false);
     map.setStyle(config.styleUrl!);
   }
 
@@ -259,11 +272,17 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     );
   }
 
+  private queueRouteRender(routes: MapRouteFeature[], selectedId?: string): void {
+    this.pendingReadyTasks.push(() => {
+      if (routes === this.cachedRoutes) this.renderRouteFeatures(routes, selectedId);
+    });
+  }
+
   private queueOrRender(routes: MapRouteFeature[], selectedId?: string): void {
     const map = this.mapInstance;
     if (!map) {
       logger.trace(`queueOrRender: map null, queuing ${routes.length} routes`);
-      this.pendingReadyTasks.push(() => this.renderRouteFeatures(routes, selectedId));
+      this.queueRouteRender(routes, selectedId);
       return;
     }
     if (map.isStyleLoaded()) {
@@ -285,11 +304,11 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   }
 
   private pollForStyle(routes: MapRouteFeature[], selectedId?: string, attempt = 0): void {
-    if (this.isDestroyed) {
+    if (this.isDestroyed || routes !== this.cachedRoutes) {
       return;
     }
     if (!this.mapInstance) {
-      this.pendingReadyTasks.push(() => this.renderRouteFeatures(routes, selectedId));
+      this.queueRouteRender(routes, selectedId);
       return;
     }
     if (this.mapInstance.isStyleLoaded()) {
@@ -318,11 +337,14 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   renderRouteFeatures(routes: MapRouteFeature[], selectedId?: string): void {
     this.cachedRoutes = routes;
     if (routes.length === 0) {
+      // The creator preview uses a separate source and stays visible while planning.
+      this.routeRendererService.clearRoutes();
+      this.routeRendererService.clearHoverPoint();
       return;
     }
     const map = this.mapInstance;
     if (!map) {
-      this.pendingReadyTasks.push(() => this.renderRouteFeatures(routes, selectedId));
+      this.queueRouteRender(routes, selectedId);
       return;
     }
     const sourceExists = map.getSource('trailroam-routes') !== undefined;
@@ -366,6 +388,8 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     }
 
     this.mapInstance = map;
+    this.styleReady.set(map.isStyleLoaded() === true);
+    map.on('style.load', () => this.styleReady.set(true));
     this.routeRendererService.init(map);
     this.stravaHeatmapService.init(map);
 
@@ -463,6 +487,16 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     } else {
       map.once('style.load', render);
     }
+  }
+
+  /**
+   * Returns the underlying MapLibre map instance, or `null` before initialisation or after
+   * destruction. Used by sibling controllers (e.g. the Trail Creator draw controller) that need
+   * to attach their own sources/layers/event listeners to the same map. Read-only access: callers
+   * must not call `map.remove()` or otherwise take over lifecycle ownership.
+   */
+  getMapInstance(): MapLibreMap | null {
+    return this.mapInstance;
   }
 
   flyToBounds(coordinates: [number, number][], bounds?: RouteBounds): void {

@@ -1,4 +1,4 @@
-import { Component, input, output, computed, signal, inject, DestroyRef } from '@angular/core';
+import { Component, input, output, computed, signal } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
 import { TrailListItemComponent } from './trail-list-item.component';
 import { type MapRouteFeature } from './mock-routes';
@@ -6,6 +6,7 @@ import { formatDistance, formatDuration, formatDateShort } from '../shared/forma
 import { sportTypeEmojiFromString } from '../shared/activity-display';
 import type { SavedPlaceRecord } from '../storage/storage.models';
 import type { SidebarTrailItem } from './map-activity-panel.component';
+import { OverflowMenuDirective } from '../shared/overflow-menu.directive';
 
 /**
  * A single unified row in the "All" view. Discriminated by `kind` so the template can render
@@ -23,7 +24,7 @@ export type AllRow =
 @Component({
   selector: 'app-map-all-panel',
   standalone: true,
-  imports: [IconComponent, TrailListItemComponent],
+  imports: [IconComponent, TrailListItemComponent, OverflowMenuDirective],
   templateUrl: './map-all-panel.component.html',
   styleUrl: './map-all-panel.component.scss',
 })
@@ -55,20 +56,7 @@ export class MapAllPanelComponent {
   readonly panelExpandedChange = output<boolean>();
 
   protected readonly searchQuery = signal('');
-  protected readonly openMenuId = signal<string | null>(null);
   private searchInputTimeout: ReturnType<typeof setTimeout> | null = null;
-  private readonly destroyRef = inject(DestroyRef);
-
-  constructor() {
-    const handler = (e: MouseEvent): void => {
-      const target = e.target as HTMLElement;
-      if (!target?.closest('.all-row__menu') && !target?.closest('.all-dropdown')) {
-        this.openMenuId.set(null);
-      }
-    };
-    globalThis.addEventListener('click', handler);
-    this.destroyRef.onDestroy(() => globalThis.removeEventListener('click', handler));
-  }
 
   /**
    * Merges activities and places into one newest-first list. Activities sort by their start date;
@@ -161,20 +149,13 @@ export class MapAllPanelComponent {
     this.selectPlace.emit(place);
   }
 
-  protected toggleMenu(id: string, event: Event): void {
-    event.stopPropagation();
-    this.openMenuId.update((open) => (open === id ? null : id));
-  }
-
   protected onEditPlace(place: SavedPlaceRecord, event: Event): void {
     event.stopPropagation();
-    this.openMenuId.set(null);
     this.editPlace.emit(place);
   }
 
   protected onRemovePlace(place: SavedPlaceRecord, event: Event): void {
     event.stopPropagation();
-    this.openMenuId.set(null);
     this.removePlace.emit(place);
   }
 

@@ -1,8 +1,10 @@
+import { injectDialogDismissal } from './dialog-dismissal';
 import { Component, inject, signal, viewChild, ElementRef, afterNextRender } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { IconComponent } from './icon.component';
 import { formatSportType } from './activity-category';
+import { SPORT_TYPES } from './activity-category';
 import { sportTypeEmojiFromString } from './activity-display';
 import type { ActivityStatus } from '../storage/storage.models';
 
@@ -19,13 +21,6 @@ export interface EditDialogResult {
 }
 
 const MAX_NAME_LENGTH = 50;
-
-const SPORT_TYPES = [
-  'Walk', 'Hike', 'TrailRun', 'Run', 'Ride', 'GravelRide',
-  'MountainBikeRide', 'EBikeRide', 'Swim', 'Kayaking', 'Canoeing',
-  'StandUpPaddling', 'AlpineSki', 'BackcountrySki', 'NordicSki',
-  'Snowboard', 'Snowshoe', 'RockClimbing', 'Golf', 'Workout', 'Other',
-];
 
 
 @Component({
@@ -49,6 +44,12 @@ export class EditActivityDialog {
   protected readonly error = signal<string | null>(null);
 
   protected readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+
+  protected readonly dismiss = injectDialogDismissal(() =>
+    this.name !== this.data.currentName ||
+    this.sportType() !== this.data.currentSportType ||
+    this.activityStatus !== this.data.currentActivityStatus,
+  );
 
   constructor() {
     afterNextRender(() => {

@@ -42,6 +42,7 @@ describe('SyncHistoryService', () => {
       accessState: {} as any,
       savedPlaces: {} as any,
       trails: {} as any,
+      plannedRoutes: {} as any,
     } as TrailroamRepositories;
 
     TestBed.resetTestingModule();

@@ -1,4 +1,4 @@
-export const DATABASE_SCHEMA_VERSION = 6;
+export const DATABASE_SCHEMA_VERSION = 7;
 export const DEFAULT_RECORD_ID = 'default';
 
 export type ActivityCategory =
@@ -118,6 +118,9 @@ export interface SettingsRecord {
   dismissedLocalDataNoticeAt?: string;
   autoFilterHintCount?: number;
   mapExplorerPanelExpanded?: boolean;
+  /** Explicit routing-profile choices, remembered separately for each selected sport type. */
+  routingProfileBySportType?: Record<string, string>;
+  fetchElevationData?: boolean;
   lastSeenVersion?: string;
   createdAt: string;
   updatedAt: string;
@@ -195,6 +198,54 @@ export interface TrailRecord {
   description?: string;
   /** Ordered list of activity IDs that belong to this trail. Preserved in chronological order. */
   activityIds: string[];
+  /** ISO 8601 UTC timestamp. */
+  createdAt: string;
+  /** ISO 8601 UTC timestamp. */
+  updatedAt: string;
+}
+
+/**
+ * A planned route drawn point-to-point by the user in the Trail Creator. Stored
+ * locally only; never uploaded. Distinct from {@link ActivityRecord} (which represents a real
+ * recorded or imported activity) and from {@link TrailRecord} (which groups existing activities).
+ *
+ * Coordinates are `[longitude, latitude]` pairs in decimal degrees, matching the convention used
+ * by {@link ActivityRouteRecord.simplifiedCoordinates} and {@link RouteGeometryRecord.coordinates}.
+ */
+export interface PlannedRouteRecord {
+  id: string;
+  /** User-facing name for the planned route. */
+  name: string;
+  /** Ordered polyline as `[lng, lat]` pairs. */
+  coordinates: [number, number][];
+  /** Strava sport-type label (e.g. "Ride", "Run", "Hike"). Used for icon/category mapping. */
+  sportType: string;
+  /** Derived category matching {@link ActivityRecord.activityCategory}. */
+  activityCategory: ActivityCategory;
+  /** Great-circle length in metres, computed from coordinates on save. */
+  distanceMeters: number;
+  /** Number of points in {@link coordinates}. Stored to avoid recomputation. */
+  pointCount: number;
+  /** Optional bounding box of {@link coordinates}. */
+  bounds?: RouteBounds;
+  /**
+   * Optional terrain elevation in metres for each point in {@link coordinates} (1:1 with the array).
+   * Fetched once from a DEM provider at save time; absent when the fetch failed or the route was
+   * saved before elevation support. Mirrors {@link RouteGeometryRecord.elevations}.
+   */
+  elevations?: number[];
+  /** Optional total positive elevation gain in metres, derived from {@link elevations}. */
+  elevationGainMeters?: number;
+  /**
+   * Optional indices into {@link coordinates} marking the user's waypoints (clicks): strictly
+   * ascending, anchored to the first (0) and last (`coordinates.length - 1`) coordinate. Present
+   * only on routes drawn or edited with snap-to-road routing; consumed by edit mode to re-route
+   * between the true anchors instead of guessing them from geometry. Optional like
+   * {@link elevations} — no schema version bump required.
+   */
+  waypointIndices?: number[];
+  /** Local calendar date chosen in Trail Creator (yyyy-MM-dd). Legacy routes use createdAt. */
+  plannedDate?: string;
   /** ISO 8601 UTC timestamp. */
   createdAt: string;
   /** ISO 8601 UTC timestamp. */

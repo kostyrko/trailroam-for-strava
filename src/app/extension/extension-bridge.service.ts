@@ -27,13 +27,21 @@ export class ExtensionBridgeService {
   private readonly syncHistoryService = inject(SyncHistoryService);
   private readonly dataRefresh = inject(DataRefreshService);
 
-  private pendingRouteCount = 0;
-  private totalRouteCount = 0;
   private runningStoreCount = { activities: 0, routes: 0, noRoutes: 0 };
   private importHistoryRecorded = false;
   private pendingHistoryTrigger: 'sync_new_activities' | 'clear_and_resync' = 'sync_new_activities';
   private storeQueue = Promise.resolve();
   private callbacks: BridgeCallbacks | null = null;
+
+  /** Opens a URL in a browser tab, falling back to a regular window outside the extension. */
+  openExternal(url: string): void {
+    const chrome = (globalThis as any).chrome;
+    if (chrome?.tabs?.create) {
+      chrome.tabs.create({ url });
+      return;
+    }
+    globalThis.open?.(url, '_blank');
+  }
 
   init(callbacks: BridgeCallbacks): void {
     this.callbacks = callbacks;
@@ -58,15 +66,23 @@ export class ExtensionBridgeService {
       if (msg?.type === 'TRAILROAM_STORE_ACTIVITIES') {
         logger.info('Store activities received, activities:', msg.payload?.activities?.length ?? 0, 'routes:', msg.payload?.routes?.length ?? 0);
         this.dataRefresh.syncProgressLabel.set('Storing data...');
-        this.storeQueue = this.storeQueue.then(() => this.storeImportedData(msg.payload));
+        this.storeQueue = this.storeQueue.then(async () => {
+          try {
+            const pause = await this.storeImportedData(msg.payload);
+            sendResponse({ ok: true, pause });
+          } catch (error) {
+            console.error('Could not store Strava sync batch', error);
+            this.callbacks?.onSyncDone();
+            sendResponse({ ok: false });
+          }
+        });
+        return true;
       }
       return undefined;
     });
   }
 
   resetCounters(): void {
-    this.pendingRouteCount = 0;
-    this.totalRouteCount = 0;
     this.runningStoreCount = { activities: 0, routes: 0, noRoutes: 0 };
     this.importHistoryRecorded = false;
   }
@@ -75,18 +91,14 @@ export class ExtensionBridgeService {
     this.pendingHistoryTrigger = trigger;
   }
 
-  private async storeImportedData(payload: any): Promise<void> {
+  private async storeImportedData(payload: any): Promise<string | undefined> {
     const now = new Date().toISOString();
     const rawActivities: StravaActivityResponse[] = payload?.activities ?? [];
     const rawRoutes: Array<{ activityId: number; routeData: any }> = payload?.routes ?? [];
     const hasFinalBatch = payload?.isFinalBatch === true;
-
-    if (rawActivities.length === 0 && rawRoutes.length === 0) {
-      this.callbacks?.onSyncDone();
-      return;
-    }
-
-    this.totalRouteCount += rawRoutes.length;
+    let pause: string | undefined = payload?.pause;
+    if (payload?.isFirstBatch) this.resetCounters();
+    if (!hasFinalBatch && !rawActivities.length && !rawRoutes.length) return;
 
     for (const raw of rawActivities) {
       if (raw.distance !== undefined) {
@@ -179,63 +191,51 @@ export class ExtensionBridgeService {
       } else {
         this.runningStoreCount.noRoutes++;
       }
-
-      this.pendingRouteCount++;
     }
 
-    const allRoutesDone = (this.totalRouteCount > 0 && this.pendingRouteCount >= this.totalRouteCount) || hasFinalBatch;
-
-    if (rawActivities.length > 0) {
-      await this.repositories.syncState.put({
-        id: 'default',
-        status: 'completed',
-        completedAt: now,
-        lastSuccessfulSyncAt: now,
-        startedAt: now,
-        importedCount: this.runningStoreCount.activities,
-        updatedCount: 0,
-        routesSyncedCount: 0,
-        skippedCount: 0,
-        failedCount: 0,
-      });
-    }
-
-    if (allRoutesDone) {
-      const attempts = await this.retryMissingRoutes();
-      await this.repositories.syncState.put({
-        id: 'default',
-        status: 'completed',
-        completedAt: now,
-        lastSuccessfulSyncAt: now,
-        startedAt: now,
+    if (hasFinalBatch) {
+      const attempts = pause ? { synced: 0, skipped: 0, failed: 0, limited: false } : await this.retryMissingRoutes();
+      if (attempts.limited) pause = 'Strava temporarily limited requests. Try “Sync missing routes” later.';
+      const previous = pause ? await this.repositories.syncState.get() : undefined;
+      const status = pause ? 'failed' : 'completed';
+      const rateLimitedCount = payload.rateLimited || attempts.limited ? 1 : 0;
+      const stats = {
+        status,
+        rateLimitedCount,
         importedCount: this.runningStoreCount.activities,
         updatedCount: 0,
         routesSyncedCount: this.runningStoreCount.routes + attempts.synced,
         skippedCount: this.runningStoreCount.noRoutes + attempts.skipped,
-        failedCount: attempts.failed,
+        failedCount: attempts.failed + (payload.resumeList && !rateLimitedCount ? 1 : 0),
+      } as const;
+      await this.repositories.syncState.put({
+        id: 'default',
+        ...stats,
+        lastErrorCode: pause ? (payload.resumeList ? 'INCOMPLETE_ACTIVITY_LIST' : 'STRAVA_RATE_LIMITED') : undefined,
+        lastErrorMessage: pause,
+        completedAt: now,
+        lastSuccessfulSyncAt: pause ? previous?.lastSuccessfulSyncAt : now,
+        startedAt: now,
       });
 
       if (!this.importHistoryRecorded) {
         this.importHistoryRecorded = true;
         await this.syncHistoryService.record(this.pendingHistoryTrigger, {
-          importedCount: this.runningStoreCount.activities,
-          updatedCount: 0,
-          routesSyncedCount: this.runningStoreCount.routes + attempts.synced,
-          skippedCount: this.runningStoreCount.noRoutes + attempts.skipped,
-          failedCount: attempts.failed,
-          rateLimitedCount: 0,
-          status: 'completed',
+          ...stats,
+          errorMessage: pause,
         });
       }
       this.callbacks?.onSyncSummaryNeedsUpdate();
       this.callbacks?.onLastSyncLabelNeedsUpdate();
       this.dataRefresh.emitRefresh();
       this.callbacks?.onSyncDone();
+      return pause;
     }
 
-    if (!allRoutesDone && rawRoutes.length > 0) {
+    if (rawRoutes.length > 0) {
       this.dataRefresh.syncProgressLabel.set('Storing routes...');
     }
+    return undefined;
   }
 
   private async sendSyncedIds(sendResponse: (response: any) => void): Promise<void> {
@@ -244,7 +244,8 @@ export class ExtensionBridgeService {
     const routeSyncedIds = new Set(
       activities.filter((a) => a.routeSyncStatus === 'route_synced').map((a) => a.providerActivityId),
     );
-    sendResponse({ syncedIds: [...ids], routeSyncedIds: [...routeSyncedIds] });
+    const state = await this.repositories.syncState.get();
+    sendResponse({ resumeList: state?.lastErrorCode === 'INCOMPLETE_ACTIVITY_LIST', syncedIds: [...ids], routeSyncedIds: [...routeSyncedIds] });
   }
 
   private async sendMissingActivityIds(sendResponse: (response: any) => void): Promise<void> {
@@ -255,8 +256,8 @@ export class ExtensionBridgeService {
     sendResponse({ activityIds: needing });
   }
 
-  private async retryMissingRoutes(): Promise<{ synced: number; skipped: number; failed: number }> {
-    const result = { synced: 0, skipped: 0, failed: 0 };
+  private async retryMissingRoutes(): Promise<{ synced: number; skipped: number; failed: number; limited: boolean }> {
+    const result = { synced: 0, skipped: 0, failed: 0, limited: false };
     const activities = await this.repositories.activities.list();
     const needing = activities.filter((a) => a.routeSyncStatus === 'not_attempted' || a.routeSyncStatus === 'route_failed');
     if (needing.length === 0) return result;
@@ -277,11 +278,16 @@ export class ExtensionBridgeService {
             result.skipped++;
           }
         } else {
+          if (fetchResult.errorCode === 'STRAVA_RATE_LIMITED') {
+            result.limited = true;
+            return;
+          }
           const status = fetchResult.errorCode === 'NO_GPS_ROUTE' ? 'no_route' as const : 'route_failed' as const;
           await this.repositories.activities.updateRouteSyncStatus(a.id, false, status);
           result.skipped++;
         }
       }));
+      if (result.limited) break;
     }
     return result;
   }

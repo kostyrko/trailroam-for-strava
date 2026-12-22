@@ -1,12 +1,20 @@
+import { injectDialogDismissal } from './dialog-dismissal';
 import { Component, inject, signal, viewChild, ElementRef, afterNextRender, effect, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialogModule, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { IconComponent } from './icon.component';
-import { formatSportType } from './activity-category';
-import { formatDistance, formatDuration, formatDate } from './formatters';
+import { formatSportType, SPORT_TYPES } from './activity-category';
+import {
+  formatDate,
+  formatDistance,
+  formatDuration,
+  formatElevation,
+  formatSpeed,
+} from './formatters';
 import { sportTypeEmojiFromString } from './activity-display';
 import { estimateMovingTime, type ParsedActivity } from './activity-parser.service';
 import type { ActivityStatus } from '../storage/storage.models';
+import { StatTileComponent } from './stat-tile.component';
 
 const AVG_SPEED_FALLBACK = ['Walk', 'Hike', 'TrailRun', 'Run'];
 
@@ -23,17 +31,10 @@ export interface ImportActivityData {
   isDuplicate: boolean;
 }
 
-const SPORT_TYPES = [
-  'Walk', 'Hike', 'TrailRun', 'Run', 'Ride', 'GravelRide',
-  'MountainBikeRide', 'EBikeRide', 'Swim', 'Kayaking', 'Canoeing',
-  'StandUpPaddling', 'AlpineSki', 'BackcountrySki', 'NordicSki',
-  'Snowboard', 'Snowshoe', 'RockClimbing', 'Golf', 'Workout', 'Other',
-];
-
 @Component({
   selector: 'app-import-activity-dialog',
   standalone: true,
-  imports: [MatDialogModule, FormsModule, IconComponent],
+  imports: [MatDialogModule, FormsModule, IconComponent, StatTileComponent],
   templateUrl: './import-activity-dialog.component.html',
   styleUrl: './import-activity-dialog.component.scss',
 })
@@ -46,6 +47,10 @@ export class ImportActivityDialog {
   protected readonly formatDistance = formatDistance;
   protected readonly formatDuration = formatDuration;
   protected readonly formatDate = formatDate;
+  protected readonly formatElevation = (meters: number): string =>
+    meters === 0 ? '0 m' : formatElevation(meters);
+  protected readonly formatSpeed = (metersPerSecond: number): string =>
+    metersPerSecond === 0 ? '0.0 km/h' : formatSpeed(metersPerSecond);
   protected readonly sportTypeEmojiFromString = sportTypeEmojiFromString;
 
   protected name = this.data.parsed.suggestedName;
@@ -54,6 +59,12 @@ export class ImportActivityDialog {
 
   protected readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   protected readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
+
+  protected readonly dismiss = injectDialogDismissal(() =>
+    this.name !== this.data.parsed.suggestedName ||
+    this.sportType() !== this.data.parsed.suggestedSportType ||
+    this.activityStatus !== 'completed',
+  );
 
   constructor() {
     afterNextRender(() => {
@@ -71,10 +82,9 @@ export class ImportActivityDialog {
     if (st !== suggestedSt) {
       return '';
     }
-    const speedKmh = parsed.averageSpeedMetersPerSecond * 3.6;
     const isHeuristic = AVG_SPEED_FALLBACK.includes(st) || st === 'Ride';
     if (isHeuristic) {
-      return `Suggested: ${suggestedEmoji} ${formatSportType(st)}. Based on average speed (${speedKmh.toFixed(1)} km/h) and distance.`;
+      return `Suggested: ${suggestedEmoji} ${formatSportType(st)}. Based on average speed (${this.formatSpeed(parsed.averageSpeedMetersPerSecond)}) and distance.`;
     }
     return `Suggested: ${suggestedEmoji} ${formatSportType(st)}. From embedded activity metadata.`;
   });

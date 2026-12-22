@@ -1,8 +1,13 @@
 import { Injectable, inject } from '@angular/core';
+import { plannedStartDate } from './formatters';
 import JSZip from 'jszip';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { environment } from '../../environments/environment';
-import type { ActivityRecord, RouteGeometryRecord } from '../storage/storage.models';
+import type {
+  ActivityRecord,
+  PlannedRouteRecord,
+  RouteGeometryRecord,
+} from '../storage/storage.models';
 
 export function slugify(text: string): string {
   return (
@@ -81,7 +86,9 @@ export function buildGpx(activity: ActivityRecord, route: RouteGeometryRecord): 
   const hasElevation = !!route.elevations && route.elevations.length === route.coordinates.length;
   route.coordinates.forEach(([lng, lat], i) => {
     if (hasElevation) {
-      lines.push(`      <trkpt lat="${lat}" lon="${lng}"><ele>${route.elevations![i]}</ele></trkpt>`);
+      lines.push(
+        `      <trkpt lat="${lat}" lon="${lng}"><ele>${route.elevations![i]}</ele></trkpt>`,
+      );
     } else {
       lines.push(`      <trkpt lat="${lat}" lon="${lng}"></trkpt>`);
     }
@@ -223,5 +230,42 @@ export class GpxExportService {
     const filename = `${slugify(trailName)}-trail.gpx`;
     triggerDownload(gpx, filename);
     return { success: true };
+  }
+
+  /**
+   * Exports a planned route (drawn in the Trail Creator) as a single-segment GPX. Includes `<ele>`
+   * per waypoint when the route has an elevation profile; otherwise the `<trkpt>` elements omit
+   * it. The filename is derived from the route name. Reuses {@link buildTrailGpx} to stay
+   * consistent with trail export.
+   */
+  async exportPlannedRoute(route: PlannedRouteRecord): Promise<void> {
+    const gpx = buildTrailGpx(route.name, [
+      {
+        name: route.name,
+        startDate: plannedStartDate(route),
+        coordinates: route.coordinates,
+        elevations: route.elevations,
+      },
+    ]);
+    triggerDownload(gpx, `${slugify(route.name)}-planned.gpx`);
+  }
+
+  /**
+   * Exports an arbitrary single-segment coordinate list (e.g. a planned route shown through the
+   * standard activity panels, where no `route_geometry` record exists) as a GPX file. Includes
+   * `<ele>` per waypoint when {@link elevations} is provided and length-matches; otherwise the
+   * `<trkpt>` elements omit it.
+   */
+  exportRouteGpx(
+    name: string,
+    startDate: string | undefined,
+    coordinates: [number, number][],
+    elevations?: number[],
+  ): void {
+    if (!coordinates || coordinates.length < 2) {
+      return;
+    }
+    const gpx = buildTrailGpx(name, [{ name, startDate, coordinates, elevations }]);
+    triggerDownload(gpx, `${slugify(name)}.gpx`);
   }
 }

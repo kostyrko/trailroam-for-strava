@@ -3,10 +3,7 @@
     <div class="stat-card__icon stat-card__icon--activities">
       <app-icon name="activity" [size]="18" strokeWidth="2"></app-icon>
     </div>
-    <div class="stat-card__body">
-      <span class="stat-card__value">{{ statCount }}</span>
-      <span class="stat-card__label">Activities</span>
-    </div>
+    <app-stat-tile class="stat-card__body" [value]="statCount" label="Activities" valueClass="stat-card__value" labelClass="stat-card__label" />
     <div class="stat-card__tooltip-icon" aria-label="Includes activities grouped inside Trails.">
       <app-icon name="info" [size]="12" strokeWidth="2"></app-icon>
     </div>
@@ -15,27 +12,18 @@
     <div class="stat-card__icon stat-card__icon--route">
       <app-icon name="route" [size]="18" strokeWidth="2"></app-icon>
     </div>
-    <div class="stat-card__body">
-      <span class="stat-card__value">{{ statDistance }}</span>
-      <span class="stat-card__label">Total Distance</span>
-    </div>
+    <app-stat-tile class="stat-card__body" [value]="statDistance" label="Total Distance" valueClass="stat-card__value" labelClass="stat-card__label" />
   </div>
   <div class="stat-card">
     <div class="stat-card__icon stat-card__icon--time">
       <app-icon name="clock" [size]="18" strokeWidth="2"></app-icon>
     </div>
-    <div class="stat-card__body">
-      <span class="stat-card__value">{{ statMovingTime }}</span>
-      <span class="stat-card__label">Total Time</span>
-    </div>
+    <app-stat-tile class="stat-card__body" [value]="statMovingTime" label="Total Time" valueClass="stat-card__value" labelClass="stat-card__label" />
   </div>
   <div class="stat-card">
     <div class="stat-card__icon stat-card__icon--speed">
       <app-icon name="gauge" [size]="18" strokeWidth="2"></app-icon>
     </div>
-    <div class="stat-card__body">
-      <span class="stat-card__value">{{ statAvgSpeed }}</span>
-      <span class="stat-card__label">Avg Speed</span>
-    </div>
+    <app-stat-tile class="stat-card__body" [value]="statAvgSpeed" label="Avg Speed" valueClass="stat-card__value" labelClass="stat-card__label" />
   </div>
 </div>

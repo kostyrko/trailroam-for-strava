@@ -9,17 +9,23 @@ import { Component, Input, Output, EventEmitter } from '@angular/core';
 })
 export class ActivitiesSourceFilterComponent {
   @Input() sourceFilterExpanded!: boolean;
-  @Input() activeSourceSet: Set<'strava' | 'imported-completed' | 'imported-planned'> = new Set();
+  @Input() activeSourceSet: Set<'strava' | 'imported-completed' | 'imported-planned' | 'created'> =
+    new Set();
   @Input() allCount!: number;
   @Input() stravaCount!: number;
   @Input() importedCompletedCount!: number;
   @Input() importedPlannedCount!: number;
+  @Input() createdCount!: number;
 
   @Output() toggleExpanded = new EventEmitter<void>();
-  @Output() sourceFilterChange = new EventEmitter<Set<'strava' | 'imported-completed' | 'imported-planned'>>();
+  @Output() sourceFilterChange = new EventEmitter<
+    Set<'strava' | 'imported-completed' | 'imported-planned' | 'created'>
+  >();
   @Output() selectAll = new EventEmitter<void>();
 
-  protected onChipClick(key: 'strava' | 'imported-completed' | 'imported-planned'): void {
+  protected onChipClick(
+    key: 'strava' | 'imported-completed' | 'imported-planned' | 'created',
+  ): void {
     const next = new Set(this.activeSourceSet);
     if (next.has(key)) next.delete(key);
     else next.add(key);

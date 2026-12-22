@@ -1,3 +1,4 @@
+import { formDialogs } from '../shared/dialog-dismissal';
 import {
   Component,
   input,
@@ -11,7 +12,7 @@ import {
   computed,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import type { Map as MapLibreMap, GeoJSONSource, ExpressionSpecification } from 'maplibre-gl';
+import type { Map as MapLibreMap, GeoJSONSource } from 'maplibre-gl';
 import { ElevationProfileComponent } from '../map/elevation-profile.component';
 import { BasemapProviderService, AVAILABLE_PROVIDERS } from '../map/basemap-provider.service';
 import { MapLibreService } from '../map/maplibre.service';
@@ -35,11 +36,18 @@ import {
   formatDateWithTime,
   formatTemperature,
 } from '../shared/formatters';
-import { SPEED_COLORS, buildSpeedSegments } from '../shared/speed-segments';
+import { buildSpeedSegments } from '../shared/speed-segments';
+import { SpeedLegendComponent } from '../shared/speed-legend.component';
+import { DetailRowComponent } from '../shared/detail-row.component';
+import { StatTileComponent } from '../shared/stat-tile.component';
+import { OverflowMenuDirective } from '../shared/overflow-menu.directive';
+import { ExtensionBridgeService } from '../extension/extension-bridge.service';
+import { MapControlsService } from '../map/map-controls.service';
+import { SpeedRouteRendererService } from '../map/speed-route-renderer.service';
 
 @Component({
   selector: 'app-activity-detail-panel',
-  imports: [ElevationProfileComponent, IconComponent],
+  imports: [ElevationProfileComponent, IconComponent, SpeedLegendComponent, DetailRowComponent, StatTileComponent, OverflowMenuDirective],
   templateUrl: './activity-detail-panel.component.html',
   styleUrl: './activity-detail-panel.component.scss',
 })
@@ -55,8 +63,13 @@ export class ActivityDetailPanelComponent {
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly stravaSessionService = inject(StravaSessionService);
   private readonly routeSyncService = inject(RouteSyncService);
+  private readonly bridge = inject(ExtensionBridgeService);
+  private readonly mapControls = inject(MapControlsService);
+  private readonly speedRouteRenderer = inject(SpeedRouteRendererService);
 
   readonly activity = input<ActivityRecord | null>(null);
+  /** When true, the menu shows an "Edit route" action for planned routes (wired by the map page). */
+  readonly allowEditRoute = input(false);
   readonly route = input<
     | (ActivityRouteRecord & {
         coordinates: [number, number][];
@@ -75,13 +88,14 @@ export class ActivityDetailPanelComponent {
   readonly panelExpand = output<boolean>();
   /** Emitted when the user clicks "Back to Trail". */
   readonly backToTrail = output<void>();
+  /** Emitted when the user clicks "Edit route" on a planned route (only when `allowEditRoute`). */
+  readonly editRoute = output<void>();
 
   protected readonly routeLoading = signal(false);
   protected readonly speedLegend = signal(false);
   protected readonly panelVisible = signal(false);
   protected readonly panelExpanded = signal(false);
   protected readonly layerMenuOpen = signal(false);
-  protected readonly menuOpen = signal(false);
   protected readonly resyncing = signal(false);
   protected readonly activeLayerId = signal('openfreemap');
   protected readonly AVAILABLE_PROVIDERS = AVAILABLE_PROVIDERS;
@@ -143,7 +157,9 @@ export class ActivityDetailPanelComponent {
   });
 
   protected readonly maxSpeedMs = computed(() => this.activity()?.maxSpeedMetersPerSecond);
-  protected readonly temperature = computed(() => formatTemperature(this.activity()?.averageTemperatureCelsius));
+  protected readonly temperature = computed(() =>
+    formatTemperature(this.activity()?.averageTemperatureCelsius),
+  );
 
   // Heart-rate values exposed individually for the grouped (Avg / Min / Max) detail-row layout.
   protected readonly hrAvg = computed(() => roundBpm(this.activity()?.averageHeartrateBpm));
@@ -151,7 +167,11 @@ export class ActivityDetailPanelComponent {
   protected readonly hrMax = computed(() => roundBpm(this.activity()?.maxHeartrateBpm));
   protected readonly hasHr = computed(() => {
     const a = this.activity();
-    return a?.averageHeartrateBpm !== undefined || a?.maxHeartrateBpm !== undefined || a?.minHeartrateBpm !== undefined;
+    return (
+      a?.averageHeartrateBpm !== undefined ||
+      a?.maxHeartrateBpm !== undefined ||
+      a?.minHeartrateBpm !== undefined
+    );
   });
 
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapContainer');
@@ -172,7 +192,6 @@ export class ActivityDetailPanelComponent {
     });
     globalThis.addEventListener('click', () => {
       this.layerMenuOpen.set(false);
-      this.menuOpen.set(false);
     });
 
     effect(() => {
@@ -236,16 +255,7 @@ export class ActivityDetailPanelComponent {
     this.mapLibreService.createMap(container, provider).then((map) => {
       this.mapInstance = map;
       map.jumpTo({ center: [0, 20], zoom: 2 });
-      import('maplibre-gl').then((ml) => {
-        const NavControl = (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-        const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-        if (NavControl) {
-          map.addControl(new NavControl({ showCompass: false }), 'top-left');
-        }
-        if (ScaleControl) {
-          map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-        }
-      });
+      void this.mapControls.addDefaultControls(map);
       map.on('load', () => this.renderRouteOnMap());
     });
   }
@@ -296,30 +306,12 @@ export class ActivityDetailPanelComponent {
           ];
     this.speedLegend.set(segFeatures.length > 0);
 
-    const speedRatios = routeFeatures
-      .map((f) => f.properties?.['speedRatio'] as number)
-      .filter((v) => v !== undefined);
-    const minRatio = speedRatios.length > 0 ? Math.min(...speedRatios) : 0.5;
-    const maxRatio = speedRatios.length > 0 ? Math.max(...speedRatios) : 1.5;
-    const range = maxRatio - minRatio || 0.5;
-
-    const colorStops: (number | string)[] = [];
-    for (const sc of SPEED_COLORS) {
-      const t = sc.at / 2.0;
-      const scaled = minRatio + t * range;
-      colorStops.push(scaled, sc.color);
-    }
-    const interpolateExpr: ExpressionSpecification = [
-      'interpolate',
-      ['linear'],
-      ['get', 'speedRatio'],
-      ...colorStops,
-    ];
-
-    const routeData = { type: 'FeatureCollection' as const, features: routeFeatures };
-
     try {
-      map.addSource(sourceId, { type: 'geojson', data: routeData });
+      this.speedRouteRenderer.render(map, {
+        sourceId,
+        layerId: layerBaseId,
+        features: routeFeatures,
+      });
     } catch {
       this.mapRerenderPending = true;
       if (!this.rerenderLoadHandler) {
@@ -333,28 +325,6 @@ export class ActivityDetailPanelComponent {
       }
       return;
     }
-
-    map.addLayer({
-      id: `${layerBaseId}-casing`,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': '#ffffff',
-        'line-opacity': 0.9,
-        'line-width': 6,
-      },
-    });
-
-    map.addLayer({
-      id: layerBaseId,
-      type: 'line',
-      source: sourceId,
-      paint: {
-        'line-color': interpolateExpr,
-        'line-opacity': 0.9,
-        'line-width': 4,
-      },
-    });
 
     map.addSource('detail-hover-point', {
       type: 'geojson',
@@ -419,33 +389,7 @@ export class ActivityDetailPanelComponent {
     this.basemapProviderService.setProvider(config);
     const map = this.mapInstance;
     if (map) {
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-      const pitch = map.getPitch();
-      const bearing = map.getBearing();
-      map.setStyle(config.styleUrl!);
-
-      // Poll until style is loaded (avoids unreliable load event with data: URLs)
-      let attempts = 0;
-      const poll = setInterval(() => {
-        attempts++;
-        if (map.isStyleLoaded() || attempts > 100) {
-          clearInterval(poll);
-          this.renderRouteOnMap();
-          map.jumpTo({ center, zoom, pitch, bearing });
-          import('maplibre-gl').then((ml) => {
-            const NavControl =
-              (ml as any).NavigationControl ?? (ml as any).default?.NavigationControl;
-            const ScaleControl = (ml as any).ScaleControl ?? (ml as any).default?.ScaleControl;
-            if (NavControl) {
-              map.addControl(new NavControl({ showCompass: false }), 'top-left');
-            }
-            if (ScaleControl) {
-              map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
-            }
-          });
-        }
-      }, 50);
+      this.mapControls.switchBasemap(map, config, () => this.renderRouteOnMap());
     }
   }
 
@@ -479,6 +423,15 @@ export class ActivityDetailPanelComponent {
     if (!a) {
       return;
     }
+    // Planned routes (drawn in the Trail Creator) have no `route_geometry` record, so they export
+    // straight from the coordinates already present on this panel (elevation included when stored).
+    if (a.activityStatus === 'planned') {
+      const coords = this.routeCoords();
+      if (coords && coords.length >= 2) {
+        this.gpxExportService.exportRouteGpx(a.name, a.startDate, coords, this.routeElevations());
+      }
+      return;
+    }
     this.gpxExportService.exportActivity(a).then((result) => {
       if (!result.success) {
         this.toastService.show(result.reason);
@@ -503,29 +456,17 @@ export class ActivityDetailPanelComponent {
     this.router.navigate(['/logbook'], { queryParams: { focusActivityId: a.id } });
   }
 
-  protected toggleMenu(event: MouseEvent): void {
-    event.stopPropagation();
-    this.menuOpen.update((v) => !v);
-  }
-
   protected openInStrava(event: MouseEvent): void {
     event.stopPropagation();
-    this.menuOpen.set(false);
     const a = this.activity();
     if (!a || !a.providerActivityId) {
       return;
     }
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: `https://www.strava.com/activities/${a.providerActivityId}` });
-    } else {
-      window.open(`https://www.strava.com/activities/${a.providerActivityId}`, '_blank');
-    }
+    this.bridge.openExternal(`https://www.strava.com/activities/${a.providerActivityId}`);
   }
 
   protected async deleteActivity(event: MouseEvent): Promise<void> {
     event.stopPropagation();
-    this.menuOpen.set(false);
     const a = this.activity();
     if (!a) {
       return;
@@ -541,23 +482,32 @@ export class ActivityDetailPanelComponent {
     }
     this.close.emit();
     this.panelVisible.set(false);
-    await this.repositories.activities.delete(a.id);
-    await this.repositories.activityRoutes.delete(a.id);
+    if (a.activityStatus === 'planned') {
+      // Planned activities (drawn in the Trail Creator) live in planned_routes, not activities.
+      await this.repositories.plannedRoutes.delete(a.id);
+    } else {
+      await this.repositories.activities.delete(a.id);
+      await this.repositories.activityRoutes.delete(a.id);
+    }
     this.dataRefresh.emitRefresh();
+  }
+
+  protected requestEditRoute(event: MouseEvent): void {
+    event.stopPropagation();
+    this.editRoute.emit();
   }
 
   protected async editActivity(event: MouseEvent): Promise<void> {
     event.stopPropagation();
-    this.menuOpen.set(false);
     const a = this.activity();
     if (!a) return;
     const ref = this.dialog.open(EditActivityDialog, {
+      ...formDialogs.edit,
       data: {
         currentName: a.name,
         currentSportType: a.sportType,
         currentActivityStatus: a.activityStatus ?? 'completed',
       },
-      disableClose: true,
     });
     const result = await ref.afterClosed().toPromise();
     if (!result) return;
@@ -589,7 +539,7 @@ export class ActivityDetailPanelComponent {
       if (!fetchResult.success) {
         if (fetchResult.errorCode === 'STRAVA_LOGIN_REQUIRED') {
           this.toastService.show('Log into Strava first to resync this activity.');
-          openStravaLogin();
+          this.openStravaLogin();
         } else if (isRateLimited(fetchResult)) {
           this.toastService.show(
             `Strava rate limit reached. Try again in ${fetchResult.retryAfterSeconds}s.`,
@@ -637,6 +587,10 @@ export class ActivityDetailPanelComponent {
       this.close.emit();
     }, 250);
   }
+
+  private openStravaLogin(): void {
+    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+  }
 }
 
 /** Rounds a bpm value to an integer, preserving `undefined` (no data). */
@@ -645,19 +599,9 @@ function roundBpm(bpm: number | undefined): number | undefined {
 }
 
 /** Narrows a failed `RouteFetchResult` to the rate-limited variant that carries `retryAfterSeconds`. */
-function isRateLimited(
-  result: { success: false; errorCode: string },
-): result is { success: false; errorCode: 'STRAVA_RATE_LIMITED'; retryAfterSeconds: number } {
+function isRateLimited(result: {
+  success: false;
+  errorCode: string;
+}): result is { success: false; errorCode: 'STRAVA_RATE_LIMITED'; retryAfterSeconds: number } {
   return result.errorCode === 'STRAVA_RATE_LIMITED';
-}
-
-/** Opens Strava in a new tab so the user can log in, using the extension tabs API when available. */
-function openStravaLogin(): void {
-  const c = (globalThis as any).chrome;
-  const url = 'https://www.strava.com/dashboard?trailroamSync=true';
-  if (c?.tabs?.create) {
-    c.tabs.create({ url });
-  } else {
-    window.open(url, '_blank');
-  }
 }

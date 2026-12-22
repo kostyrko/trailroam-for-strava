@@ -1,20 +1,14 @@
 @use 'variables' as *;
 @use 'mixins' as *;
 
-.save-overlay {
-  @include dialog-overlay;
-}
-
 .save-dialog {
   background: $bg-white;
-  border-radius: 20px;
-  box-shadow: 0 8px 32px rgb(20 33 27 / 14%);
+  border-radius: 16px;
   box-sizing: border-box;
   max-width: 370px;
-  padding: 28px;
+  padding: 24px;
   position: relative;
   width: 100%;
-  @include dialog-enter(save-in);
 }
 
 .save-close {
@@ -22,20 +16,14 @@
 }
 
 .save-icon {
-  align-items: center;
-  background: $bg-green-lighter;
-  border-radius: 50%;
-  color: $green-primary;
-  display: flex;
-  height: 44px;
-  justify-content: center;
+  @include icon-circle;
   margin: 0 auto 14px;
   width: 44px;
 }
 
 .save-title {
   color: $text-primary;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.3;
   margin: 0;
@@ -55,11 +43,7 @@
 }
 
 .save-label {
-  color: $green-medium;
-  display: block;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  margin-bottom: 6px;
+  @include form-label;
 }
 
 .save-input-wrap {
@@ -67,29 +51,7 @@
 }
 
 .save-input {
-  border: 1px solid $border-primary;
-  border-radius: 10px;
-  box-sizing: border-box;
-  color: $text-primary;
-  font: inherit;
-  font-size: 0.875rem;
-  height: 42px;
-  line-height: 1.4;
-  padding: 0 60px 0 12px;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-  width: 100%;
-}
-
-.save-input::placeholder {
-  color: $text-muted;
-}
-
-.save-input:focus {
-  border-color: $green-primary;
-  box-shadow: 0 0 0 3px $focus-input-ring;
-  outline: 0;
+  @include form-input(42px, 0.875rem, 0 60px 0 12px);
 }
 
 .save-input--error {
@@ -102,15 +64,7 @@
 }
 
 .save-chars {
-  color: $text-muted-lighter;
-  font-size: 0.6875rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  pointer-events: none;
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
+  @include chars-counter;
 }
 
 .save-chars--warn {
@@ -122,30 +76,10 @@
 }
 
 .save-textarea {
-  border: 1px solid $border-primary;
-  border-radius: 10px;
-  box-sizing: border-box;
-  color: $text-primary;
-  font: inherit;
-  font-size: 0.8125rem;
+  @include form-input(auto, 0.8125rem, 10px 60px 10px 12px);
   line-height: 1.45;
   min-height: 72px;
-  padding: 10px 60px 10px 12px;
   resize: vertical;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-  width: 100%;
-}
-
-.save-textarea::placeholder {
-  color: $text-muted;
-}
-
-.save-textarea:focus {
-  border-color: $green-primary;
-  box-shadow: 0 0 0 3px $focus-input-ring;
-  outline: 0;
 }
 
 .save-chars--textarea {
@@ -166,13 +100,14 @@
 
 .save-actions {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
+  gap: 10px;
   margin-top: 22px;
 }
 
 .save-btn {
   align-items: center;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
   font: inherit;

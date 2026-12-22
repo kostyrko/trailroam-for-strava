@@ -13,7 +13,16 @@
     sans-serif;
 }
 
-h2 {
+mat-dialog-actions {
+  gap: 10px;
+}
+
+h2[mat-dialog-title],
+mat-dialog-content {
+  font-family: inherit;
+}
+
+h2[mat-dialog-title] {
   color: $text-primary;
   font-size: 1.25rem;
   font-weight: 700;
@@ -21,21 +30,22 @@ h2 {
 }
 
 p {
-  color: #53645b;
-  font-size: 1rem;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color: $text-secondary;
+  font-size: 0.875rem;
   line-height: 1.5;
   margin: 0;
 }
 
-.dialog-actions-spacer {
-  flex: 1;
+.warning {
+  color: $text-danger-dark;
 }
 
 .dialog-cancel-btn {
   align-items: center;
   background: transparent;
-  border: 1px solid $border-primary;
-  border-radius: 6px;
+  border: 1px solid $border-control;
+  border-radius: 8px;
   color: $green-medium;
   cursor: pointer;
   display: inline-flex;
@@ -54,7 +64,7 @@ p {
   align-items: center;
   background: $green-primary;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   color: $text-on-primary;
   cursor: pointer;
   display: inline-flex;

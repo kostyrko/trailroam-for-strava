@@ -1,3 +1,4 @@
+import { EMPTY } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -9,7 +10,7 @@ describe('SavePlaceDialog', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, MatDialogModule, SavePlaceDialog],
       providers: [
-        { provide: MatDialogRef, useValue: { close: vi.fn() } },
+        { provide: MatDialogRef, useValue: { backdropClick: () => EMPTY, keydownEvents: () => EMPTY, close: vi.fn() } },
         { provide: MAT_DIALOG_DATA, useValue: data },
       ],
     });
@@ -80,7 +81,7 @@ describe('SavePlaceDialog', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, MatDialogModule, SavePlaceDialog],
       providers: [
-        { provide: MatDialogRef, useValue: { close } },
+        { provide: MatDialogRef, useValue: { backdropClick: () => EMPTY, keydownEvents: () => EMPTY, close } },
         { provide: MAT_DIALOG_DATA, useValue: { mode: 'create', suggestedName: '  Kraków  ' } },
       ],
     });
@@ -96,7 +97,7 @@ describe('SavePlaceDialog', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule, MatDialogModule, SavePlaceDialog],
       providers: [
-        { provide: MatDialogRef, useValue: { close } },
+        { provide: MatDialogRef, useValue: { backdropClick: () => EMPTY, keydownEvents: () => EMPTY, close } },
         { provide: MAT_DIALOG_DATA, useValue: { mode: 'create', suggestedName: 'Kraków' } },
       ],
     });

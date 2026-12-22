@@ -218,9 +218,7 @@
   font-size: 1rem;
   font-weight: 700;
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .panel-date {
@@ -311,11 +309,8 @@
 }
 
 .panel-menu-dropdown {
-  background: $bg-white;
-  border: 1px solid $border-primary;
-  border-radius: 8px;
+  @include dropdown-menu;
   box-shadow: 0 4px 12px $shadow-overlay;
-  list-style: none;
   margin: 0;
   padding: 4px;
   position: absolute;
@@ -353,21 +348,6 @@
   gap: 2px;
   padding: 10px 8px;
   text-align: center;
-}
-
-.metric-value {
-  color: $text-primary;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.metric-label {
-  color: $text-secondary;
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 // ── Card ──────────────────────────────────────────────────────────
@@ -531,7 +511,7 @@
 
 .hr-stat-label {
   color: $text-muted;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.02em;

@@ -1,0 +1,21 @@
+@for (point of labels(); track $index) {
+  @let moving = drag();
+  <span
+    (pointerdown)="start($event, $index)"
+    (pointermove)="move($event)"
+    (pointerup)="drop($event)"
+    (lostpointercapture)="drag.set(null)"
+    [class.moving]="moving?.index === $index"
+    [class.disabled]="disabled()"
+    [style.translate]="
+      moving && moving.index === $index ? moving.dx + 'px ' + moving.dy + 'px' : null
+    "
+    aria-hidden="true"
+    [class.start]="$first"
+    [class.finish]="$last && !$first"
+    [class.highlighted]="highlight() === $index"
+    [style.left.px]="point.x"
+    [style.top.px]="point.y"
+    >{{ $index + 1 }}</span
+  >
+}

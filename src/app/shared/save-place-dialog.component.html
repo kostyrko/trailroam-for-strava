@@ -1,7 +1,6 @@
-<div class="save-overlay" (click)="dialogRef.close()">
-  <div class="save-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="save-place-title">
-    <button class="save-close" type="button" (click)="dialogRef.close()" aria-label="Close dialog">
-      <app-icon name="x" [size]="14" strokeWidth="2"></app-icon>
+  <div class="save-dialog">
+    <button class="save-close" type="button" (click)="dismiss()" aria-label="Close dialog">
+      <app-icon name="x" [size]="18" strokeWidth="2"></app-icon>
     </button>
 
     <div class="save-icon">
@@ -25,7 +24,7 @@
           [(ngModel)]="name"
           (input)="onInput()"
           (keydown.enter)="onSave()"
-          (keydown.escape)="dialogRef.close()"
+          (keydown.escape)="dismiss()"
           [attr.maxlength]="MAX_PLACE_NAME_LENGTH"
           placeholder="e.g. Kraków main square"
           #nameInput
@@ -49,7 +48,7 @@
           class="save-textarea"
           [(ngModel)]="notes"
           (input)="onInput()"
-          (keydown.escape)="dialogRef.close()"
+          (keydown.escape)="dismiss()"
           [attr.maxlength]="MAX_PLACE_NOTES_LENGTH"
           placeholder="Optional notes (e.g. meeting point, terrain, access)"
           rows="3"
@@ -63,11 +62,10 @@
     </div>
 
     <div class="save-actions">
-      <button class="save-btn save-btn--secondary" type="button" (click)="dialogRef.close()">Cancel</button>
+      <button class="save-btn save-btn--secondary" type="button" (click)="dismiss()">Cancel</button>
       <button class="save-btn save-btn--primary" type="button" [disabled]="!canSave()" (click)="onSave()">
         <app-icon name="check-circle" [size]="14" strokeWidth="2"></app-icon>
         {{ isEdit ? 'Save changes' : 'Save' }}
       </button>
     </div>
   </div>
-</div>

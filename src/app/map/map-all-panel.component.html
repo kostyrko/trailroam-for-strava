@@ -94,9 +94,15 @@
               <div class="panel-item-name-row">
                 <span class="panel-item-name">{{ row.route.activity.name }}</span>
                 @if (row.route.activity.provider !== 'strava') {
-                  <span class="panel-source-mark panel-source-mark--imported" title="Imported"
-                    >&#11014;</span
-                  >
+                  @if (row.route.activity.id.startsWith('planned:')) {
+                    <span class="panel-source-mark panel-source-mark--created" title="Created"
+                      >&#9998;</span
+                    >
+                  } @else {
+                    <span class="panel-source-mark panel-source-mark--imported" title="Imported"
+                      >&#11014;</span
+                    >
+                  }
                 }
               </div>
               <div class="panel-item-meta">
@@ -124,25 +130,25 @@
                 }
               </span>
             </button>
-            <div class="place-row__menu">
+            <div class="place-row__menu" appOverflowMenu #menu="appOverflowMenu">
               <button
                 class="place-row__overflow"
                 type="button"
-                (click)="toggleMenu(row.id, $event)"
+                (click)="menu.toggle($event)"
                 aria-haspopup="menu"
-                [attr.aria-expanded]="openMenuId() === row.id"
+                [attr.aria-expanded]="menu.menuOpen()"
                 [attr.aria-label]="'Place actions'"
                 title="Place actions"
               >
                 <app-icon name="more-horizontal" [size]="16" strokeWidth="2"></app-icon>
               </button>
-              @if (openMenuId() === row.id) {
+              @if (menu.menuOpen()) {
                 <ul class="place-dropdown" role="menu" (click)="$event.stopPropagation()">
                   <li role="none">
                     <button
                       class="place-dropdown-item"
                       role="menuitem"
-                      (click)="onEditPlace(row.place, $event)"
+                      (click)="menu.close(); onEditPlace(row.place, $event)"
                     >
                       <app-icon
                         name="pencil"
@@ -157,7 +163,7 @@
                     <button
                       class="place-dropdown-item place-dropdown-item--danger"
                       role="menuitem"
-                      (click)="onRemovePlace(row.place, $event)"
+                      (click)="menu.close(); onRemovePlace(row.place, $event)"
                     >
                       <app-icon
                         name="trash-2"

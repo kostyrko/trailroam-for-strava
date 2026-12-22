@@ -43,6 +43,7 @@
         class="map-layer-btn"
         type="button"
         (click)="toggleLayerMenu()"
+        [attr.aria-expanded]="layerMenuOpen()"
         aria-label="Switch map layer"
         data-tooltip="Basemap"
       >
@@ -55,6 +56,7 @@
               class="map-layer-menu-item"
               type="button"
               [class.active]="provider.id === activeProviderId()"
+              [attr.aria-pressed]="provider.id === activeProviderId()"
               (click)="selectLayer(provider)"
             >
               @if (provider.id === 'opentopomap') {
@@ -91,8 +93,10 @@
         class="map-strava-btn"
         type="button"
         [class.active]="stravaActiveSport() !== 'none'"
+        [attr.aria-pressed]="stravaActiveSport() !== 'none'"
         [class.strava-not-ready]="stravaAuthState() === 'not-ready'"
         (click)="toggleStravaMenu()"
+        [attr.aria-expanded]="stravaMenuOpen()"
         [attr.aria-label]="
           stravaActiveSport() === 'none'
             ? 'Show Strava global heatmap'
@@ -131,6 +135,7 @@
               class="map-layer-menu-item"
               type="button"
               [class.active]="stravaActiveSport() === 'none'"
+              [attr.aria-pressed]="stravaActiveSport() === 'none'"
               (click)="selectStravaSport('none')"
             >
               <app-icon
@@ -149,6 +154,7 @@
                 class="map-layer-menu-item"
                 type="button"
                 [class.active]="stravaActiveSport() === sport.token"
+                [attr.aria-pressed]="stravaActiveSport() === sport.token"
                 (click)="selectStravaSport(sport.token)"
               >
                 <app-icon name="flame" [size]="20" strokeWidth="2" [class]="'map-layer-icon'"></app-icon>
@@ -178,6 +184,7 @@
         class="map-heatmap-btn"
         type="button"
         [class.active]="heatmapActive()"
+        [attr.aria-pressed]="heatmapActive()"
         (click)="toggleHeatmap()"
         [attr.aria-label]="heatmapActive() ? 'Show routes' : 'Show heatmap'"
         [attr.data-tooltip]="heatmapActive() ? 'Trails' : 'Heatmap'"
@@ -192,6 +199,7 @@
         class="map-opacity-btn"
         type="button"
         (click)="toggleSliderVisibility()"
+        [attr.aria-expanded]="sliderVisible()"
         [class.active]="sliderVisible()"
         data-tooltip="Opacity"
       >
@@ -215,6 +223,7 @@
         class="map-search-btn"
         type="button"
         (click)="toggleSearchPanel()"
+        [attr.aria-expanded]="searchPanelVisible()"
         [class.active]="searchPanelVisible()"
         data-tooltip="Search"
         aria-label="Search places or coordinates"
@@ -229,6 +238,18 @@
             (saveRequested)="onSavePlaceRequested($event)"
           />
         </div>
+      }
+      @if (!creatorModeActive()) {
+        <button
+          class="map-search-btn"
+          type="button"
+          [disabled]="!styleReady()"
+          (click)="createRouteRequested.emit()"
+          data-tooltip="Plan a new route"
+          aria-label="Create a planned route"
+        >
+          <app-icon name="pencil" [size]="18" strokeWidth="2"></app-icon>
+        </button>
       }
     </div>
   </div>

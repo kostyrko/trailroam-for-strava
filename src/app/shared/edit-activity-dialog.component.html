@@ -1,7 +1,6 @@
-    <div class="edit-overlay" (click)="dialogRef.close()">
-      <div class="edit-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="edit-title">
-        <button class="edit-close" type="button" (click)="dialogRef.close()" aria-label="Close dialog">
-          <app-icon name="x" [size]="14" strokeWidth="2"></app-icon>
+      <div class="edit-dialog">
+        <button class="edit-close" type="button" (click)="dismiss()" aria-label="Close dialog">
+          <app-icon name="x" [size]="18" strokeWidth="2"></app-icon>
         </button>
 
         <div class="edit-icon">
@@ -21,7 +20,7 @@
               [(ngModel)]="name"
               (input)="onInput()"
               (keydown.enter)="onSave()"
-              (keydown.escape)="dialogRef.close()"
+              (keydown.escape)="dismiss()"
               maxlength="50"
               placeholder="Morning Ride"
               #nameInput
@@ -72,11 +71,10 @@
         </div>
 
         <div class="edit-actions">
-          <button class="edit-btn edit-btn--secondary" type="button" (click)="dialogRef.close()">Cancel</button>
+          <button class="edit-btn edit-btn--secondary" type="button" (click)="dismiss()">Cancel</button>
           <button class="edit-btn edit-btn--primary" type="button" [disabled]="!canSave()" (click)="onSave()">
             <app-icon name="check-circle" [size]="14" strokeWidth="2"></app-icon>
             Save changes
           </button>
         </div>
       </div>
-    </div>

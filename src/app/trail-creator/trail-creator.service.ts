@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import type { PlannedRouteRecord, RouteBounds } from '../storage/storage.models';
 import { generateId } from '../shared/uuid';
@@ -146,7 +146,7 @@ export class TrailCreatorService {
    * session (T-225 wires the UI).
    */
   private readonly _routingEnabled = signal<boolean>(true);
-  /** Only controls the external elevation lookup when saving a planned route. */
+  /** Controls Open-Meteo lookups independently of routing. */
   private readonly _fetchElevationData = signal(true);
   /** Routing profile for the session; T-225 syncs it from the chosen sport type. */
   private readonly _routingProfileId = signal<RoutingProfileId>('trekking');
@@ -165,6 +165,80 @@ export class TrailCreatorService {
    * `null`. Invalidated by any geometry update that arrives without fresh elevations.
    */
   private readonly _routeElevations = signal<number[] | null>(null);
+  // Keep only the last complete profile for this draft. Extending it needs just the new points.
+  private previousProfile?: { points: [number, number][]; heights: number[] };
+  private elevationTimer?: ReturnType<typeof setTimeout>;
+  private lookup?: { controller: AbortController; result: Promise<number[]> };
+  private readonly _elevationStatus = signal<'idle' | 'loading' | 'unavailable'>('idle');
+  readonly elevationStatus = this._elevationStatus.asReadonly();
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.cancelElevationLookup());
+  }
+
+  private cancelElevationLookup(): void {
+    clearTimeout(this.elevationTimer);
+    this.lookup?.controller.abort();
+    this.lookup = undefined;
+    this._elevationStatus.set('idle');
+  }
+
+  private scheduleElevationLookup(): void {
+    this.cancelElevationLookup();
+    if (this.mode() === 'idle' || !this.fetchElevationData() || this.routingPendingSegments() ||
+        this.pointCount() < 2 || this.elevations()) return;
+
+    // Coalesce clicks and pointer moves. BRouter may supply heights before the draft settles.
+    this._elevationStatus.set('loading');
+    this.elevationTimer = setTimeout(() => void this.loadElevations(), 450);
+  }
+
+  private loadElevations(): Promise<number[]> {
+    clearTimeout(this.elevationTimer);
+    if (this.lookup) return this.lookup.result;
+    const coordinates = this.coordinates();
+    const controller = new AbortController();
+    const previous = this.previousProfile;
+    let shared = 0;
+    while (previous && shared < coordinates.length && shared < previous.points.length &&
+        coordinates[shared][0] === previous.points[shared][0] &&
+        coordinates[shared][1] === previous.points[shared][1]) {
+      shared++;
+    }
+    const missing = coordinates.slice(shared);
+    const request = missing.length
+      ? this.elevationService.getElevations(missing, controller.signal)
+      : Promise.resolve<number[]>([]);
+    const result = request.then(fetched => {
+      if (controller.signal.aborted || this.coordinates() !== coordinates) return [];
+      if (fetched.length !== missing.length) {
+        this._elevationStatus.set('unavailable');
+        return [];
+      }
+      const heights = shared && previous ? previous.heights.slice(0, shared).concat(fetched) : fetched;
+      this._routeElevations.set(heights);
+      this._elevationStatus.set('idle');
+      return heights;
+    });
+    this.lookup = { controller, result };
+    return result;
+  }
+
+  private async elevationsForSave(): Promise<number[]> {
+    const available = this.elevations();
+    if (available) return available;
+    if (!this.fetchElevationData()) return [];
+    // Reuse a pending preview. Slow terrain requests must not hold up the route save.
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.loadElevations(),
+        new Promise<number[]>(resolve => { timeout = setTimeout(() => resolve([]), 1000); }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
   readonly canRedo = signal(false);
   readonly hasFallback = signal(false);
@@ -251,6 +325,8 @@ export class TrailCreatorService {
     this._coordinates.set([]);
     this._waypoints.set([]);
     this._drawingRoutePoints.set([]);
+    this.cancelElevationLookup();
+    this.previousProfile = undefined;
     this._routeElevations.set(null);
     this._routingPendingSegments.set(0);
     this._addingRoutePoint.set(false);
@@ -277,7 +353,7 @@ export class TrailCreatorService {
     this._coordinates.set(route.coordinates);
     this._waypoints.set(waypointsFromRecord(route));
     this._drawingRoutePoints.set([]);
-    this._routeElevations.set(route.elevations ?? null);
+    this._routeElevations.set(route.elevations?.length === route.coordinates.length ? route.elevations : null);
     this._editRoutePoints.set([]);
     this._routePointEditing.set(true);
     this._canUndo.set(false);
@@ -291,14 +367,16 @@ export class TrailCreatorService {
    * Replaces the in-progress coordinates. Called by the draw controller whenever Terra Draw's
    * snapshot changes. Coordinates must be `[lng, lat]` pairs. `elevations` may carry the routing
    * provider's per-point heights; they are kept only while strictly 1:1 with the geometry — any
-   * geometry update without fresh elevations drops them, and {@link save} then falls back to the
-   * Open-Meteo lookup if enabled.
+   * geometry update without fresh elevations schedules a background lookup when enabled.
    */
   setCoordinates(coordinates: [number, number][], elevations?: number[]): void {
+    const heights = this.elevations();
+    if (heights) this.previousProfile = { points: this.coordinates(), heights };
     this._coordinates.set(coordinates);
     this._routeElevations.set(
       elevations !== undefined && elevations.length === coordinates.length ? elevations : null,
     );
+    this.scheduleElevationLookup();
   }
 
   /**
@@ -320,7 +398,9 @@ export class TrailCreatorService {
   }
 
   setFetchElevationData(enabled: boolean): void {
+    if (enabled === this.fetchElevationData()) return;
     this._fetchElevationData.set(enabled);
+    this.scheduleElevationLookup();
   }
 
   /** Sets the routing profile used for the creator session. */
@@ -330,7 +410,10 @@ export class TrailCreatorService {
 
   /** Updates the visible routing-progress state; the controller owns request lifecycles. */
   setRoutingPendingSegments(count: number): void {
-    this._routingPendingSegments.set(Math.max(0, Math.floor(count)));
+    const pending = Math.max(0, Math.floor(count));
+    if (pending === this.routingPendingSegments()) return;
+    this._routingPendingSegments.set(pending);
+    this.scheduleElevationLookup();
   }
 
   /** Enables or disables continuous point placement in edit mode. */
@@ -370,6 +453,8 @@ export class TrailCreatorService {
     this._coordinates.set([]);
     this._waypoints.set([]);
     this._drawingRoutePoints.set([]);
+    this.cancelElevationLookup();
+    this.previousProfile = undefined;
     this._routeElevations.set(null);
     this._routingPendingSegments.set(0);
     this._addingRoutePoint.set(false);
@@ -392,6 +477,8 @@ export class TrailCreatorService {
     this._coordinates.set([]);
     this._waypoints.set([]);
     this._drawingRoutePoints.set([]);
+    this.cancelElevationLookup();
+    this.previousProfile = undefined;
     this._routeElevations.set(null);
     this._routingPendingSegments.set(0);
     this._addingRoutePoint.set(false);
@@ -433,11 +520,7 @@ export class TrailCreatorService {
     const editing = this._editingRoute();
     const importedId = this.importedId;
     const distanceMeters = this.distanceMeters();
-    // Existing heights belong to the geometry. Only missing heights need an external request.
-    let elevations = this._routeElevations() ?? [];
-    if (elevations.length !== coordinates.length && this.fetchElevationData()) {
-      elevations = await this.elevationService.getElevations(coordinates);
-    }
+    const elevations = await this.elevationsForSave();
     const hasElevations = elevations.length === coordinates.length && coordinates.length > 0;
     const record: PlannedRouteRecord = {
       id: editing?.id ?? `planned:${generateId()}`,

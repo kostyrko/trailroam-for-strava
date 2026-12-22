@@ -1,6 +1,6 @@
 # TrailRoam for Strava privacy policy
 
-Updated December 21, 2026 for version 2.0.0
+Updated December 22, 2026 for version 2.0.0
 
 ## What TrailRoam stores
 
@@ -17,9 +17,9 @@ Your browser connects directly to the services below. These providers receive yo
 | Strava heatmap | Checking availability and displaying the overlay requests tiles from Strava. TrailRoam reads Strava heatmap cookies and installs a browser rule that sends them to Strava for heatmap images. |
 | Place search and naming | Photon (Komoot) receives place-name queries as you type. When you select a map point to save a place, TrailRoam can send its coordinates to Photon to suggest a name. Typing a recognized coordinate pair into search is handled locally. |
 | Follow trails | BRouter receives waypoint coordinates and the routing profile to calculate paths when you draw or edit routes. Turn off **Follow trails** for straight lines. |
-| Fetch elevation data | When you save a planned route without complete elevations, TrailRoam sends route coordinates to Open-Meteo to look up terrain heights. This can include points along an imported route you edit. This option is on by default and is independent of **Follow trails**. |
+| Fetch missing elevation | When you draw, edit or save a planned route without complete elevations, TrailRoam sends route coordinates to Open-Meteo to look up terrain heights. This can include points along an imported route you edit. This option is on by default and is independent of **Follow trails**. |
 
-To avoid both route-planning lookups, turn off **Follow trails** before drawing and **Fetch elevation data** before saving in Create Route. Your elevation preference is remembered in this browser. Existing elevations that still match the route are kept. Map requests still occur when you view the map.
+To avoid both route-planning lookups, turn off **Follow trails** and **Fetch missing elevation** in Create Route before drawing or editing. Your elevation preference is remembered in this browser. Existing elevations that still match the route are kept. Map requests still occur when you view the map.
 
 ## Your controls
 

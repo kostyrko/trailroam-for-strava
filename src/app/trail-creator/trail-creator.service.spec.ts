@@ -293,6 +293,68 @@ describe('TrailCreatorService', () => {
     });
   });
 
+  describe('live elevation', () => {
+    beforeEach(() => {
+      setup();
+      vi.useFakeTimers();
+      service.begin('linestring');
+    });
+
+    afterEach(() => {
+      service.reset();
+      vi.useRealTimers();
+    });
+
+    it('coalesces edits, waits for routing and reuses the visible profile on save', async () => {
+      getElevations.mockResolvedValue([50, 80, 60]);
+      service.setRoutingPendingSegments(1);
+      service.setCoordinates([[0, 0], [1, 0]]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(getElevations).not.toHaveBeenCalled();
+      service.setRoutingPendingSegments(0);
+      await vi.advanceTimersByTimeAsync(250);
+      service.setCoordinates([[0, 0], [1, 0], [2, 0]]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(service.ascent()).toBe(30);
+      const route = await service.save({ name: 'Preview', sportType: 'Ride', date: '' });
+      expect(route?.elevations).toEqual([50, 80, 60]);
+      expect(getElevations).toHaveBeenCalledTimes(1);
+    });
+
+    it('cancels stale work and ignores late replies after opting out', async () => {
+      let resolve!: (heights: number[]) => void;
+      getElevations.mockImplementation(() => new Promise<number[]>(r => resolve = r));
+      service.setCoordinates([[0, 0], [1, 0]]);
+      await vi.advanceTimersByTimeAsync(500);
+      service.setCoordinates([[0, 0], [2, 0]]);
+      expect(getElevations.mock.calls[0][1].aborted).toBe(true);
+      resolve([1, 2]);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(service.elevations()).toBeNull();
+      service.setFetchElevationData(false);
+      expect(getElevations.mock.calls[1][1].aborted).toBe(true);
+      resolve([10, 20]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(service.elevations()).toBeNull();
+      expect(service.elevationStatus()).toBe('idle');
+      getElevations.mockResolvedValue([5, 6]);
+      service.setFetchElevationData(true);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(service.elevations()).toEqual([5, 6]);
+    });
+
+    it('saves promptly if the preview request stalls, without starting a second one', async () => {
+      getElevations.mockReturnValue(new Promise(() => {}));
+      service.setCoordinates([[0, 0], [1, 0]]);
+      await vi.advanceTimersByTimeAsync(500);
+      const saved = service.save({ name: 'Slow preview', sportType: 'Ride', date: '' });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await saved)?.name).toBe('Slow preview');
+      expect(getElevations).toHaveBeenCalledTimes(1);
+      expect(getElevations.mock.calls[0][1].aborted).toBe(true);
+    });
+  });
+
   describe('setCoordinates() provider elevations (T-223)', () => {
     beforeEach(setup);
 
@@ -347,7 +409,7 @@ describe('TrailCreatorService', () => {
     });
 
     it('invalidates provider elevations when the geometry changes without fresh ones', async () => {
-      getElevations.mockResolvedValue([5, 6, 7]);
+      getElevations.mockResolvedValue([7]);
       service.setCoordinates(
         [
           [0, 0],
@@ -685,8 +747,8 @@ describe('TrailCreatorService', () => {
       expect(result!.elevations).toEqual([100, 110]);
     });
 
-    it('an edited geometry drops stale elevations back to the Open-Meteo lookup', async () => {
-      getElevations.mockResolvedValue([100, 110, 120]);
+    it('an extended route requests only the missing heights', async () => {
+      getElevations.mockResolvedValue([120]);
       const route = makeRoute();
       route.elevations = [100, 110];
       service.beginEdit(route);
@@ -699,6 +761,7 @@ describe('TrailCreatorService', () => {
       const result = await service.save({ name: 'Extended', sportType: 'Ride', date: '2026-01-02' });
 
       expect(getElevations).toHaveBeenCalledTimes(1);
+      expect(getElevations.mock.calls[0][0]).toEqual([[19.92, 50.04]]);
       expect(result!.elevations).toEqual([100, 110, 120]);
     });
   });

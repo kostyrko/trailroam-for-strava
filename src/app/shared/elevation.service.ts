@@ -24,15 +24,17 @@ export class ElevationService {
    * Resolves terrain elevation for each coordinate in order. Returns an array with exactly one
    * value per coordinate, or `[]` when the lookup failed or was incomplete.
    */
-  async getElevations(coordinates: [number, number][]): Promise<number[]> {
+  async getElevations(coordinates: [number, number][], cancel?: AbortSignal): Promise<number[]> {
     if (coordinates.length === 0) {
       return [];
     }
     // One deadline for the entire lookup, including all batches and response bodies.
-    const signal = AbortSignal.timeout(8000);
+    const deadline = AbortSignal.timeout(8000);
+    const signal = cancel ? AbortSignal.any([cancel, deadline]) : deadline;
     const elevations: number[] = [];
     try {
       for (let i = 0; i < coordinates.length; i += ELEVATION_BATCH_SIZE) {
+        if (signal.aborted) return [];
         const batch = coordinates.slice(i, i + ELEVATION_BATCH_SIZE);
         const params = new URLSearchParams({
           latitude: batch.map(([, lat]) => lat.toFixed(5)).join(','),
@@ -44,7 +46,7 @@ export class ElevationService {
           return [];
         }
         const data = (await response.json()) as OpenMeteoElevationResponse;
-        if (!Array.isArray(data.elevation) || data.elevation.length !== batch.length) {
+        if (!Array.isArray(data.elevation) || data.elevation.length !== batch.length || !data.elevation.every(Number.isFinite)) {
           logger.error('ElevationService: unexpected response shape');
           return [];
         }
@@ -52,7 +54,7 @@ export class ElevationService {
       }
       return elevations.length === coordinates.length ? elevations : [];
     } catch (err) {
-      logger.error('ElevationService failed:', err);
+      if (!cancel?.aborted) logger.error('ElevationService failed:', err);
       return [];
     }
   }

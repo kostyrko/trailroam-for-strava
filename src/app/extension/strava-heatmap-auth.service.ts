@@ -85,44 +85,27 @@ export class StravaHeatmapAuthService {
    * cookies each time so it recovers after the user logs in via {@link openStravaLogin}.
    */
   async ensureAuth(): Promise<StravaHeatmapAuthState> {
-    console.log('[StravaHeatmapAuth] ensureAuth() called');
 
     if (!this.isExtensionContext()) {
-      console.log(
-        '[StravaHeatmapAuth] NOT extension context — chrome.cookies or declarativeNetRequest missing',
-      );
       this.authStateSignal.set('not-ready');
       return 'not-ready';
     }
-    console.log('[StravaHeatmapAuth] Extension context OK');
 
     const cookieHeader = await this.readCookieHeader();
     if (!cookieHeader) {
-      console.log(
-        '[StravaHeatmapAuth] Cookie header empty — one or more CloudFront cookies missing from content-a.strava.com',
-      );
       this.authStateSignal.set('not-ready');
       await this.removeDnrRule();
       return 'not-ready';
     }
-    console.log(
-      '[StravaHeatmapAuth] Cookie header assembled successfully:',
-      cookieHeader.slice(0, 80) + '...',
-    );
 
     const valid = await this.validateCookies();
     if (!valid) {
-      console.log(
-        '[StravaHeatmapAuth] Cookie validation FAILED — test tile fetch did not return 200/redirect',
-      );
       this.authStateSignal.set('not-ready');
       await this.removeDnrRule();
       return 'not-ready';
     }
-    console.log('[StravaHeatmapAuth] Cookie validation PASSED — test tile fetch was successful');
 
     await this.installDnrRule(cookieHeader);
-    console.log('[StravaHeatmapAuth] DNR rule installed, auth is READY');
     this.authStateSignal.set('ready');
     return 'ready';
   }
@@ -186,23 +169,16 @@ export class StravaHeatmapAuthService {
   private async readCookieHeader(): Promise<string> {
     const chrome = this.chrome();
     if (!chrome?.cookies?.get) {
-      console.log('[StravaHeatmapAuth] readCookieHeader: chrome.cookies.get not available');
       return '';
     }
     const parts: string[] = [];
     for (const name of HEATMAP_COOKIE_NAMES) {
       const cookie = await chrome.cookies.get({ url: 'https://content-a.strava.com', name });
-      console.log(
-        `[StravaHeatmapAuth] readCookieHeader: ${name} =`,
-        cookie ? cookie.value.slice(0, 20) + '...' : 'null (MISSING!)',
-      );
       if (!cookie) {
-        console.log(`[StravaHeatmapAuth] readCookieHeader: MISSING cookie "${name}" — aborting`);
         return '';
       }
       parts.push(`${name}=${cookie.value}`);
     }
-    console.log('[StravaHeatmapAuth] readCookieHeader: ALL 4 cookies found');
     return parts.join('; ');
   }
 
@@ -219,16 +195,10 @@ export class StravaHeatmapAuthService {
    */
   private async validateCookies(): Promise<boolean> {
     try {
-      console.log('[StravaHeatmapAuth] validateCookies: fetching test tile...');
       const res = await fetch(TEST_TILE_URL, { method: 'GET', credentials: 'include' });
-      console.log(
-        `[StravaHeatmapAuth] validateCookies: response status=${res.status}, type=${res.type}, ok=${res.ok}`,
-      );
       const result = res.ok || res.type === 'opaqueredirect' || res.status === 0;
-      console.log(`[StravaHeatmapAuth] validateCookies: returning ${result}`);
       return result;
     } catch (err) {
-      console.error('[StravaHeatmapAuth] validateCookies: fetch threw:', err);
       logger.error('Strava heatmap auth probe failed:', err);
       return false;
     }

@@ -43,7 +43,7 @@ describe('SettingsPage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Open-Meteo');
-    expect(fixture.nativeElement.textContent).toContain('Fetch elevation data');
+    expect(fixture.nativeElement.textContent).toContain('Fetch missing elevation');
     expect(fixture.nativeElement.textContent).toMatch(
       /waypoint coordinates are sent to BRouter/i,
     );

@@ -78,6 +78,10 @@ test.afterAll(async () => {
 test.describe('Trail Creator flow', () => {
   // Exercise real MapLibre and Terra Draw without depending on external basemap availability.
   test.beforeEach(async ({ page }) => {
+    await page.route('https://api.open-meteo.com/**', route =>
+      route.fulfill({ json: { elevation: new URL(route.request().url()).searchParams.get('latitude')!
+        .split(',').map((_, i) => 100 + i * 10) } }),
+    );
     await page.route('https://tiles.openfreemap.org/styles/liberty', (route) =>
       route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
     );
@@ -132,6 +136,11 @@ test.describe('Trail Creator flow', () => {
     await expect(markers).toHaveCount(3);
     expect(await markers.nth(1).boundingBox()).toEqual(snappedEnd);
     await expect.poll(() => routedRequests).toBe(1);
+    const profile = page.locator('.creator-elevation');
+    await expect(profile).toBeVisible();
+    await profile.click();
+    await expect(page.locator('app-trail-creator-panel app-elevation-profile')).toBeVisible();
+    expect(routedRequests).toBe(1);
   });
 
   test('clicking a straight leg inserts a point without moving the finish', async ({ page }) => {
@@ -478,9 +487,12 @@ test.describe('Trail Creator flow', () => {
       })
       .click();
 
-    const fetchElevation = creatorPanel.getByRole('checkbox', { name: 'Fetch elevation data' });
+    const fetchElevation = creatorPanel.getByRole('checkbox', { name: 'Fetch missing elevation' });
     await expect(fetchElevation).toBeChecked();
-    await creatorPanel.getByText('Fetch elevation data', { exact: true }).click();
+    await expect(fetchElevation).toHaveAccessibleDescription(
+      'Use Open-Meteo when elevation is unavailable from the route.',
+    );
+    await creatorPanel.getByText('Fetch missing elevation', { exact: true }).click();
     await expect(fetchElevation).not.toBeChecked();
 
     // Draw a small route: click twice on the map canvas to place two waypoints. Terra Draw reacts

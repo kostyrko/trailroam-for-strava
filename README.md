@@ -33,7 +33,7 @@ Already-synced activities are detected during pagination so only new activities 
 
 In Map Explorer, choose **Create Route**. **Follow trails** sends waypoint coordinates and a routing profile to BRouter. Switch it off to connect points with straight lines.
 
-**Fetch elevation data** is on by default. When you save a route with missing elevations, TrailRoam sends route coordinates to Open-Meteo. This setting is independent of routing and is remembered locally. Turning it off keeps any available elevations that still match the route.
+**Fetch missing elevation** is on by default. When you draw, edit or save a route with missing elevations, TrailRoam sends route coordinates to Open-Meteo. This setting is independent of routing and is remembered locally. Turning it off keeps any available elevations that still match the route.
 
 ## Known limitations
 
@@ -90,6 +90,6 @@ Your activity library is stored locally. [Read the privacy policy](PRIVACY.md) f
 >
 > Sync and heatmap features connect to Strava. Map providers receive tile requests for the area you view. Photon receives place searches and coordinates for suggested place names.
 >
-> Follow trails sends waypoints and your routing profile to BRouter. Fetch elevation data sends route coordinates to Open-Meteo when you save a planned route with missing elevations. This option is on by default. You can turn either lookup off independently in Create Route.
+> Follow trails sends waypoints and your routing profile to BRouter. Fetch missing elevation sends route coordinates to Open-Meteo when you draw, edit or save a planned route with missing elevations. This option is on by default. You can turn either lookup off independently in Create Route.
 >
 > Privacy policy https://github.com/kostyrko/trailroam-for-strava/blob/main/PRIVACY.md

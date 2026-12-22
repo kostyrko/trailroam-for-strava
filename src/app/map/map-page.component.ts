@@ -1334,24 +1334,23 @@ export class MapPage implements AfterViewInit {
     }
     this.startingCreator = true;
     try {
-      await this.trailDrawController.init(map);
+      const [, fetchElevation] = await Promise.all([
+        this.trailDrawController.init(map),
+        this.repositories.settings.get().then(settings => settings?.fetchElevationData ?? true).catch(() => {
+          this.toastService.show('Could not load preferences. Elevation lookup is off for this route.');
+          return false;
+        }),
+      ]);
       if (this.destroyRef.destroyed) {
         this.trailDrawController.teardown();
         return;
       }
+      this.trailCreatorService.setFetchElevationData(fetchElevation);
       if (route) this.trailCreatorService.beginEdit(route, importedId);
       else this.trailCreatorService.begin('linestring');
       const sport = route?.sportType ?? 'Ride';
       this.creatorSportType.set(sport);
       await this.applyRoutingProfileForSport(sport);
-      try {
-        const settings = await this.repositories.settings.get();
-        this.trailCreatorService.setFetchElevationData(settings?.fetchElevationData ?? true);
-      } catch {
-        // A failed read must not silently override an opt-out.
-        this.trailCreatorService.setFetchElevationData(false);
-        this.toastService.show('Could not load preferences. Elevation lookup is off for this route.');
-      }
       if (this.destroyRef.destroyed) return;
       if (route) {
         this.trailDrawController.startEdit(route.coordinates, route.waypointIndices);

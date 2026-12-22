@@ -153,7 +153,7 @@
 
       <div class="creator-route-options">
         <label class="creator-route-option">
-          <span class="creator-routing__label">Fetch elevation data</span>
+          <span class="creator-routing__label">Fetch missing elevation</span>
           <span class="creator-switch">
             <input
               #fetchElevation
@@ -178,9 +178,13 @@
             <span class="creator-switch__track" aria-hidden="true"></span>
           </span>
         </label>
-        <p id="creator-fetch-hint" class="creator-routing__hint" [class.heights-available]="elevations()">
-          @if (fetchElevationData()) {
-            Saving sends route coordinates to Open-Meteo if elevations are missing.
+        <p id="creator-fetch-hint" role="status" class="creator-routing__hint" [class.heights-available]="elevations()">
+          @if (elevationStatus() === 'loading') {
+            Loading elevation from Open-Meteo…
+          } @else if (elevationStatus() === 'unavailable') {
+            Elevation unavailable. You can still save the route.
+          } @else if (fetchElevationData()) {
+            Use Open-Meteo when elevation is unavailable from the route.
           } @else {
             No Open-Meteo lookup. Existing elevations are kept.
           }

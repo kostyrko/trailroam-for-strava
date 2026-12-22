@@ -70,6 +70,7 @@ export class TrailCreatorPanelComponent {
 
   /** Whether newly added route segments follow the routing network. */
   readonly routingEnabled = input(true);
+  readonly elevationStatus = input<'idle' | 'loading' | 'unavailable'>('idle');
   readonly fetchElevationData = input(true);
   /** The selectable routing profile; the host derives its initial value from the sport type. */
   readonly routingProfileId = input<RoutingProfileId>('trekking');

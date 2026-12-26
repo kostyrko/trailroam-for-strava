@@ -76,6 +76,16 @@ function validateSettingsRecord(value: unknown): value is SettingsRecord {
   ) {
     return false;
   }
+  const reminder = value['backupReminder'];
+  if (
+    reminder !== undefined &&
+    (!isObject(reminder) ||
+      !isNumber(reminder['everyDays']) ||
+      !/^\d\d:\d\d$/.test(String(reminder['time'])) ||
+      Number.isNaN(Date.parse(String(reminder['nextAt']))))
+  ) {
+    return false;
+  }
   return true;
 }
 

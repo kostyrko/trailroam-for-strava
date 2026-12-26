@@ -1,10 +1,10 @@
 # TrailRoam for Strava privacy policy
 
-Updated December 26, 2026 for version 2.0.1
+Updated December 26, 2026 for version 2.1.0
 
 ## What TrailRoam stores
 
-TrailRoam stores your activity library, GPS tracks, recorded metrics, trails, planned routes, saved places, sync history and preferences in your browser profile. Recent searches also stay in browser storage. TrailRoam has no cloud account, backend, advertising or analytics. The developer does not receive a copy of your activity library.
+TrailRoam stores your activity library, GPS tracks, recorded metrics, trails, planned routes, saved places, sync history and preferences in your browser profile. Recent searches also stay in browser storage. If you import a Strava archive, TrailRoam reads the ZIP on your computer and keeps only the activities and their tracks. It does not upload the file or open the photos, messages and other personal data in it. TrailRoam has no cloud account, backend, advertising or analytics. The developer does not receive a copy of your activity library.
 
 TrailRoam does not encrypt this data. Anyone who can use your browser profile, or read its files on your computer, can see it, including GPS tracks that may show where you live. Lock your computer when you leave it, turn on disk encryption, and use a separate browser profile on a shared computer.
 
@@ -26,7 +26,8 @@ To avoid both route-planning lookups, turn off **Follow trails** and **Fetch mis
 ## Your controls
 
 - In **Settings**, use **Backup** to download a local copy. Backups and exported tracks are not encrypted, so anyone who gets the file can read it. They can contain location history. Keep them private and delete downloaded copies separately.
-- **Clear synced local data** removes activities, recorded routes and sync history from this browser. This includes GPX, FIT and TCX files you imported, which Strava cannot restore. It leaves Strava originals, saved places, planned routes and settings intact. Trails need activities, so they are removed too.
+- An optional **Backup reminder** stores the interval and time you choose. It runs in your browser and never sends or saves a backup by itself.
+- **Clear synced local data** removes activities, recorded routes and sync history from this browser. This includes files you imported, and Strava cannot restore GPX, FIT and TCX files that were never uploaded there. It leaves Strava originals, saved places, planned routes and settings intact. Trails need activities, so they are removed too.
 - **Delete all my data** permanently removes everything TrailRoam stores in this browser, including saved places, planned routes, trails and settings. Backups you downloaded and your data on Strava are not deleted.
 - Deleting an activity also deletes its GPS track. Versions before 2.0.1 kept the track in the local database. TrailRoam removes those leftovers when you open it after updating.
 - To inspect the local database, open Chrome DevTools → Application → IndexedDB → `trailroam_for_strava`. Removing the extension removes its local storage. Back up anything you want to keep first.

@@ -19,6 +19,13 @@ chrome.runtime.onInstalled.addListener(function (details) {
   }
 });
 
+// The app sets this alarm when the user turns on the backup reminder. The badge shows that a
+// backup is due while the app is closed. The app removes it once the user has answered.
+var BACKUP_ALARM = 'trailroam-backup-reminder';
+chrome.alarms.onAlarm.addListener(function (alarm) {
+  if (alarm.name === BACKUP_ALARM) chrome.action.setBadgeText({ text: '!' });
+});
+
 var STORE_ACTIVITIES_TYPE = 'TRAILROAM_STORE_ACTIVITIES';
 
 chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {

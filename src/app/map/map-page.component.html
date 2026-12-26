@@ -138,7 +138,7 @@
       <div class="map-loading-overlay">
         <app-loading-spinner />
       </div>
-    } @else if (allRoutes().length > 0 && filteredRoutes().length === 0) {
+    } @else if (allRoutes().length > 0 && filteredRoutes().length === 0 && !visitSearch()) {
       <div class="map-empty-overlay">
         <article class="empty-state map-empty-modal" aria-labelledby="no-filtered-title">
           <p class="empty-state-kicker">No routes match</p>
@@ -206,7 +206,20 @@
           (removePlaceRequested)="onRemovePlace($event)"
           (markerRepositioned)="onMarkerRepositioned($event)"
           (createRouteRequested)="enterCreatorMode()"
+          [coverageRoutes]="recordedRoutes()"
+          (visitsRequested)="showVisits($event)"
         />
+
+        @if (visitSearch(); as search) {
+          <app-visits-card
+            class="map-visits"
+            [search]="search"
+            [visits]="visits() ?? []"
+            [selectedActivityId]="selectedActivityId()"
+            (selectVisit)="selectRoute($event)"
+            (close)="closeVisits()"
+          />
+        }
 
         @defer (when creatorMode()) {
           @if (creatorMode()) {

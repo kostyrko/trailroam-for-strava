@@ -29,6 +29,9 @@ export class SavedPlaceDetailsCardComponent {
   /** Emits the place when the user clicks "Remove". */
   readonly remove = output<SavedPlaceRecord>();
 
+  /** Emits the place when the user asks which activities passed it. */
+  readonly showVisits = output<SavedPlaceRecord>();
+
   /** Emits when the user clicks the close (×) button. */
   readonly close = output<void>();
 }

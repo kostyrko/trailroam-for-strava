@@ -146,7 +146,7 @@
                 <span class="import-drop-icon" aria-hidden="true">&#11014;</span>
                 <span class="import-drop-title">Drop GPX, FIT or TCX file here</span>
                 <span class="import-drop-sub">or click to browse</span>
-                <span class="import-drop-formats">Supports: GPX &#8226; FIT &#8226; TCX</span>
+                <span class="import-drop-formats">Supports: GPX &#8226; FIT &#8226; TCX &#8226; Strava archive ZIP</span>
               </button>
               <button class="import-drop-close" type="button" (click)="dismissImportOverlay()" aria-label="Close import panel">
                 <app-icon name="x" [size]="18" strokeWidth="2"></app-icon>
@@ -156,7 +156,7 @@
           <input
             #fileInput
             type="file"
-            accept=".gpx,.fit,.tcx"
+            accept=".gpx,.fit,.tcx,.zip"
             style="display: none"
             (change)="onFileSelected($event)"
           />

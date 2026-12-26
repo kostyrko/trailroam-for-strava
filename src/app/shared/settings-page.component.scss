@@ -397,3 +397,35 @@
 .danger-grid .action-card {
   border-color: $border-danger;
 }
+
+.reminder-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.reminder-field {
+  color: $text-secondary;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 4px;
+
+  select,
+  input {
+    background: $bg-white;
+    border: 1px solid $border-primary;
+    border-radius: 8px;
+    color: $text-primary;
+    font: inherit;
+    font-size: 14px;
+    height: 40px;
+    padding: 0 10px;
+
+    &:focus-visible {
+      outline: 2px solid $green-primary;
+      outline-offset: 2px;
+    }
+  }
+}

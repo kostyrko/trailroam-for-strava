@@ -227,11 +227,22 @@
       <div class="sync-progress__row">
         <span class="sync-progress__spinner"></span>
         <span class="sync-progress__label">{{ syncProgressLabel() }}</span>
-        <button class="sync-progress__stop" type="button" (click)="stopSync()">Stop sync</button>
+        <button class="sync-progress__stop" type="button" (click)="stopSync()">{{ archiveImport.running() ? 'Stop import' : 'Stop sync' }}</button>
       </div>
       <span class="sync-progress__hint"
-        >Keep this page and the Strava tab open until the sync finishes.</span
+        >{{ archiveImport.running() ? 'Keep this page open until the import finishes.' : 'Keep this page and the Strava tab open until the sync finishes.' }}</span
       >
+    </section>
+  }
+
+  @if (backupReminder.due() && !syncInProgress()) {
+    <section class="backup-reminder" role="status" aria-label="Backup reminder">
+      <p class="backup-reminder__text">
+        Time to back up your library. It is stored only in this browser.
+      </p>
+      <button class="backup-reminder__btn" type="button" (click)="backUpNow()">Back up now</button>
+      <button class="backup-reminder__btn" type="button" (click)="remindTomorrow()">Remind me tomorrow</button>
+      <a class="backup-reminder__link" routerLink="/settings">Change reminder</a>
     </section>
   }
 

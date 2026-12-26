@@ -110,6 +110,14 @@ export interface SyncStateRecord {
   lastErrorMessage?: string;
 }
 
+export interface BackupReminder {
+  everyDays: number;
+  /** Local time of day, HH:mm. */
+  time: string;
+  /** ISO 8601 UTC timestamp of the next reminder. */
+  nextAt: string;
+}
+
 export interface SettingsRecord {
   id: typeof DEFAULT_RECORD_ID;
   mapProvider: 'openfreemap';
@@ -122,6 +130,10 @@ export interface SettingsRecord {
   routingProfileBySportType?: Record<string, string>;
   fetchElevationData?: boolean;
   lastSeenVersion?: string;
+  /** When the user last saved a backup file. ISO 8601 UTC timestamp. */
+  lastBackupAt?: string;
+  /** Set only while the user wants to be reminded to back up. */
+  backupReminder?: BackupReminder;
   createdAt: string;
   updatedAt: string;
 }
@@ -131,6 +143,7 @@ export interface SyncHistoryRecord {
   trigger:
     | 'sync_new_activities'
     | 'sync_missing_routes'
+    | 'import_strava_archive'
     | 'clear_and_resync'
     | 'clear_synced_local_data'
     | 'backup_local_data'

@@ -29,6 +29,29 @@ This opens `strava.com/dashboard` with a sync parameter. The extension fetches a
 
 Already-synced activities are detected during pagination so only new activities are fetched.
 
+## Import a Strava archive
+
+Use the archive when sync has problems, or to bring in your whole history at once. On strava.com, open **Settings → My Account**. Under **Download your account**, choose **Get Started**, then **Request download**. Strava emails you a link to a ZIP file.
+
+In TrailRoam, open **Settings → Import Strava archive** and choose the ZIP. The Logbook's **Import Activity** accepts it too. The file is read on your computer and nothing is uploaded. Activities already in your library are kept as they are, and get their GPS track if it was missing. Sync and the archive can be used together without creating duplicates.
+
+## When was I here?
+
+Right-click the map and choose **When was I here?** to list every recorded activity that passed that spot. Saved places have the same option. Zoomed out, a click covers a wider area. The list shows the distance used.
+
+## Explored areas
+
+The hexagon button on the map offers two views, which also work while you plan a route:
+
+- **Cover unvisited hexagons** darkens everywhere you have not been.
+- **Explorer tiles (squares)** marks the tiles you have visited, with your largest square and largest cluster. These are zoom 14 map tiles, about 1.5 km wide in central Europe. A cluster counts tiles whose four neighbours are visited too.
+
+Both use all recorded activities, whatever filters are set. Planned routes and virtual activities do not count.
+
+## Backup reminder
+
+In **Settings → Backup reminder**, choose how often and at what time TrailRoam should remind you. It is off until you turn it on. The reminder appears in the app, and the toolbar icon shows “!”. Making a backup starts the interval again.
+
 ## Create Route
 
 In Map Explorer, choose **Create Route**. **Follow trails** sends waypoint coordinates and a routing profile to BRouter. Switch it off to connect points with straight lines.
@@ -57,6 +80,7 @@ The [manifest](public/manifest.json) requests the following permissions and host
 
 | Permission or host | Purpose |
 |---|---|
+| `alarms` | Mark the toolbar icon when a backup reminder you set is due. |
 | `cookies` | Read Strava heatmap signing cookies to check tile access. |
 | `declarativeNetRequest` | Set authentication and response headers for Strava heatmap images. |
 | `unlimitedStorage` | Keep Chrome from removing your library when the computer runs low on space. |
@@ -80,12 +104,13 @@ Your activity library is stored locally. [Read the privacy policy](PRIVACY.md) f
 
 **Full description**
 
-> See where you’ve been and plan where to go next. Sync with your existing Strava session or import GPX, FIT and TCX files.
+> See where you’ve been and plan where to go next. Sync with your existing Strava session, or import a Strava archive or GPX, FIT and TCX files.
 >
 > - Explore activities on one map, filter by sport or date and compare routes with the Strava heatmap.
+> - See which places you have not explored yet, and when you last passed any spot on the map.
 > - Review activity details and elevation profiles. Group activities into multi-stage trails.
 > - Plan routes with sport-specific routing or straight lines, edit waypoints and export GPX files.
-> - Back up and restore your library using local files.
+> - Back up and restore your library using local files, with an optional reminder.
 >
 > TrailRoam stores your library in your browser. There is no TrailRoam account, cloud sync or analytics.
 >

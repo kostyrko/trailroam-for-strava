@@ -7,7 +7,7 @@
 
           <h2 class="section-title">Sync</h2>
           <p class="settings-subtitle">Strava may temporarily limit large imports. Keep your local data and follow the retry time shown, if available.
-            Try “Sync activities” again for missing activities or “Sync missing routes” for GPS tracks.</p>
+            Try “Sync activities” again for missing activities or “Sync missing routes” for GPS tracks. If sync keeps having problems, import a Strava archive.</p>
           <div class="action-grid">
             <article class="action-card">
               <div class="action-card-top">
@@ -34,6 +34,20 @@
               <p class="action-card-desc">Retry route import for activities that have no GPS route yet.</p>
               <div class="action-card-bottom">
                 <button class="btn btn-primary" type="button" [disabled]="syncInProgress" (click)="syncMissingRoutes()">Sync missing routes</button>
+              </div>
+            </article>
+
+            <article class="action-card">
+              <div class="action-card-top">
+                <span class="action-card-label">IMPORT</span>
+                <div class="action-card-icon action-card-icon-green">
+                  <app-icon name="upload" [size]="20" strokeWidth="2"></app-icon>
+                </div>
+              </div>
+              <h3 class="action-card-title">Import Strava archive</h3>
+              <p class="action-card-desc">Bring in your whole history from the ZIP Strava sends you, or fill gaps when sync has problems. On strava.com, open Settings → My Account. Under “Download your account”, choose Get Started, then Request download. Strava emails you a link, which may take a few hours. Nothing is uploaded, and activities already here are skipped.</p>
+              <div class="action-card-bottom">
+                <button class="btn btn-primary" type="button" [disabled]="syncInProgress" (click)="importStravaArchive()">Choose ZIP file</button>
               </div>
             </article>
           </div>
@@ -65,6 +79,43 @@
               <p class="action-card-desc">Restore activities, routes, and settings from a previous backup.</p>
               <div class="action-card-bottom">
                 <button class="btn btn-primary" type="button" [disabled]="syncInProgress" (click)="restoreLocalData()">Restore</button>
+              </div>
+            </article>
+
+            <article class="action-card">
+              <div class="action-card-top">
+                <span class="action-card-label">DATA</span>
+                <div class="action-card-icon action-card-icon-green">
+                  <app-icon name="clock" [size]="20" strokeWidth="2"></app-icon>
+                </div>
+              </div>
+              <h3 class="action-card-title">Backup reminder</h3>
+              <p class="action-card-desc">
+                @if (reminders.reminder(); as reminder) {
+                  Next reminder: {{ formatDate(reminder.nextAt) }}. It appears in TrailRoam, and the toolbar icon shows “!”.
+                } @else {
+                  Off. Choose how often and at what time TrailRoam should remind you to back up.
+                }
+                Last backup: {{ reminders.lastBackupAt() ? formatDate(reminders.lastBackupAt()!) : 'none yet' }}.
+              </p>
+              <div class="action-card-bottom">
+                <div class="reminder-fields">
+                  <label class="reminder-field">
+                    <span>Remind me</span>
+                    <select #interval (change)="setReminderInterval(interval.value)">
+                      <option value="0" [selected]="!reminders.reminder()">Never</option>
+                      @for (option of REMINDER_INTERVALS; track option.days) {
+                        <option [value]="option.days" [selected]="reminders.reminder()?.everyDays === option.days">{{ option.label }}</option>
+                      }
+                    </select>
+                  </label>
+                  @if (reminders.reminder()) {
+                    <label class="reminder-field">
+                      <span>At</span>
+                      <input #time type="time" required [value]="reminderTime()" (change)="setReminderTime(time.value)" />
+                    </label>
+                  }
+                </div>
               </div>
             </article>
           </div>

@@ -8,7 +8,7 @@
 >
   <div #mapContainer class="map-container"></div>
   @if (contextMenuPos(); as pos) {
-    <app-map-context-menu [x]="pos.x" [y]="pos.y" (addPlace)="onContextMenuAddPlace()" />
+    <app-map-context-menu [x]="pos.x" [y]="pos.y" [canShowVisits]="!creatorModeActive()" (addPlace)="onContextMenuAddPlace()" (showVisits)="onContextMenuShowVisits()" />
   }
   <button
     class="map-fit-btn"
@@ -23,6 +23,19 @@
       <span class="fit-icon fit-icon-expand">⤢</span>
     }
   </button>
+  @if (coverageSummary(); as coverage) {
+    <div class="coverage-legend" role="status">
+      @if (coverage.shape === 'hexagons') {
+        <strong>{{ coverage.visited.toLocaleString() }} hexagons explored</strong>
+        <span>Dark areas are places you haven’t been.</span>
+      } @else {
+        <strong>{{ coverage.visited.toLocaleString() }} tiles explored</strong>
+        <span><i class="coverage-legend__square"></i>Largest square: {{ coverage.largestSquare }} × {{ coverage.largestSquare }}</span>
+        <span><i class="coverage-legend__cluster"></i>Largest cluster: {{ coverage.largestCluster.toLocaleString() }} tiles</span>
+      }
+      <span>Counts all recorded activities. Filters don’t apply.</span>
+    </div>
+  }
   @if (heatmapActive()) {
     <div class="heatmap-legend" aria-label="Heatmap route density legend">
       <span class="heatmap-legend-label">Low</span>
@@ -195,6 +208,36 @@
           <app-icon name="flame" [size]="18" strokeWidth="2"></app-icon>
         }
       </button>
+      <button
+        class="map-heatmap-btn"
+        type="button"
+        [class.active]="coverageShape() !== null"
+        (click)="toggleCoverageMenu()"
+        [attr.aria-expanded]="coverageMenuOpen()"
+        aria-label="Places you haven’t been"
+        data-tooltip="Explored areas"
+      >
+        <app-icon name="hexagon" [size]="18" strokeWidth="2"></app-icon>
+      </button>
+      @if (coverageMenuOpen()) {
+        <div class="map-layer-menu" (click)="$event.stopPropagation()">
+          @for (option of COVERAGE_OPTIONS; track option.label) {
+            <button
+              class="map-layer-menu-item"
+              type="button"
+              [class.active]="coverageShape() === option.shape"
+              [attr.aria-pressed]="coverageShape() === option.shape"
+              (click)="selectCoverage(option.shape)"
+            >
+              <app-icon [name]="option.icon" [size]="20" strokeWidth="2" [class]="'map-layer-icon'"></app-icon>
+              <span class="map-layer-name">{{ option.label }}</span>
+              @if (coverageShape() === option.shape) {
+                <span class="map-layer-check">✓</span>
+              }
+            </button>
+          }
+        </div>
+      }
       <button
         class="map-opacity-btn"
         type="button"

@@ -7,6 +7,7 @@ import { ActivitiesPageComponent } from './activities/activities-page.component'
 import { ActivityDetailPanelComponent } from './activities/activity-detail-panel.component';
 import { ExtensionBridgeService } from './extension/extension-bridge.service';
 import { ConfirmService } from './shared/confirm.service';
+import { DataRefreshService } from './shared/data-refresh.service';
 import { MapLibreService } from './map/maplibre.service';
 import { SettingsPage } from './shared/settings-page.component';
 import { ToastService } from './shared/toast.service';
@@ -243,8 +244,15 @@ describe('Local data safety', () => {
 
   describe('a running sync', () => {
     let tabs: any;
+    let sendMessage: ReturnType<typeof vi.fn>;
     let send: (message: unknown) => Promise<any>;
     let bridge: ExtensionBridgeService;
+    let dataRefresh: DataRefreshService;
+    let report: (tabId: number, message: unknown) => void;
+    const progress = {
+      type: 'TRAILROAM_SYNC_PROGRESS',
+      payload: { label: 'Downloading routes (3/10)...', done: 3, total: 10 },
+    };
     const onSyncDone = vi.fn();
     const closeTab = (id: number) => tabs.onRemoved.addListener.mock.calls[0][0](id);
     const openInTab = (id: number, url: string) =>
@@ -261,11 +269,17 @@ describe('Local data safety', () => {
         onUpdated: event(),
       };
       const onMessage = event();
-      vi.stubGlobal('chrome', { runtime: { onMessage }, tabs });
+      sendMessage = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('chrome', { runtime: { onMessage, sendMessage }, tabs });
       bridge = TestBed.inject(ExtensionBridgeService);
       bridge.init({ onSyncDone, onSyncSummaryNeedsUpdate: vi.fn(), onLastSyncLabelNeedsUpdate: vi.fn() });
       send = (message) =>
         new Promise((resolve) => onMessage.addListener.mock.calls[0][0](message, {}, resolve));
+      report = (tabId, message) =>
+        onMessage.addListener.mock.calls[0][0](message, { tab: { id: tabId } }, vi.fn());
+      dataRefresh = TestBed.inject(DataRefreshService);
+      // The app's own callback, which hides the banner.
+      onSyncDone.mockImplementation(() => dataRefresh.completeSync());
     });
 
     const finalBatch = { type: 'TRAILROAM_STORE_ACTIVITIES', payload: { isFinalBatch: true } };
@@ -324,6 +338,61 @@ describe('Local data safety', () => {
       await bridge.startStravaSync('missing_routes');
       await send(finalBatch);
       expect((await repos.syncState.get())?.status).toBe('completed');
+    });
+
+    it('shows the progress of a sync started from another page, and can stop it', async () => {
+      report(7, progress);
+      expect(dataRefresh.syncInProgress()).toBe(true);
+      expect(dataRefresh.syncProgressLabel()).toBe('Downloading routes (3/10)...');
+      expect(dataRefresh.syncProgressCount()).toEqual({ done: 3, total: 10 });
+
+      await bridge.stopStravaSync();
+      expect(sendMessage).toHaveBeenCalledWith({ type: 'TRAILROAM_SYNC_DONE' });
+      expect(tabs.remove).toHaveBeenCalledWith(7);
+      expect(dataRefresh.syncInProgress()).toBe(false);
+    });
+
+    it('shows a sync that was already running when the page opened', async () => {
+      tabs.query = vi.fn().mockResolvedValue([
+        { id: 5, url: 'https://www.strava.com/dashboard' },
+        { id: 6, url: 'https://www.strava.com/dashboard?trailroamSync=true' },
+        { id: 7, url: 'https://www.strava.com/dashboard?trailroamSync=true' },
+      ]);
+      // Tab 6 has finished its sync but is still open.
+      tabs.sendMessage = vi.fn(async (id: number) => (id === 7 ? progress.payload : null));
+      bridge.init({ onSyncDone, onSyncSummaryNeedsUpdate: vi.fn(), onLastSyncLabelNeedsUpdate: vi.fn() });
+      await settle();
+      expect(dataRefresh.syncProgressLabel()).toBe('Downloading routes (3/10)...');
+      expect(tabs.sendMessage).not.toHaveBeenCalledWith(5, expect.anything());
+      closeTab(7);
+      await settle();
+      expect(dataRefresh.syncInProgress()).toBe(false);
+    });
+
+    it('ignores late progress from a stopped sync, but shows the next one', async () => {
+      await bridge.startStravaSync();
+      await bridge.stopStravaSync();
+      report(7, progress);
+      expect(dataRefresh.syncInProgress()).toBe(false);
+      report(9, progress);
+      expect(dataRefresh.syncInProgress()).toBe(true);
+    });
+
+    it('ends quietly when the sync is stopped from another page', async () => {
+      await bridge.startStravaSync();
+      report(7, { type: 'TRAILROAM_SYNC_DONE' });
+      closeTab(7);
+      await settle();
+      expect(dataRefresh.syncInProgress()).toBe(false);
+      expect(toast).not.toHaveBeenCalled();
+      expect(await repos.syncHistory.list()).toEqual([]);
+    });
+
+    it('says why the Strava tab gave up', async () => {
+      await bridge.startStravaSync();
+      report(7, { type: 'TRAILROAM_SYNC_DONE', payload: { message: 'offline' } });
+      expect(toast).toHaveBeenCalledWith('The sync stopped: offline', expect.anything());
+      expect(dataRefresh.syncInProgress()).toBe(false);
     });
 
     it('asks again for synced routes that lack their full track, but not for local files', async () => {

@@ -76,7 +76,7 @@ function pauseMessage(limit, action) {
 }
 
 async function runSync() {
-  setStatus('Fetching your activities from Strava...');
+  reportProgress('Fetching your activities from Strava...');
   try {
     var meta = await new Promise(function (resolve) {
       chrome.runtime.sendMessage({ type: 'TRAILROAM_GET_SYNCED_IDS' }, function (response) {
@@ -109,7 +109,7 @@ async function runSync() {
       // A partial import can have a synced first page but still lack older activities.
       if (!meta.resumeList && activities.length < seen &&
           (!Number.isFinite(total) || syncedIds.size + activities.length >= total)) break;
-      setStatus('Checking Strava activities (' + seen + (Number.isFinite(total) ? '/' + total : '') + ')...');
+      reportProgress('Checking Strava activities (' + seen + (Number.isFinite(total) ? '/' + total : '') + ')...', seen, total);
     }
     await importRoutes(activities, activities.map(function (a) { return a.id; }));
   } catch (err) {
@@ -118,7 +118,7 @@ async function runSync() {
 }
 
 async function runMissingRoutesSync() {
-  setStatus('Getting list of activities needing routes...');
+  reportProgress('Getting the list of activities that need routes...');
   try {
     var ids = await new Promise(function (resolve) {
       chrome.runtime.sendMessage({ type: 'TRAILROAM_GET_MISSING_ACTIVITIES' }, function (response) {
@@ -136,6 +136,7 @@ async function importRoutes(activities, ids) {
   var concurrency = 3;
   var sent = 0;
   var routeCount = 0;
+  if (ids.length) reportProgress('Downloading routes (0/' + ids.length + ')...', 0, ids.length);
   for (var k = 0; k < ids.length; k += concurrency) {
     var batch = ids.slice(k, k + concurrency);
     var results = await Promise.all(batch.map(fetchActivityRoute));
@@ -167,13 +168,14 @@ async function importRoutes(activities, ids) {
       sent += routes.length;
       routes = [];
     }
-    setStatus('Fetched routes for ' + (sent + routes.length) + '/' + ids.length + ' activities');
+    var done = sent + routes.length;
+    reportProgress('Downloading routes (' + done + '/' + ids.length + ')...', done, ids.length);
   }
   if (!await sendImport(activities, [], {})) setStatus('Nothing new to sync. You can close this tab.');
 }
 
 async function sendImport(activities, routes, options) {
-  setStatus('Sending data to TrailRoam...');
+  reportProgress('Sending data to TrailRoam...');
   var response = await chrome.runtime.sendMessage({
     type: 'TRAILROAM_IMPORT',
     activities: activities,
@@ -182,6 +184,7 @@ async function sendImport(activities, routes, options) {
     isFinalBatch: true,
     ...options
   });
+  if (options.isFinalBatch !== false) lastProgress = null;
   if (!response || !response.ok) throw new Error('Keep TrailRoam open and try again.');
   var pause = response.pause || options.pause;
   if (pause) setStatus(pause + ' Keep your local data.');
@@ -189,9 +192,27 @@ async function sendImport(activities, routes, options) {
 }
 
 function syncFailed(err) {
+  lastProgress = null;
   setStatus('Sync error: ' + err.message);
   // Let the app stop waiting. It may be closed, which is fine.
-  chrome.runtime.sendMessage({ type: 'TRAILROAM_SYNC_DONE' }).catch(function () {});
+  chrome.runtime.sendMessage({ type: 'TRAILROAM_SYNC_DONE', payload: { message: err.message } }).catch(function () {});
+}
+
+/** The running step, for a TrailRoam page opened during the sync. Null once the sync has ended. */
+var lastProgress = null;
+
+chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
+  if (message && message.type === 'TRAILROAM_GET_SYNC_PROGRESS') sendResponse(lastProgress);
+});
+
+/** Shows a running step here and in the app. Final messages use setStatus: the app knows the result. */
+function reportProgress(label, done, total) {
+  setStatus(label);
+  var payload = { label: label };
+  lastProgress = payload;
+  if (total > 0 && Number.isFinite(total)) { payload.done = done; payload.total = total; }
+  // The app may be closed; importing reports that on its own.
+  Promise.resolve(chrome.runtime.sendMessage({ type: 'TRAILROAM_SYNC_PROGRESS', payload: payload })).catch(function () {});
 }
 
 function setStatus(msg) {

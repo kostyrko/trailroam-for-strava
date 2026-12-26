@@ -219,7 +219,11 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 24px;
+  // Stays in view on long pages such as Settings.
+  position: sticky;
   text-align: center;
+  top: 0;
+  z-index: 20;
 }
 
 .sync-progress__spinner {
@@ -254,6 +258,13 @@
   color: $warning-amber-text;
   font-size: 0.75rem;
   font-weight: 500;
+}
+
+.sync-progress__bar {
+  accent-color: $warning-text;
+  height: 6px;
+  max-width: 320px;
+  width: 100%;
 }
 
 // ── Sync summary ──────────────────────────────────────────────────

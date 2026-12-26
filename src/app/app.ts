@@ -33,6 +33,8 @@ export class App {
   protected readonly lastSyncLabel = signal<string | null>(null);
   protected readonly syncInProgress = computed(() => this.dataRefresh.syncInProgress());
   protected readonly syncProgressLabel = computed(() => this.dataRefresh.syncProgressLabel());
+  protected readonly syncProgressCount = this.dataRefresh.syncProgressCount.asReadonly();
+  protected readonly syncStalled = this.dataRefresh.syncStalled.asReadonly();
   protected readonly buildDate: string =
     document.documentElement.getAttribute('data-build') ?? 'dev';
   protected readonly appMenuOpen = signal(false);

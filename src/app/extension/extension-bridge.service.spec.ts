@@ -39,7 +39,7 @@ describe('ExtensionBridgeService', () => {
         { provide: StravaSessionService, useValue: { fetchActivityRoute: vi.fn().mockResolvedValue({ success: false, errorCode: 'NO_GPS_ROUTE' }) } },
         { provide: StravaRouteNormalizer, useValue: { normalize: vi.fn() } },
         { provide: SyncHistoryService, useValue: { record: vi.fn() } },
-        { provide: DataRefreshService, useValue: { syncProgressLabel: { set: vi.fn() }, emitRefresh: vi.fn() } },
+        { provide: DataRefreshService, useValue: { syncInProgress: () => false, updateSync: vi.fn(), emitRefresh: vi.fn() } },
       ],
     });
 

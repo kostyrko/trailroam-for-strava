@@ -56,7 +56,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { IconComponent } from '../shared/icon.component';
 import { GpxExportService } from '../shared/gpx-export.service';
 import { StravaSessionService } from '../strava/strava-session.service';
-import { StravaRouteNormalizer } from '../strava/strava-route-normalizer';
+import { RouteSyncService } from '../storage/route-sync.service';
 import { LoadingSpinnerComponent } from '../shared/loading-spinner.component';
 import { ActivitiesToolbarComponent } from './activities-toolbar.component';
 import { ActivitiesStatsComponent } from './activities-stats.component';
@@ -235,7 +235,7 @@ export class ActivitiesPageComponent {
   private readonly toastService = inject(ToastService);
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly stravaSessionService = inject(StravaSessionService);
-  private readonly routeNormalizer = inject(StravaRouteNormalizer);
+  private readonly routeSyncService = inject(RouteSyncService);
   private readonly gpxExportService = inject(GpxExportService);
   private readonly confirmService = inject(ConfirmService);
   private readonly dialog = inject(MatDialog);
@@ -1248,8 +1248,7 @@ export class ActivitiesPageComponent {
     const activityIds = Array.from(ids).filter((id) => !id.startsWith('planned:'));
     const plannedIds = Array.from(ids).filter((id) => id.startsWith('planned:'));
     await Promise.all([
-      ...activityIds.map((id) => this.repositories.activities.delete(id)),
-      ...activityIds.map((id) => this.repositories.activityRoutes.delete(id)),
+      this.repositories.activities.deleteWithTracks(activityIds),
       ...plannedIds.map((id) => this.repositories.plannedRoutes.delete(id)),
     ]);
     this.activities.update((items) => items?.filter((a) => !ids.has(a.id)) ?? null);
@@ -1538,13 +1537,11 @@ export class ActivitiesPageComponent {
   protected async deleteActivity(event: MouseEvent, activity: ActivityRecord): Promise<void> {
     event.stopPropagation();
     this.openMenuId.set(null);
-    if (activity.activityStatus === 'planned') {
+    // Imported files marked as planned are stored as activities, so check the id, not the status.
+    if (activity.id.startsWith('planned:')) {
       await this.repositories.plannedRoutes.delete(activity.id);
     } else {
-      await Promise.all([
-        this.repositories.activities.delete(activity.id),
-        this.repositories.activityRoutes.delete(activity.id),
-      ]);
+      await this.repositories.activities.deleteWithTracks([activity.id]);
     }
     this.activities.update((items) => items?.filter((a) => a.id !== activity.id) ?? null);
     this.totalCount.update((c) => Math.max(0, c - 1));
@@ -1766,15 +1763,13 @@ export class ActivitiesPageComponent {
       Number(activity.providerActivityId),
     );
     if (fetchResult.success) {
-      const normalized = this.routeNormalizer.normalize(
+      const { routeStored, routeSyncStatus: status } = await this.routeSyncService.syncRoute(
         activity.id,
         activity.providerActivityId,
         fetchResult,
       );
-      if (normalized.success) {
+      if (routeStored) {
         const now = new Date().toISOString();
-        await this.repositories.activityRoutes.upsert(normalized.route);
-        await this.repositories.activities.updateRouteSyncStatus(activity.id, true, 'route_synced');
         this.activities.update(
           (items) =>
             items?.map((a) =>
@@ -1785,11 +1780,6 @@ export class ActivitiesPageComponent {
         );
         this.toastService.show(`Route synced for "${activity.name}".`);
       } else {
-        const status =
-          normalized.errorCode === 'NO_GPS_ROUTE'
-            ? ('no_route' as const)
-            : ('route_failed' as const);
-        await this.repositories.activities.updateRouteSyncStatus(activity.id, false, status);
         this.activities.update(
           (items) =>
             items?.map((a) =>
@@ -1823,7 +1813,7 @@ export class ActivitiesPageComponent {
   }
 
   protected startSync(): void {
-    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+    void this.bridge.startStravaSync();
   }
 
   protected readonly computeSpeed = computeSpeed;

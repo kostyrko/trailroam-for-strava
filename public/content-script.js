@@ -113,7 +113,7 @@ async function runSync() {
     }
     await importRoutes(activities, activities.map(function (a) { return a.id; }));
   } catch (err) {
-    setStatus('Sync error: ' + err.message);
+    syncFailed(err);
   }
 }
 
@@ -127,7 +127,7 @@ async function runMissingRoutesSync() {
     });
     await importRoutes([], ids);
   } catch (err) {
-    setStatus('Sync error: ' + err.message);
+    syncFailed(err);
   }
 }
 
@@ -186,6 +186,12 @@ async function sendImport(activities, routes, options) {
   var pause = response.pause || options.pause;
   if (pause) setStatus(pause + ' Keep your local data.');
   return pause;
+}
+
+function syncFailed(err) {
+  setStatus('Sync error: ' + err.message);
+  // Let the app stop waiting. It may be closed, which is fine.
+  chrome.runtime.sendMessage({ type: 'TRAILROAM_SYNC_DONE' }).catch(function () {});
 }
 
 function setStatus(msg) {

@@ -1708,8 +1708,7 @@ export class MapPage implements AfterViewInit {
   }
 
   protected syncActivities(): void {
-    this.dataRefresh.startSync('Syncing...');
-    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+    void this.bridge.startStravaSync();
   }
 
   protected async downloadDetailGpx(route: MapRouteFeature): Promise<void> {

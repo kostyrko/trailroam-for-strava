@@ -93,12 +93,26 @@
                 </div>
               </div>
               <h3 class="action-card-title">Clear synced local data</h3>
-              <p class="action-card-desc">Removes imported activities, routes, and sync state from this browser.</p>
+              <p class="action-card-desc">Removes all activities and routes, including GPX, FIT and TCX files you imported. Keeps saved places, planned routes and settings.</p>
               <div class="action-card-bottom">
                 <button class="btn btn-danger" type="button" [disabled]="isClearingLocalData() || syncInProgress" (click)="clearSyncedLocalData()">{{ isClearingLocalData() ? 'Clearing...' : 'Clear synced local data' }}</button>
                 @if (clearLocalDataStatus()) {
                   <p class="clear-status" role="status">{{ clearLocalDataStatus() }}</p>
                 }
+              </div>
+            </article>
+
+            <article class="action-card">
+              <div class="action-card-top">
+                <span class="action-card-label">DATA</span>
+                <div class="action-card-icon action-card-icon-red">
+                  <app-icon name="trash-2" [size]="20" strokeWidth="2"></app-icon>
+                </div>
+              </div>
+              <h3 class="action-card-title">Delete all my data</h3>
+              <p class="action-card-desc">Permanently deletes everything TrailRoam stores in this browser, including saved places, planned routes, trails and settings.</p>
+              <div class="action-card-bottom">
+                <button class="btn btn-danger" type="button" [disabled]="isClearingLocalData() || syncInProgress" (click)="deleteAllData()">Delete all my data</button>
               </div>
             </article>
 

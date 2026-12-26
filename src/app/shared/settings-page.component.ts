@@ -2,9 +2,9 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ConfirmService } from './confirm.service';
 import { ToastService } from './toast.service';
 import { IconComponent } from './icon.component';
-import { LocalDataService } from '../storage/local-data.service';
+import { LocalDataService, type RestoreResult, type TrailroamBackupFile } from '../storage/local-data.service';
 import { SyncHistoryService } from '../storage/sync-history.service';
-import { TRAILROAM_DATABASE, TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
+import { TRAILROAM_DATABASE } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from './data-refresh.service';
 import { DATABASE_SCHEMA_VERSION } from '../storage/storage.models';
 import { ExtensionBridgeService } from '../extension/extension-bridge.service';
@@ -66,11 +66,11 @@ export class SettingsPage {
     formatDateWithTime(iso, { localeDateTime: true });
 
   protected syncNewActivities(): void {
-    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+    void this.bridge.startStravaSync();
   }
 
   protected syncMissingRoutes(): void {
-    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSyncMissing=true');
+    void this.bridge.startStravaSync('missing_routes');
   }
 
   protected async clearSyncHistory(): Promise<void> {
@@ -108,20 +108,30 @@ export class SettingsPage {
       this.toastService.show('Invalid backup file: could not parse JSON.');
       return;
     }
+    let preview: { activities: number; unreadable: number };
     try {
-      this.localDataService.validateBackup(backup);
+      preview = this.localDataService.previewRestore(backup as TrailroamBackupFile);
     } catch (err) {
       this.toastService.show(err instanceof Error ? err.message : 'Invalid backup file.');
       return;
     }
     const confirmed = await this.confirmService.confirm({
       title: 'Restore backup',
-      message: 'This will replace all current local data with the backup. Are you sure?',
+      message:
+        `This replaces all current local data with the backup, which has ${preview.activities} activities.` +
+        (preview.unreadable ? ` ${preview.unreadable} damaged records will be skipped.` : ''),
       confirmLabel: 'Restore backup',
       danger: true,
     });
     if (!confirmed) { return; }
-    const result = await this.localDataService.restore(backup as any);
+    let result: RestoreResult;
+    try {
+      result = await this.localDataService.restore(backup as TrailroamBackupFile);
+    } catch (error) {
+      console.error('Restore failed', error);
+      this.toastService.show('Restore failed. Your current data was not changed.', 8000);
+      return;
+    }
     this.toastService.show(`Restored: ${result.settingsCount} settings, ${result.accessStateCount} access state, ${result.syncStateCount} sync state, ${result.activitiesCount} activities, ${result.activityRoutesCount} routes.`);
     await this.syncHistoryService.record('restore_local_data', {
       importedCount: 0, updatedCount: 0, routesSyncedCount: 0, skippedCount: 0, failedCount: 0, rateLimitedCount: 0, status: 'completed',
@@ -143,8 +153,22 @@ export class SettingsPage {
   }
 
   protected async backupLocalData(): Promise<void> {
-    const backup = await this.localDataService.backup();
-    const json = JSON.stringify(backup, null, 2);
+    let backup: TrailroamBackupFile;
+    let json: string;
+    try {
+      backup = await this.localDataService.backup();
+      // Not indented: browsers limit the length of a text, and indentation nearly triples it.
+      json = JSON.stringify(backup);
+    } catch (error) {
+      console.error('Backup failed', error);
+      this.toastService.show(
+        error instanceof RangeError
+          ? 'Backup failed. Your library is too large for one backup file. Nothing was saved.'
+          : 'Backup failed. Nothing was saved. Please try again.',
+        8000,
+      );
+      return;
+    }
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -162,7 +186,8 @@ export class SettingsPage {
   protected async clearSyncedLocalData(): Promise<void> {
     const confirmed = await this.confirmService.confirm({
       title: 'Clear synced local data',
-      message: 'This will delete imported activities and routes from this browser. It will not delete anything from Strava.',
+      message:
+        'This deletes all activities and routes from this browser, including GPX, FIT and TCX files you imported. Strava can’t restore those files, so back up first. Nothing is deleted from Strava.',
       confirmLabel: 'Clear data',
       danger: true,
     });
@@ -190,6 +215,30 @@ export class SettingsPage {
     }
   }
 
+  protected async deleteAllData(): Promise<void> {
+    const confirmed = await this.confirmService.confirm({
+      title: 'Delete all my data?',
+      message:
+        'This permanently deletes everything TrailRoam stores in this browser: activities, imported files, routes, planned routes, trails, saved places, history and settings. It can’t be undone. Backups you downloaded and your data on Strava are not deleted.',
+      confirmLabel: 'Delete everything',
+      danger: true,
+    });
+    if (!confirmed) { return; }
+
+    this.isClearingLocalData.set(true);
+    try {
+      await this.localDataService.deleteAllData();
+    } catch (error) {
+      console.error('Could not delete all data', error);
+      this.toastService.show('Could not delete your data. Nothing was changed. Please try again.', 8000);
+      return;
+    } finally {
+      this.isClearingLocalData.set(false);
+    }
+    // Start over, so nothing deleted stays on screen or in memory.
+    this.bridge.reloadApp();
+  }
+
   protected async clearAndResync(): Promise<void> {
     const confirmed = await this.confirmService.confirm({
       title: 'Clear and re-sync',
@@ -204,19 +253,13 @@ export class SettingsPage {
     this.clearLocalDataStatus.set('Clearing synced data...');
 
     try {
-      await Promise.all([
-        this.repositories.activities.clear(),
-        this.repositories.activityRoutes.clear(),
-        this.repositories.syncState.clear(),
-      ]);
+      await this.localDataService.clearForResync();
       this.clearLocalDataStatus.set('Opening Strava to sync...');
-      this.dataRefresh.startSync('Syncing...');
-      this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+      void this.bridge.startStravaSync();
     } finally {
       this.isClearingLocalData.set(false);
     }
   }
 
-  private readonly repositories = inject(TRAILROAM_REPOSITORIES);
   private readonly dataRefresh = inject(DataRefreshService);
 }

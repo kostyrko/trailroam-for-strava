@@ -26,7 +26,9 @@ To avoid both route-planning lookups, turn off **Follow trails** and **Fetch mis
 ## Your controls
 
 - In **Settings**, use **Backup** to download a local copy. Backups and exported tracks are not encrypted, so anyone who gets the file can read it. They can contain location history. Keep them private and delete downloaded copies separately.
-- **Clear synced local data** removes activities, recorded routes and sync history from this browser. It leaves Strava originals, saved places, planned routes, trails and settings intact.
+- **Clear synced local data** removes activities, recorded routes and sync history from this browser. This includes GPX, FIT and TCX files you imported, which Strava cannot restore. It leaves Strava originals, saved places, planned routes and settings intact. Trails need activities, so they are removed too.
+- **Delete all my data** permanently removes everything TrailRoam stores in this browser, including saved places, planned routes, trails and settings. Backups you downloaded and your data on Strava are not deleted.
+- Deleting an activity also deletes its GPS track. Versions before 2.0.1 kept the track in the local database. TrailRoam removes those leftovers when you open it after updating.
 - To inspect the local database, open Chrome DevTools → Application → IndexedDB → `trailroam_for_strava`. Removing the extension removes its local storage. Back up anything you want to keep first.
 
 ## Questions

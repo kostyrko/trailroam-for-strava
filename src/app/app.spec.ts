@@ -583,7 +583,7 @@ describe('SettingsPage', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Clear synced local data');
-    expect(compiled.textContent).toContain('Removes imported activities, routes, and sync state');
+    expect(compiled.textContent).toContain('including GPX, FIT and TCX files you imported');
   });
 
   it('should ask for confirmation before clearing synced local data', async () => {
@@ -604,7 +604,7 @@ describe('SettingsPage', () => {
     expect(confirmMock).toHaveBeenCalledWith({
       title: 'Clear synced local data',
       message:
-        'This will delete imported activities and routes from this browser. It will not delete anything from Strava.',
+        'This deletes all activities and routes from this browser, including GPX, FIT and TCX files you imported. Strava can’t restore those files, so back up first. Nothing is deleted from Strava.',
       confirmLabel: 'Clear data',
       danger: true,
     });

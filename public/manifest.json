@@ -31,7 +31,7 @@
       "run_at": "document_idle"
     }
   ],
-  "permissions": ["cookies", "declarativeNetRequest"],
+  "permissions": ["cookies", "declarativeNetRequest", "unlimitedStorage"],
   "host_permissions": [
     "https://www.strava.com/*",
     "https://strava.com/*",

@@ -482,12 +482,12 @@ export class ActivityDetailPanelComponent {
     }
     this.close.emit();
     this.panelVisible.set(false);
-    if (a.activityStatus === 'planned') {
-      // Planned activities (drawn in the Trail Creator) live in planned_routes, not activities.
+    // Routes drawn in the Trail Creator live in planned_routes. Imported files marked as planned
+    // are stored as activities, so check the id, not the status.
+    if (a.id.startsWith('planned:')) {
       await this.repositories.plannedRoutes.delete(a.id);
     } else {
-      await this.repositories.activities.delete(a.id);
-      await this.repositories.activityRoutes.delete(a.id);
+      await this.repositories.activities.deleteWithTracks([a.id]);
     }
     this.dataRefresh.emitRefresh();
   }

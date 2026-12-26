@@ -2,9 +2,10 @@ import { Injectable, inject } from '@angular/core';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
 import { StravaActivityNormalizer } from '../strava/strava-activity-normalizer';
 import { StravaSessionService } from '../strava/strava-session.service';
-import { StravaRouteNormalizer } from '../strava/strava-route-normalizer';
+import { RouteSyncService } from '../storage/route-sync.service';
 import { SyncHistoryService } from '../storage/sync-history.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
+import { ToastService } from '../shared/toast.service';
 import { simplifyCoordinates } from '../strava/route-coordinate-utils';
 import type { StravaActivityResponse } from '../strava/strava-session.service';
 import { computeStreamStats } from '../shared/stream-stats';
@@ -16,6 +17,11 @@ export interface BridgeCallbacks {
   onLastSyncLabelNeedsUpdate: () => void;
 }
 
+const SYNC_URL = 'https://www.strava.com/dashboard?trailroamSync=true';
+const SYNC_MISSING_URL = 'https://www.strava.com/dashboard?trailroamSyncMissing=true';
+const STRAVA_LOGIN_URL = /^https:\/\/(www\.)?strava\.com\/(login|session)\b/;
+const RESUME_HINT = 'Run “Sync activities”, then “Sync missing routes”, to finish.';
+
 @Injectable({
   providedIn: 'root',
 })
@@ -23,15 +29,19 @@ export class ExtensionBridgeService {
   private readonly repositories = inject(TRAILROAM_REPOSITORIES);
   private readonly activityNormalizer = inject(StravaActivityNormalizer);
   private readonly stravaSessionService = inject(StravaSessionService);
-  private readonly routeNormalizer = inject(StravaRouteNormalizer);
+  private readonly routeSyncService = inject(RouteSyncService);
   private readonly syncHistoryService = inject(SyncHistoryService);
   private readonly dataRefresh = inject(DataRefreshService);
+  private readonly toastService = inject(ToastService);
 
   private runningStoreCount = { activities: 0, routes: 0, noRoutes: 0 };
   private importHistoryRecorded = false;
   private pendingHistoryTrigger: 'sync_new_activities' | 'clear_and_resync' = 'sync_new_activities';
   private storeQueue = Promise.resolve();
   private callbacks: BridgeCallbacks | null = null;
+  /** The Strava tab running the current sync, while one is running. */
+  private syncTabId: number | null = null;
+  private syncStopped = false;
 
   /** Opens a URL in a browser tab, falling back to a regular window outside the extension. */
   openExternal(url: string): void {
@@ -43,16 +53,102 @@ export class ExtensionBridgeService {
     globalThis.open?.(url, '_blank');
   }
 
+  /** Opens the Strava tab that runs a sync and follows it, so the app notices if it ends early. */
+  async startStravaSync(kind: 'activities' | 'missing_routes' = 'activities'): Promise<void> {
+    const missing = kind === 'missing_routes';
+    const url = missing ? SYNC_MISSING_URL : SYNC_URL;
+    this.resetCounters();
+    this.syncStopped = false;
+    this.dataRefresh.startSync(missing ? 'Syncing missing routes...' : 'Syncing...');
+    const chrome = (globalThis as any).chrome;
+    if (!chrome?.tabs?.create) {
+      this.openExternal(url);
+      return;
+    }
+    try {
+      const tab = await chrome.tabs.create({ url });
+      this.syncTabId = tab?.id ?? null;
+    } catch (error) {
+      console.error('Could not open Strava', error);
+      this.finishSync();
+      this.toastService.show('Could not open Strava. Try again.');
+    }
+  }
+
+  /** Stops the running sync at the user's request. Everything imported so far is kept. */
+  async stopStravaSync(): Promise<void> {
+    const tabId = this.syncTabId;
+    await this.endSyncEarly(`Sync stopped. Imported data was kept. ${RESUME_HINT}`);
+    if (tabId === null) return;
+    const tabs = (globalThis as any).chrome?.tabs;
+    try {
+      // Leave the tab alone if the user has moved on to another page in it.
+      const tab = await tabs.get(tabId);
+      if (tab?.url?.includes('trailroamSync')) await tabs.remove(tabId);
+    } catch {
+      // The tab is already closed.
+    }
+  }
+
+  private followSyncTab(tabs: any): void {
+    tabs?.onRemoved?.addListener((tabId: number) => {
+      if (tabId === this.syncTabId) {
+        void this.syncTabLost(`The Strava tab was closed before the sync finished. ${RESUME_HINT}`);
+      }
+    });
+    tabs?.onUpdated?.addListener((tabId: number, change: { url?: string }) => {
+      if (tabId === this.syncTabId && STRAVA_LOGIN_URL.test(change.url ?? '')) {
+        void this.syncTabLost('Log in to Strava, then start the sync again.');
+      }
+    });
+  }
+
+  private async syncTabLost(message: string): Promise<void> {
+    const tabId = this.syncTabId;
+    // The last batch may already be here. If storing it completes the sync, nothing was lost.
+    await this.storeQueue;
+    if (tabId !== null && this.syncTabId === tabId) await this.endSyncEarly(message);
+  }
+
+  private async endSyncEarly(message: string): Promise<void> {
+    this.syncStopped = true;
+    this.finishSync();
+    this.toastService.show(message, 8000);
+    if (this.importHistoryRecorded) return;
+    this.importHistoryRecorded = true;
+    await this.syncHistoryService.record(this.pendingHistoryTrigger, {
+      status: 'cancelled',
+      importedCount: this.runningStoreCount.activities,
+      updatedCount: 0,
+      routesSyncedCount: this.runningStoreCount.routes,
+      skippedCount: this.runningStoreCount.noRoutes,
+      failedCount: 0,
+      rateLimitedCount: 0,
+      errorMessage: message,
+    });
+  }
+
+  private finishSync(): void {
+    this.syncTabId = null;
+    this.callbacks?.onSyncDone();
+  }
+
+  /** Loads the app again from its start page. */
+  reloadApp(): void {
+    globalThis.location.href = 'index.html';
+  }
+
   init(callbacks: BridgeCallbacks): void {
     this.callbacks = callbacks;
     const c = (globalThis as any).chrome;
+    this.followSyncTab(c?.tabs);
     if (!c?.runtime?.onMessage) { return; }
     logger.info('Registering runtime message listener');
     c.runtime.onMessage.addListener((msg: any, _sender: any, sendResponse: any) => {
       logger.info('Runtime message received', msg?.type, msg?.payload ? '(has payload)' : '(no payload)');
       if (msg?.type === 'TRAILROAM_SYNC_DONE') {
         logger.info('Sync done notification received');
-        this.callbacks?.onSyncDone();
+        this.finishSync();
         return undefined;
       }
       if (msg?.type === 'TRAILROAM_GET_MISSING_ACTIVITIES') {
@@ -72,7 +168,7 @@ export class ExtensionBridgeService {
             sendResponse({ ok: true, pause });
           } catch (error) {
             console.error('Could not store Strava sync batch', error);
-            this.callbacks?.onSyncDone();
+            this.finishSync();
             sendResponse({ ok: false });
           }
         });
@@ -195,6 +291,11 @@ export class ExtensionBridgeService {
 
     if (hasFinalBatch) {
       const attempts = pause ? { synced: 0, skipped: 0, failed: 0, limited: false } : await this.retryMissingRoutes();
+      if (this.syncStopped) {
+        // Stopped while finishing. The history already says so, and this must not read as complete.
+        this.dataRefresh.emitRefresh();
+        return pause;
+      }
       if (attempts.limited) pause = 'Strava temporarily limited requests. Try “Sync missing routes” later.';
       const previous = pause ? await this.repositories.syncState.get() : undefined;
       const status = pause ? 'failed' : 'completed';
@@ -228,7 +329,7 @@ export class ExtensionBridgeService {
       this.callbacks?.onSyncSummaryNeedsUpdate();
       this.callbacks?.onLastSyncLabelNeedsUpdate();
       this.dataRefresh.emitRefresh();
-      this.callbacks?.onSyncDone();
+      this.finishSync();
       return pause;
     }
 
@@ -250,8 +351,12 @@ export class ExtensionBridgeService {
 
   private async sendMissingActivityIds(sendResponse: (response: any) => void): Promise<void> {
     const activities = await this.repositories.activities.list();
+    // Versions before 2.0.1 marked retried routes as synced without storing the full track.
+    // Fetch those again, or GPX export stays unavailable for them.
+    const withTrack = new Set(await this.repositories.routeGeometry.listIds());
     const needing = activities
-      .filter((a) => a.routeSyncStatus !== 'route_synced')
+      .filter((a) => a.provider !== 'local')
+      .filter((a) => a.routeSyncStatus !== 'route_synced' || !withTrack.has(a.id))
       .map((a) => a.providerActivityId);
     sendResponse({ activityIds: needing });
   }
@@ -262,21 +367,14 @@ export class ExtensionBridgeService {
     const needing = activities.filter((a) => a.routeSyncStatus === 'not_attempted' || a.routeSyncStatus === 'route_failed');
     if (needing.length === 0) return result;
     const CONCURRENCY = 3;
-    for (let i = 0; i < needing.length; i += CONCURRENCY) {
+    for (let i = 0; i < needing.length && !this.syncStopped; i += CONCURRENCY) {
       const batch = needing.slice(i, i + CONCURRENCY);
       await Promise.all(batch.map(async (a) => {
         const fetchResult = await this.stravaSessionService.fetchActivityRoute(Number(a.providerActivityId));
         if (fetchResult.success) {
-          const normalized = this.routeNormalizer.normalize(a.id, a.providerActivityId, fetchResult);
-          if (normalized.success) {
-            await this.repositories.activityRoutes.upsert(normalized.route);
-            await this.repositories.activities.updateRouteSyncStatus(a.id, true, 'route_synced');
-            result.synced++;
-          } else {
-            const status = normalized.errorCode === 'NO_GPS_ROUTE' ? 'no_route' as const : 'route_failed' as const;
-            await this.repositories.activities.updateRouteSyncStatus(a.id, false, status);
-            result.skipped++;
-          }
+          const { routeStored } = await this.routeSyncService.syncRoute(a.id, a.providerActivityId, fetchResult);
+          if (routeStored) result.synced++;
+          else result.skipped++;
         } else {
           if (fetchResult.errorCode === 'STRAVA_RATE_LIMITED') {
             result.limited = true;

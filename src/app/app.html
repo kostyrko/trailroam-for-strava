@@ -227,9 +227,10 @@
       <div class="sync-progress__row">
         <span class="sync-progress__spinner"></span>
         <span class="sync-progress__label">{{ syncProgressLabel() }}</span>
+        <button class="sync-progress__stop" type="button" (click)="stopSync()">Stop sync</button>
       </div>
       <span class="sync-progress__hint"
-        >Do not refresh or close this page until the process finishes.</span
+        >Keep this page and the Strava tab open until the sync finishes.</span
       >
     </section>
   }

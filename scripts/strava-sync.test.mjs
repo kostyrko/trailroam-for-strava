@@ -75,3 +75,10 @@ test('a sync can pass 3,000 activities when Strava continues serving data', asyn
   assert.equal(sync.messages.filter(m => m.isFinalBatch).length, 1);
   assert.match(sync.status.textContent, /Sync complete/);
 });
+
+test('a failed sync tells the app to stop waiting', async () => {
+  const sync = simulate(async () => { throw new Error('offline'); });
+  await sync.runSync();
+  assert.equal(sync.messages[0].type, 'TRAILROAM_SYNC_DONE');
+  assert.match(sync.status.textContent, /offline/);
+});

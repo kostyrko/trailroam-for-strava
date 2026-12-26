@@ -21,6 +21,8 @@ export interface TrailroamRepositories {
   savedPlaces: SavedPlacesRepository;
   trails: TrailsRepository;
   plannedRoutes: PlannedRoutesRepository;
+  /** Runs repository calls in one transaction: if any of them fails, nothing is changed. */
+  atomically<T>(work: () => Promise<T>): Promise<T>;
 }
 
 export function createRepositories(db: TrailroamDatabase): TrailroamRepositories {
@@ -35,5 +37,6 @@ export function createRepositories(db: TrailroamDatabase): TrailroamRepositories
     savedPlaces: new SavedPlacesRepository(db),
     trails: new TrailsRepository(db),
     plannedRoutes: new PlannedRoutesRepository(db),
+    atomically: (work) => db.transaction('rw', db.tables, work),
   };
 }

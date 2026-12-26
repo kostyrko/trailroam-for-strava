@@ -20,6 +20,11 @@ export class RouteGeometryRepository {
     return this.db.route_geometry.toArray();
   }
 
+  /** Activity ids that have a full track, without loading the tracks. */
+  async listIds(): Promise<string[]> {
+    return this.db.route_geometry.toCollection().primaryKeys();
+  }
+
   async count(): Promise<number> {
     return this.db.route_geometry.count();
   }

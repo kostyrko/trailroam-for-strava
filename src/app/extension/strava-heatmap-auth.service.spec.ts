@@ -11,7 +11,7 @@ interface MockChrome {
     get: ReturnType<typeof vi.fn>;
   };
   declarativeNetRequest: {
-    updateDynamicRules: ReturnType<typeof vi.fn>;
+    updateSessionRules: ReturnType<typeof vi.fn>;
   };
   tabs?: { create: ReturnType<typeof vi.fn> };
 }
@@ -37,8 +37,8 @@ function installMockChrome(overrides: Partial<MockChrome> = {}): InstalledMockCh
         ),
     },
     declarativeNetRequest: {
-      updateDynamicRules:
-        overrides.declarativeNetRequest?.updateDynamicRules ?? vi.fn(async () => {}),
+      updateSessionRules:
+        overrides.declarativeNetRequest?.updateSessionRules ?? vi.fn(async () => {}),
     },
     tabs: overrides.tabs ?? { create: vi.fn() },
   };
@@ -86,10 +86,10 @@ describe('StravaHeatmapAuthService', () => {
     await expect(service.ensureAuth()).resolves.toBe('not-ready');
     expect(service.authState()).toBe('not-ready');
     // On the failure path the service removes any stale rule; it must NOT add one.
-    expect(mock.declarativeNetRequest.updateDynamicRules).toHaveBeenCalledWith({
+    expect(mock.declarativeNetRequest.updateSessionRules).toHaveBeenCalledWith({
       removeRuleIds: [1],
     });
-    const call = mock.declarativeNetRequest.updateDynamicRules.mock.calls[0][0];
+    const call = mock.declarativeNetRequest.updateSessionRules.mock.calls[0][0];
     expect(call.addRules).toBeUndefined();
     mock.restore();
   });
@@ -105,8 +105,8 @@ describe('StravaHeatmapAuthService', () => {
     expect(log).not.toHaveBeenCalled();
     expect(service.authState()).toBe('ready');
 
-    expect(mock.declarativeNetRequest.updateDynamicRules).toHaveBeenCalledTimes(1);
-    const arg = mock.declarativeNetRequest.updateDynamicRules.mock.calls[0][0];
+    expect(mock.declarativeNetRequest.updateSessionRules).toHaveBeenCalledTimes(1);
+    const arg = mock.declarativeNetRequest.updateSessionRules.mock.calls[0][0];
     expect(arg.removeRuleIds).toEqual([1]);
     const rule = arg.addRules[0];
     expect(rule.id).toBe(1);
@@ -141,7 +141,7 @@ describe('StravaHeatmapAuthService', () => {
     await expect(service.ensureAuth()).resolves.toBe('not-ready');
     expect(service.authState()).toBe('not-ready');
     // On failure the service removes any prior rule rather than installing one.
-    expect(mock.declarativeNetRequest.updateDynamicRules).toHaveBeenCalledWith({
+    expect(mock.declarativeNetRequest.updateSessionRules).toHaveBeenCalledWith({
       removeRuleIds: [1],
     });
     mock.restore();
@@ -174,8 +174,8 @@ describe('StravaHeatmapAuthService', () => {
     await service.markNotReady();
 
     expect(service.authState()).toBe('not-ready');
-    // The last updateDynamicRules call removed the rule (no addRules).
-    const lastCall = mock.declarativeNetRequest.updateDynamicRules.mock.calls.at(-1)![0];
+    // The last updateSessionRules call removed the rule (no addRules).
+    const lastCall = mock.declarativeNetRequest.updateSessionRules.mock.calls.at(-1)![0];
     expect(lastCall.removeRuleIds).toEqual([1]);
     expect(lastCall.addRules).toBeUndefined();
     mock.restore();

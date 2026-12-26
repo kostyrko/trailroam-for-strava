@@ -42,11 +42,5 @@
     "https://tile.opentopomap.org/*",
     "https://tiles.versatiles.org/*",
     "https://server.arcgisonline.com/*"
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["app/*", "welcome.html"],
-      "matches": ["<all_urls>"]
-    }
   ]
 }

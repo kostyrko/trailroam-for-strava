@@ -95,8 +95,9 @@ export class StravaArchiveImportService {
         result.stopped = true;
         break;
       }
-      this.dataRefresh.syncProgressLabel.set(
-        `Importing the Strava archive: ${index + 1} of ${activities.length}`,
+      this.dataRefresh.updateSync(
+        `Importing the Strava archive (${index}/${activities.length})...`,
+        { done: index, total: activities.length },
       );
       const id = `strava:${listed.id}`;
       const current = existing.get(id);

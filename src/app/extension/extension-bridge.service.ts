@@ -4,7 +4,7 @@ import { StravaActivityNormalizer } from '../strava/strava-activity-normalizer';
 import { StravaSessionService } from '../strava/strava-session.service';
 import { RouteSyncService } from '../storage/route-sync.service';
 import { SyncHistoryService } from '../storage/sync-history.service';
-import { DataRefreshService } from '../shared/data-refresh.service';
+import { DataRefreshService, type SyncProgressCount } from '../shared/data-refresh.service';
 import { ToastService } from '../shared/toast.service';
 import { simplifyCoordinates } from '../strava/route-coordinate-utils';
 import type { StravaActivityResponse } from '../strava/strava-session.service';
@@ -43,6 +43,8 @@ export class ExtensionBridgeService {
   /** The Strava tab running the current sync, while one is running. */
   private syncTabId: number | null = null;
   private syncStopped = false;
+  /** The Strava tab of the last sync that ended here. Its late messages must not restart the banner. */
+  private endedTabId: number | null = null;
 
   /** Opens a URL in a browser tab, falling back to a regular window outside the extension. */
   openExternal(url: string): void {
@@ -60,7 +62,7 @@ export class ExtensionBridgeService {
     const url = missing ? SYNC_MISSING_URL : SYNC_URL;
     this.resetCounters();
     this.syncStopped = false;
-    this.dataRefresh.startSync(missing ? 'Syncing missing routes...' : 'Syncing...');
+    this.dataRefresh.startSync(missing ? 'Opening Strava to sync missing routes...' : 'Opening Strava...');
     const chrome = (globalThis as any).chrome;
     if (!chrome?.tabs?.create) {
       this.openExternal(url);
@@ -81,7 +83,9 @@ export class ExtensionBridgeService {
     const tabId = this.syncTabId;
     await this.endSyncEarly(`Sync stopped. Imported data was kept. ${RESUME_HINT}`);
     if (tabId === null) return;
-    const tabs = (globalThis as any).chrome?.tabs;
+    const { runtime, tabs } = (globalThis as any).chrome ?? {};
+    // Other open TrailRoam pages show this sync too. Tell them before its tab goes away.
+    void Promise.resolve(runtime?.sendMessage?.({ type: 'TRAILROAM_SYNC_DONE' })).catch(() => {});
     try {
       // Leave the tab alone if the user has moved on to another page in it.
       const tab = await tabs.get(tabId);
@@ -129,7 +133,42 @@ export class ExtensionBridgeService {
     });
   }
 
+  /** Finds a sync that was already running when this page opened, for example after a refresh. */
+  private async findRunningSync(tabs: any): Promise<void> {
+    if (!tabs?.query || !tabs.sendMessage) return;
+    const open: Array<{ id?: number; url?: string }> = await tabs.query({ url: 'https://www.strava.com/*' });
+    for (const { id, url } of open) {
+      if (id === undefined || !url?.includes('trailroamSync')) continue;
+      try {
+        this.showReportedStep(id, await tabs.sendMessage(id, { type: 'TRAILROAM_GET_SYNC_PROGRESS' }));
+      } catch {
+        // That tab is not running a sync, or it is still loading and will report by itself.
+      }
+    }
+  }
+
+  private showReportedStep(tabId: number | undefined, step: any): void {
+    const { label, done, total } = step ?? {};
+    if (typeof label === 'string') this.showTabProgress(tabId, label, total > 0 ? { done, total } : null);
+  }
+
+  /** Shows a step reported by the Strava tab, also when another TrailRoam page started the sync. */
+  private showTabProgress(tabId: number | undefined, label: string, count: SyncProgressCount | null): void {
+    if (tabId !== undefined && tabId === this.endedTabId) return;
+    if (tabId !== undefined && this.syncTabId === null) {
+      this.syncTabId = tabId;
+      this.syncStopped = false;
+    }
+    this.showProgress(label, count);
+  }
+
+  /** A stopped sync can still deliver data. It must not bring the banner back. */
+  private showProgress(label: string, count: SyncProgressCount | null = null): void {
+    if (!this.syncStopped) this.dataRefresh.updateSync(label, count);
+  }
+
   private finishSync(): void {
+    this.endedTabId = this.syncTabId ?? this.endedTabId;
     this.syncTabId = null;
     this.callbacks?.onSyncDone();
   }
@@ -158,11 +197,19 @@ export class ExtensionBridgeService {
     this.followSyncTab(c?.tabs);
     if (!c?.runtime?.onMessage) { return; }
     logger.info('Registering runtime message listener');
-    c.runtime.onMessage.addListener((msg: any, _sender: any, sendResponse: any) => {
+    c.runtime.onMessage.addListener((msg: any, sender: any, sendResponse: any) => {
       logger.info('Runtime message received', msg?.type, msg?.payload ? '(has payload)' : '(no payload)');
       if (msg?.type === 'TRAILROAM_SYNC_DONE') {
         logger.info('Sync done notification received');
+        const reason = msg.payload?.message;
+        if (typeof reason === 'string' && this.dataRefresh.syncInProgress()) {
+          this.toastService.show(`The sync stopped: ${reason}`, 8000);
+        }
         this.finishSync();
+        return undefined;
+      }
+      if (msg?.type === 'TRAILROAM_SYNC_PROGRESS') {
+        this.showReportedStep(sender?.tab?.id, msg.payload);
         return undefined;
       }
       if (msg?.type === 'TRAILROAM_GET_MISSING_ACTIVITIES') {
@@ -175,7 +222,7 @@ export class ExtensionBridgeService {
       }
       if (msg?.type === 'TRAILROAM_STORE_ACTIVITIES') {
         logger.info('Store activities received, activities:', msg.payload?.activities?.length ?? 0, 'routes:', msg.payload?.routes?.length ?? 0);
-        this.dataRefresh.syncProgressLabel.set('Storing data...');
+        this.showProgress('Saving activities in TrailRoam...');
         this.storeQueue = this.storeQueue.then(async () => {
           try {
             const pause = await this.storeImportedData(msg.payload);
@@ -190,6 +237,7 @@ export class ExtensionBridgeService {
       }
       return undefined;
     });
+    void this.findRunningSync(c.tabs);
   }
 
   resetCounters(): void {
@@ -347,9 +395,6 @@ export class ExtensionBridgeService {
       return pause;
     }
 
-    if (rawRoutes.length > 0) {
-      this.dataRefresh.syncProgressLabel.set('Storing routes...');
-    }
     return undefined;
   }
 
@@ -382,6 +427,7 @@ export class ExtensionBridgeService {
     if (needing.length === 0) return result;
     const CONCURRENCY = 3;
     for (let i = 0; i < needing.length && !this.syncStopped; i += CONCURRENCY) {
+      this.showProgress(`Retrying missing routes (${i}/${needing.length})...`, { done: i, total: needing.length });
       const batch = needing.slice(i, i + CONCURRENCY);
       await Promise.all(batch.map(async (a) => {
         const fetchResult = await this.stravaSessionService.fetchActivityRoute(Number(a.providerActivityId));

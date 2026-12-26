@@ -158,6 +158,12 @@ describe('StravaArchiveImportService', () => {
     expect((await repositories.activities.get('strava:7'))?.startDate).toMatch(/^2023-11-05T07:00:00/);
   });
 
+  it('shows how far the import is', async () => {
+    const update = vi.spyOn(TestBed.inject(DataRefreshService), 'updateSync');
+    await service.run(await archive({ 'activities.csv': [HEADER, row(1), row(2)].join('\n') }));
+    expect(update).toHaveBeenLastCalledWith('Importing the Strava archive (1/2)...', { done: 1, total: 2 });
+  });
+
   it('stops when asked and keeps what was imported', async () => {
     const put = vi.spyOn(repositories.activities, 'put');
     put.mockImplementationOnce(async (activity) => {

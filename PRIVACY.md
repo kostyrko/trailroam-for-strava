@@ -1,6 +1,6 @@
 # TrailRoam for Strava privacy policy
 
-Updated December 26, 2026 for version 2.0.0
+Updated December 26, 2026 for version 2.0.1
 
 ## What TrailRoam stores
 

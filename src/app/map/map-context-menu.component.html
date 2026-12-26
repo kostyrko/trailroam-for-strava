@@ -11,4 +11,10 @@
     <app-icon name="map-pin" [size]="16" strokeWidth="2"></app-icon>
     Save place
   </button>
+  @if (canShowVisits()) {
+    <button class="map-context-menu__action" type="button" role="menuitem" (click)="showVisits.emit()">
+      <app-icon name="clock" [size]="16" strokeWidth="2"></app-icon>
+      When was I here?
+    </button>
+  }
 </div>

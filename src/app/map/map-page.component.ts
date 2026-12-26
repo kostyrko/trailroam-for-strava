@@ -64,6 +64,9 @@ import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
 import { ActivityCardComponent } from './activity-card.component';
 import { ActivityDetailPanelComponent } from '../activities/activity-detail-panel.component';
+import { recordedRoutes } from './recorded-routes';
+import { findVisits, type VisitSearch } from './visits';
+import { VisitsCardComponent } from './visits-card.component';
 import { matchesMapSource, type MapSource } from './map-source-filter';
 import { MapActivityPanelComponent } from './map-activity-panel.component';
 import { MapNoticeBannersComponent } from './map-notice-banners.component';
@@ -117,6 +120,7 @@ const CREATOR_PANEL_DEFAULT_RIGHT = 76;
     TrailCreatorPanelComponent,
     DraggableDirective,
     IconComponent,
+    VisitsCardComponent,
   ],
   templateUrl: './map-page.component.html',
   styleUrl: './map-page.component.scss',
@@ -474,9 +478,35 @@ export class MapPage implements AfterViewInit {
     });
   });
 
+  /** Where the user has really been. The map's filters don't apply. */
+  protected readonly recordedRoutes = computed(() => recordedRoutes(this.allRoutes()));
+  /** The spot the user asked about with "When was I here?". */
+  protected readonly visitSearch = signal<VisitSearch | null>(null);
+  protected readonly visits = computed(() => {
+    const search = this.visitSearch();
+    return search ? findVisits(this.recordedRoutes(), search) : null;
+  });
+
+  protected showVisits(search: VisitSearch): void {
+    this.clearSelectedRoute();
+    this.closeDetailPanel();
+    this.clearSelectedTrail();
+    this.visitSearch.set(search);
+    this.scheduleEmphasisUpdate();
+  }
+
+  protected closeVisits(): void {
+    if (!this.visitSearch()) return;
+    this.visitSearch.set(null);
+    this.mapComponent?.clearTempMarker();
+    this.scheduleEmphasisUpdate();
+  }
+
   /** Routes supplied to the map renderer; sidebar filters remain intact while planning in isolation. */
   private readonly renderedRoutes = computed(() => {
     if (this.trailCreatorService.hideOtherRoutes()) return [];
+    const visits = this.visits();
+    if (visits) return visits;
     const editingId = this.trailCreatorService.editedActivityId();
     const routes = this.filteredRoutes();
     return editingId ? routes.filter((route) => route.activityId !== editingId) : routes;
@@ -764,6 +794,7 @@ export class MapPage implements AfterViewInit {
   }
 
   protected selectTrail(trailId: string): void {
+    this.closeVisits();
     this.selectedTrailId.set(trailId);
     this.selectedMapRoute.set(null);
     this.selectedRouteGeometry.set(null);
@@ -1097,7 +1128,7 @@ export class MapPage implements AfterViewInit {
     }
     // When the Places tab is active, clear route data from the map so only saved-place markers
     // are visible. Routes re-render automatically when switching to Activities or All.
-    if (this.leftPanelView() === 'places') {
+    if (this.leftPanelView() === 'places' && !this.visitSearch()) {
       this.routeRendererService.clearRoutes();
       return;
     }
@@ -1333,6 +1364,7 @@ export class MapPage implements AfterViewInit {
       return;
     }
     this.startingCreator = true;
+    this.closeVisits();
     try {
       const [, fetchElevation] = await Promise.all([
         this.trailDrawController.init(map),
@@ -1782,6 +1814,8 @@ export class MapPage implements AfterViewInit {
   }
 
   protected onPanelSelectRoute(route: MapRouteFeature): void {
+    // Only the visits are drawn while they are listed, so another route needs the full map back.
+    if (!this.visits()?.some((visit) => visit.activityId === route.activityId)) this.closeVisits();
     // Planned routes behave like any other route here: they open the standard activity card /
     // detail panel (Strava actions hidden, GPX export handled from their stored coordinates).
     // When a sidebar activity is selected while a trail is open (and NOT in drill-down mode),
@@ -2084,8 +2118,16 @@ export class MapPage implements AfterViewInit {
     if (this.selectedTrailId()) {
       return;
     }
-    const filtered = this.filteredRoutes();
     const selectedId = this.selectedRoute()?.activityId ?? null;
+    const visits = this.visits();
+    if (visits) {
+      // Only the visits are drawn. Fade them only to bring out a selected one.
+      if (selectedId) {
+        this.routeRendererService.setEmphasis(new Set(visits.map((r) => r.activityId)), selectedId);
+      } else this.routeRendererService.clearEmphasis();
+      return;
+    }
+    const filtered = this.filteredRoutes();
 
     if (filtered.length === this.allRoutes().length && !selectedId) {
       this.routeRendererService.clearEmphasis();

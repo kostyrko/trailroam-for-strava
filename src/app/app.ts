@@ -12,6 +12,9 @@ import { TRAILROAM_DATABASE, TRAILROAM_REPOSITORIES } from './storage/repositori
 import { DATABASE_SCHEMA_VERSION } from './storage/storage.models';
 import { logger } from './shared/logger';
 import { DataRefreshService } from './shared/data-refresh.service';
+import { BackupService } from './shared/backup.service';
+import { BackupReminderService } from './shared/backup-reminder.service';
+import { StravaArchiveImportService } from './sync/strava-archive-import.service';
 import { ExtensionBridgeService } from './extension/extension-bridge.service';
 
 @Component({
@@ -27,6 +30,10 @@ export class App {
   private readonly dialog = inject(MatDialog);
   private readonly database = inject(TRAILROAM_DATABASE);
   private readonly bridge = inject(ExtensionBridgeService);
+
+  private readonly backupService = inject(BackupService);
+  protected readonly archiveImport = inject(StravaArchiveImportService);
+  protected readonly backupReminder = inject(BackupReminderService);
 
   protected readonly syncSummary = signal<SyncSummary | null>(null);
   protected readonly syncMenuOpen = signal(false);
@@ -50,6 +57,7 @@ export class App {
     });
     this.checkForUpdate();
     this.removeLeftoverTracks();
+    this.backupReminder.start().catch((error) => logger.error('Could not load the backup reminder', error));
     globalThis.addEventListener('click', () => { this.closeSyncMenu(); this.appMenuOpen.set(false); });
   }
 
@@ -195,6 +203,10 @@ export class App {
   }
 
   protected stopSync(): void {
+    if (this.archiveImport.running()) {
+      this.archiveImport.stop();
+      return;
+    }
     void this.bridge.stopStravaSync();
   }
 
@@ -202,6 +214,14 @@ export class App {
     this.closeSyncMenu();
     this.syncSummary.set(null);
     void this.bridge.startStravaSync('missing_routes');
+  }
+
+  protected backUpNow(): void {
+    void this.backupService.download();
+  }
+
+  protected remindTomorrow(): void {
+    void this.backupReminder.remindTomorrow();
   }
 
   protected refreshExtension(): void {

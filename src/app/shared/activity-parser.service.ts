@@ -246,16 +246,16 @@ export function estimateMovingTime(totalDistanceMeters: number, sportType: strin
 export class ActivityParserService {
 
   async parseFile(file: File): Promise<ParsedActivity> {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (!ext || !['gpx', 'fit', 'tcx'].includes(ext)) {
-      throw new Error('Unsupported file type.');
-    }
+    if (!/\.(gpx|fit|tcx)$/i.test(file.name)) throw new Error('Unsupported file type.');
+    return this.parseBuffer(await file.arrayBuffer(), file.name);
+  }
 
-    const buffer = await file.arrayBuffer();
-
-    if (ext === 'gpx') return this.parseGpx(buffer, file.name);
-    if (ext === 'fit') return this.parseFit(buffer, file.name);
-    return this.parseTcx(buffer, file.name);
+  async parseBuffer(buffer: ArrayBuffer, fileName: string): Promise<ParsedActivity> {
+    const ext = fileName.split('.').pop()?.toLowerCase();
+    if (ext === 'gpx') return this.parseGpx(buffer, fileName);
+    if (ext === 'fit') return this.parseFit(buffer, fileName);
+    if (ext === 'tcx') return this.parseTcx(buffer, fileName);
+    throw new Error('Unsupported file type.');
   }
 
   async parseGpx(buffer: ArrayBuffer, fileName: string): Promise<ParsedActivity> {
@@ -510,7 +510,8 @@ export class ActivityParserService {
   async parseTcx(buffer: ArrayBuffer, fileName: string): Promise<ParsedActivity> {
     const text = new TextDecoder().decode(buffer);
     const parser = new DOMParser();
-    const xml = parser.parseFromString(text, 'text/xml');
+    // TCX files in Strava archives start with spaces, which XML doesn't allow.
+    const xml = parser.parseFromString(text.trimStart(), 'text/xml');
 
     const trackpoints = xml.querySelectorAll('Trackpoint');
     if (trackpoints.length === 0) {

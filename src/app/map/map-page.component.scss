@@ -357,6 +357,17 @@
   z-index: 200;
 }
 
+.map-visits {
+  bottom: 52px;
+  left: 14px;
+  position: absolute;
+  z-index: 110;
+}
+
+.map-page-layout--panel-open .map-visits {
+  left: 354px;
+}
+
 .map-empty-overlay {
   align-items: center;
   background: $black-trans-10;

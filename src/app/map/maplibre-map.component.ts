@@ -21,6 +21,9 @@ import { type Map as MapLibreMap, type Marker, type Popup } from 'maplibre-gl';
 import { AVAILABLE_PROVIDERS, BasemapProviderService } from './basemap-provider.service';
 import { logger } from '../shared/logger';
 import { type BasemapProviderConfig } from './basemap-provider';
+import { CoverageLayerService } from './coverage-layer.service';
+import type { CoverageShape } from './coverage-grid';
+import type { VisitSearch } from './visits';
 import { type MapRouteFeature } from './mock-routes';
 import type { RouteBounds, SavedPlaceRecord } from '../storage/storage.models';
 import { MapLibreService } from './maplibre.service';
@@ -37,6 +40,12 @@ import { MapSearchPanelComponent, type SearchSelectedPayload } from './map-searc
 import type { GeocodeResult } from './geocoding.service';
 import { SavedPlaceDetailsCardComponent } from './saved-place-details-card.component';
 import { MapContextMenuComponent } from './map-context-menu.component';
+
+/** Distance from a saved place that still counts as having been there. */
+const PLACE_VISIT_RADIUS_METERS = 100;
+/** The same for a spot clicked on the map. Zoomed out, a click is less exact and reaches further. */
+const MIN_VISIT_RADIUS_METERS = 50;
+const VISIT_RADIUS_PIXELS = 12;
 
 /** Pin color for saved-place markers — distinct from activity route colors. */
 const SAVED_PLACE_MARKER_COLOR = '#1f6f50';
@@ -127,6 +136,13 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     latitude: number;
   }>();
 
+  /** Emits when the user asks which activities passed a spot or a saved place. */
+  @Output()
+  readonly visitsRequested = new EventEmitter<VisitSearch>();
+
+  /** Activities that count as having been somewhere, whatever filters are set. */
+  readonly coverageRoutes = input<MapRouteFeature[]>([]);
+
   /** Drives the search panel's "Saved" badge: true when the selected result is already saved. */
   readonly selectedResultSaved = signal(false);
 
@@ -144,6 +160,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   private readonly routeRendererService = inject(RouteRendererService);
   private readonly stravaHeatmapService = inject(StravaHeatmapService);
   private readonly stravaHeatmapAuthService = inject(StravaHeatmapAuthService);
+  private readonly coverageLayerService = inject(CoverageLayerService);
   private readonly appRef = inject(ApplicationRef);
   private readonly environmentInjector = inject(EnvironmentInjector);
   private isHeatmapMode = false;
@@ -172,7 +189,19 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   /** Temporary marker shown while the save-place dialog is open. */
   private tempContextMarker: Marker | null = null;
 
+  protected readonly COVERAGE_OPTIONS: { shape: CoverageShape | null; label: string; icon: string }[] = [
+    { shape: null, label: 'None', icon: 'layers' },
+    { shape: 'hexagons', label: 'Cover unvisited hexagons', icon: 'hexagon' },
+    { shape: 'squares', label: 'Explorer tiles (squares)', icon: 'map' },
+  ];
+  protected readonly coverageShape = signal<CoverageShape | null>(null);
+  protected readonly coverageMenuOpen = signal(false);
+  protected readonly coverageSummary = this.coverageLayerService.summary;
+
   constructor() {
+    effect(() => {
+      this.coverageLayerService.show(this.coverageShape(), this.coverageRoutes());
+    });
     // Reconcile saved-place markers whenever the places list or the visibility flag changes. The
     // map may not be ready yet on the first run; in that case reconciliation retries until ready.
     // `reconcileSavedPlaceMarkers` always reads the *current* inputs at execution time, so a
@@ -215,6 +244,25 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   /** Exposes the auth-service signal to the template (the service itself is private). */
   protected readonly stravaAuthState = this.stravaHeatmapAuthService.authState;
 
+  protected toggleCoverageMenu(): void {
+    this.coverageMenuOpen.update((open) => !open);
+    if (this.coverageMenuOpen()) {
+      setTimeout(() => document.addEventListener('click', this.closeCoverageMenu));
+    } else {
+      document.removeEventListener('click', this.closeCoverageMenu);
+    }
+  }
+
+  private readonly closeCoverageMenu = (): void => {
+    this.coverageMenuOpen.set(false);
+    document.removeEventListener('click', this.closeCoverageMenu);
+  };
+
+  protected selectCoverage(shape: CoverageShape | null): void {
+    this.coverageShape.set(shape);
+    this.closeCoverageMenu();
+  }
+
   protected toggleLayerMenu(): void {
     this.layerMenuOpen.update((v) => !v);
     if (this.layerMenuOpen()) {
@@ -244,6 +292,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
       this.stravaHeatmapService.init(map);
       this.drainPendingTasks('selectLayer');
       this.rerenderRoutes();
+      this.coverageLayerService.draw();
       // Re-create the Strava heatmap overlay (setStyle wipes all sources/layers).
       // The overlay stays hidden unless previously visible; ensureOverlay restores state.
       this.stravaHeatmapService.ensureOverlay();
@@ -392,6 +441,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     map.on('style.load', () => this.styleReady.set(true));
     this.routeRendererService.init(map);
     this.stravaHeatmapService.init(map);
+    this.coverageLayerService.init(map);
 
     map.once('load', () => this.addMapControls());
 
@@ -578,6 +628,23 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     this.savePlaceFromContextMenu.emit({
       longitude: coords[0],
       latitude: coords[1],
+    });
+  }
+
+  /** Called when the user asks "When was I here?" from the right-click context menu. */
+  protected onContextMenuShowVisits(): void {
+    const coords = this.pendingContextCoords;
+    const map = this.mapInstance;
+    if (!coords || !map) return;
+    this.closeContextMenu();
+    this.clearTempMarker();
+    void this.placeTempMarker(coords);
+    const metersPerPixel =
+      (40_075_017 * Math.cos((coords[1] * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+    this.visitsRequested.emit({
+      longitude: coords[0],
+      latitude: coords[1],
+      radiusMeters: Math.max(MIN_VISIT_RADIUS_METERS, VISIT_RADIUS_PIXELS * metersPerPixel),
     });
   }
 
@@ -824,6 +891,17 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     componentRef.instance.remove.subscribe((p: SavedPlaceRecord) => {
       this.ngZone.run(() => this.removePlaceRequested.emit(p));
     });
+    componentRef.instance.showVisits.subscribe((p: SavedPlaceRecord) => {
+      this.ngZone.run(() => {
+        this.clearTempMarker();
+        this.visitsRequested.emit({
+          longitude: p.longitude,
+          latitude: p.latitude,
+          radiusMeters: PLACE_VISIT_RADIUS_METERS,
+          placeName: p.name,
+        });
+      });
+    });
     componentRef.instance.close.subscribe(() => {
       this.pinnedPlaceId.set(null);
       const marker = this.savedPlaceMarkers.get(place.id);
@@ -865,6 +943,9 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     }
     this.savedPlaceMarkers.clear();
     this.mapInstance = null;
+    this.coverageLayerService.show(null, []);
+    this.coverageLayerService.detach();
+    document.removeEventListener('click', this.closeCoverageMenu);
     document.removeEventListener('click', this.closeLayerMenu);
     document.removeEventListener('click', this.closeSearchPanel);
     document.removeEventListener('click', this.closeStravaMenu);
@@ -1004,6 +1085,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
       this.layerMenuOpen.set(false);
       this.searchPanelVisible.set(false);
       this.stravaMenuOpen.set(false);
+      this.closeCoverageMenu();
       this.closeContextMenu();
       document.removeEventListener('click', this.closeLayerMenu);
       document.removeEventListener('click', this.closeStravaMenu);

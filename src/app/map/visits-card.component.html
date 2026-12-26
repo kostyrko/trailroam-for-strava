@@ -1,0 +1,33 @@
+<section class="visits-card" aria-labelledby="visits-title">
+  <header class="visits-card__header">
+    <h2 id="visits-title" class="visits-card__title">{{ search().placeName ?? 'When was I here?' }}</h2>
+    <button class="visits-card__close" type="button" aria-label="Close visits" (click)="close.emit()">
+      <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+    </button>
+  </header>
+  @if (visits().length === 0) {
+    <p class="visits-card__summary" role="status">
+      None of your recorded activities passed within {{ radius() }} of this spot.
+    </p>
+  } @else {
+    <p class="visits-card__summary" role="status">{{ summary() }}</p>
+    <ul class="visits-card__list">
+      @for (visit of visits(); track visit.activityId) {
+        <li>
+          <button
+            class="visits-card__item"
+            type="button"
+            [class.visits-card__item--selected]="visit.activityId === selectedActivityId()"
+            [attr.aria-pressed]="visit.activityId === selectedActivityId()"
+            (click)="selectVisit.emit(visit)"
+          >
+            <span aria-hidden="true">{{ sportEmoji(visit.activity.sportType) }}</span>
+            <span class="visits-card__name">{{ visit.activity.name }}</span>
+            <span class="visits-card__meta">{{ formatDate(visit.activity.startDate) }} · {{ formatDistance(visit.activity.distanceMeters) }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+    <p class="visits-card__note">Within {{ radius() }}. Date and sport filters don’t apply here.</p>
+  }
+</section>

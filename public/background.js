@@ -3,7 +3,17 @@ function log(msg, data) {
   if (DEBUG) console.log('[Trailroam:bg]', msg, data !== undefined ? data : '');
 }
 
+// Older versions saved the Strava heatmap cookies in this dynamic rule, which stays on
+// disk. The app now uses a session rule, so remove the saved one on install or update.
+var LEGACY_HEATMAP_RULE_ID = 1;
+
 chrome.runtime.onInstalled.addListener(function (details) {
+  chrome.declarativeNetRequest
+    .updateDynamicRules({ removeRuleIds: [LEGACY_HEATMAP_RULE_ID] })
+    .catch(function (error) {
+      console.error('Could not remove the saved heatmap rule', error);
+    });
+
   if (details.reason === 'install') {
     chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
   }

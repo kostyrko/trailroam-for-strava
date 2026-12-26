@@ -184,6 +184,7 @@ describe('LocalDataService', () => {
           clear: plannedRoutesClear,
           put: plannedRoutesPut,
         },
+        atomically: (work: () => Promise<unknown>) => work(),
       } as unknown as TrailroamRepositories;
 
       TestBed.configureTestingModule({
@@ -300,6 +301,7 @@ describe('LocalDataService', () => {
         savedPlaces: repo(),
         trails: repo(),
         plannedRoutes: repo(),
+        atomically: (work: () => Promise<unknown>) => work(),
       } as unknown as TrailroamRepositories;
       TestBed.configureTestingModule({
         providers: [

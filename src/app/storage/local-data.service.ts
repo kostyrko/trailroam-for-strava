@@ -217,6 +217,41 @@ export class LocalDataService {
     ]);
   }
 
+  /** Clears activities, routes and GPS tracks before a full re-sync. Keeps the sync history. */
+  async clearForResync(): Promise<void> {
+    await this.repositories.atomically(() =>
+      Promise.all([
+        this.repositories.activities.clear(),
+        this.repositories.activityRoutes.clear(),
+        this.repositories.routeGeometry.clear(),
+        this.repositories.syncState.clear(),
+      ]),
+    );
+  }
+
+  /** Deletes everything TrailRoam stores in this browser, including settings and preferences. */
+  async deleteAllData(): Promise<void> {
+    await this.repositories.atomically(() =>
+      Promise.all([this.clearLibrary(), this.repositories.syncHistory.clear()]),
+    );
+    // The extension has its own origin, so this holds only TrailRoam's preferences and searches.
+    localStorage.clear();
+  }
+
+  private async clearLibrary(): Promise<void> {
+    await Promise.all([
+      this.repositories.settings.clear(),
+      this.repositories.accessState.clear(),
+      this.repositories.syncState.clear(),
+      this.repositories.activities.clear(),
+      this.repositories.activityRoutes.clear(),
+      this.repositories.routeGeometry.clear(),
+      this.repositories.savedPlaces.clear(),
+      this.repositories.trails.clear(),
+      this.repositories.plannedRoutes.clear(),
+    ]);
+  }
+
   validateBackup(data: unknown): TrailroamBackupFile {
     if (!isObject(data)) {
       throw new Error('Invalid backup file: not an object.');
@@ -255,81 +290,105 @@ export class LocalDataService {
     return records.filter(validator);
   }
 
-  async restore(backup: TrailroamBackupFile): Promise<RestoreResult> {
+  /** Counts what a restore would import, so the user can decide before anything is replaced. */
+  previewRestore(backup: TrailroamBackupFile): { activities: number; unreadable: number } {
+    const records = this.readRecords(backup);
+    const readable = Object.values(records).reduce((sum, list) => sum + list.length, 0);
+    const total = (Object.keys(records) as (keyof typeof records)[]).reduce(
+      (sum, key) => sum + (backup[key]?.length ?? 0),
+      0,
+    );
+    return { activities: records.activities.length, unreadable: total - readable };
+  }
+
+  /** Selects the readable records. Throws when the backup has activities but none can be read. */
+  private readRecords(backup: TrailroamBackupFile) {
     this.validateBackup(backup);
 
-    await Promise.all([
-      this.repositories.settings.clear(),
-      this.repositories.accessState.clear(),
-      this.repositories.syncState.clear(),
-      this.repositories.activities.clear(),
-      this.repositories.activityRoutes.clear(),
-      this.repositories.routeGeometry.clear(),
-      this.repositories.savedPlaces.clear(),
-      this.repositories.trails.clear(),
-      this.repositories.plannedRoutes.clear(),
-    ]);
-
-    const validSettings = this.filterValidRecords(backup.settings, validateSettingsRecord);
-    const validAccessState = this.filterValidRecords(backup.accessState, validateAccessStateRecord);
-    const validSyncState = this.filterValidRecords(backup.syncState, validateSyncStateRecord);
-    const validActivities = this.filterValidRecords(backup.activities, validateActivityRecord);
-    const validActivityRoutes = this.filterValidRecords(
+    const settings = this.filterValidRecords(backup.settings, validateSettingsRecord);
+    const accessState = this.filterValidRecords(backup.accessState, validateAccessStateRecord);
+    const syncState = this.filterValidRecords(backup.syncState, validateSyncStateRecord);
+    const activities = this.filterValidRecords(backup.activities, validateActivityRecord);
+    const activityRoutes = this.filterValidRecords(
       backup.activityRoutes,
       validateActivityRouteRecord,
     );
-    const validRouteGeometry = backup.routeGeometry
+    const routeGeometry = backup.routeGeometry
       ? this.filterValidRecords(backup.routeGeometry, validateRouteGeometryRecord)
       : [];
-    const validSavedPlaces = backup.savedPlaces
+    const savedPlaces = backup.savedPlaces
       ? this.filterValidRecords(backup.savedPlaces, validateSavedPlaceRecord)
       : [];
-    const validTrails = backup.trails
+    const trails = backup.trails
       ? this.filterValidRecords(backup.trails, validateTrailRecord)
       : [];
-    const validPlannedRoutes = backup.plannedRoutes
+    const plannedRoutes = backup.plannedRoutes
       ? this.filterValidRecords(backup.plannedRoutes, validatePlannedRouteRecord)
       : [];
 
-    const settingsCount = await Promise.all(
-      validSettings.map((s) => this.repositories.settings.put(s)),
-    ).then((r) => r.length);
-    const accessStateCount = await Promise.all(
-      validAccessState.map((a) => this.repositories.accessState.put(a)),
-    ).then((r) => r.length);
-    const syncStateCount = await Promise.all(
-      validSyncState.map((s) => this.repositories.syncState.put(s)),
-    ).then((r) => r.length);
-    const activitiesCount = await Promise.all(
-      validActivities.map((a) => this.repositories.activities.put(a)),
-    ).then((r) => r.length);
-    const activityRoutesCount = await Promise.all(
-      validActivityRoutes.map((r) => this.repositories.activityRoutes.put(r)),
-    ).then((r) => r.length);
-    const routeGeometryCount = await Promise.all(
-      validRouteGeometry.map((g) => this.repositories.routeGeometry.put(g)),
-    ).then((r) => r.length);
-    const savedPlacesCount = await Promise.all(
-      validSavedPlaces.map((p) => this.repositories.savedPlaces.put(p)),
-    ).then((r) => r.length);
-    const trailsCount = await Promise.all(
-      validTrails.map((t) => this.repositories.trails.put(t)),
-    ).then((r) => r.length);
-    const plannedRoutesCount = await Promise.all(
-      validPlannedRoutes.map((p) => this.repositories.plannedRoutes.put(p)),
-    ).then((r) => r.length);
-
+    if (backup.activities.length > 0 && activities.length === 0) {
+      throw new Error('Invalid backup file: none of its activities could be read.');
+    }
     return {
-      settingsCount,
-      accessStateCount,
-      syncStateCount,
-      activitiesCount,
-      activityRoutesCount,
-      routeGeometryCount,
-      savedPlacesCount,
-      trailsCount,
-      plannedRoutesCount,
+      settings,
+      accessState,
+      syncState,
+      activities,
+      activityRoutes,
+      routeGeometry,
+      savedPlaces,
+      trails,
+      plannedRoutes,
     };
+  }
+
+  /** Replaces the library with the backup. If anything fails, the current library is kept. */
+  async restore(backup: TrailroamBackupFile): Promise<RestoreResult> {
+    const records = this.readRecords(backup);
+
+    return this.repositories.atomically(async () => {
+      await this.clearLibrary();
+
+      const settingsCount = await Promise.all(
+        records.settings.map((s) => this.repositories.settings.put(s)),
+      ).then((r) => r.length);
+      const accessStateCount = await Promise.all(
+        records.accessState.map((a) => this.repositories.accessState.put(a)),
+      ).then((r) => r.length);
+      const syncStateCount = await Promise.all(
+        records.syncState.map((s) => this.repositories.syncState.put(s)),
+      ).then((r) => r.length);
+      const activitiesCount = await Promise.all(
+        records.activities.map((a) => this.repositories.activities.put(a)),
+      ).then((r) => r.length);
+      const activityRoutesCount = await Promise.all(
+        records.activityRoutes.map((r) => this.repositories.activityRoutes.put(r)),
+      ).then((r) => r.length);
+      const routeGeometryCount = await Promise.all(
+        records.routeGeometry.map((g) => this.repositories.routeGeometry.put(g)),
+      ).then((r) => r.length);
+      const savedPlacesCount = await Promise.all(
+        records.savedPlaces.map((p) => this.repositories.savedPlaces.put(p)),
+      ).then((r) => r.length);
+      const trailsCount = await Promise.all(
+        records.trails.map((t) => this.repositories.trails.put(t)),
+      ).then((r) => r.length);
+      const plannedRoutesCount = await Promise.all(
+        records.plannedRoutes.map((p) => this.repositories.plannedRoutes.put(p)),
+      ).then((r) => r.length);
+
+      return {
+        settingsCount,
+        accessStateCount,
+        syncStateCount,
+        activitiesCount,
+        activityRoutesCount,
+        routeGeometryCount,
+        savedPlacesCount,
+        trailsCount,
+        plannedRoutesCount,
+      };
+    });
   }
 
   async backup(): Promise<TrailroamBackupFile> {

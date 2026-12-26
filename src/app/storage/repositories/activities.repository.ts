@@ -75,6 +75,31 @@ export class ActivitiesRepository {
     await this.db.activities.delete(id);
   }
 
+  /** Deletes activities together with their map routes and full GPS tracks, all or nothing. */
+  async deleteWithTracks(ids: string[]): Promise<void> {
+    const { activities, activity_routes, route_geometry } = this.db;
+    await this.db.transaction('rw', activities, activity_routes, route_geometry, async () => {
+      await activities.bulkDelete(ids);
+      await activity_routes.bulkDelete(ids);
+      await route_geometry.bulkDelete(ids);
+    });
+  }
+
+  /**
+   * Deletes routes and GPS tracks whose activity no longer exists. Versions before 2.0.1 left
+   * tracks behind when an activity was deleted.
+   */
+  async deleteOrphanedTracks(): Promise<void> {
+    const { activities, activity_routes, route_geometry } = this.db;
+    await this.db.transaction('rw', activities, activity_routes, route_geometry, async () => {
+      const kept = new Set(await activities.toCollection().primaryKeys());
+      for (const table of [activity_routes, route_geometry]) {
+        const ids = await table.toCollection().primaryKeys();
+        await table.bulkDelete(ids.filter((id) => !kept.has(id)));
+      }
+    });
+  }
+
   async list(): Promise<ActivityRecord[]> {
     return this.db.activities.orderBy('startDate').reverse().toArray();
   }

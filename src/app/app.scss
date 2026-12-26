@@ -219,7 +219,11 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 24px;
+  // Stays in view on long pages such as Settings.
+  position: sticky;
   text-align: center;
+  top: 0;
+  z-index: 20;
 }
 
 .sync-progress__spinner {
@@ -239,10 +243,28 @@
   font-weight: 600;
 }
 
+.sync-progress__stop {
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  min-height: 28px;
+  padding: 2px 10px;
+}
+
 .sync-progress__hint {
   color: $warning-amber-text;
   font-size: 0.75rem;
   font-weight: 500;
+}
+
+.sync-progress__bar {
+  accent-color: $warning-text;
+  height: 6px;
+  max-width: 320px;
+  width: 100%;
 }
 
 // ── Sync summary ──────────────────────────────────────────────────

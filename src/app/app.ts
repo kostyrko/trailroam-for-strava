@@ -6,13 +6,11 @@ import { environment } from '../environments/environment';
 import { IconComponent } from './shared/icon.component';
 import { ConfirmService } from './shared/confirm.service';
 import { ToastComponent } from './shared/toast.component';
-import { ToastService } from './shared/toast.service';
 import { SyncSummaryService, type SyncSummary } from './storage/sync-summary.service';
-import { SyncHistoryService, type SyncTrigger } from './storage/sync-history.service';
 import { LocalDataService } from './storage/local-data.service';
 import { TRAILROAM_DATABASE, TRAILROAM_REPOSITORIES } from './storage/repositories/repositories.token';
 import { DATABASE_SCHEMA_VERSION } from './storage/storage.models';
-import { SyncEngineService, type SyncNewResult } from './sync/sync-engine.service';
+import { logger } from './shared/logger';
 import { DataRefreshService } from './shared/data-refresh.service';
 import { ExtensionBridgeService } from './extension/extension-bridge.service';
 
@@ -24,13 +22,8 @@ import { ExtensionBridgeService } from './extension/extension-bridge.service';
 })
 export class App {
   private readonly syncSummaryService = inject(SyncSummaryService);
-  private readonly localDataService = inject(LocalDataService);
   private readonly repositories = inject(TRAILROAM_REPOSITORIES);
-  private readonly syncEngine = inject(SyncEngineService);
-  private readonly confirmService = inject(ConfirmService);
-  private readonly toastService = inject(ToastService);
   private readonly dataRefresh = inject(DataRefreshService);
-  private readonly syncHistoryService = inject(SyncHistoryService);
   private readonly dialog = inject(MatDialog);
   private readonly database = inject(TRAILROAM_DATABASE);
   private readonly bridge = inject(ExtensionBridgeService);
@@ -40,6 +33,8 @@ export class App {
   protected readonly lastSyncLabel = signal<string | null>(null);
   protected readonly syncInProgress = computed(() => this.dataRefresh.syncInProgress());
   protected readonly syncProgressLabel = computed(() => this.dataRefresh.syncProgressLabel());
+  protected readonly syncProgressCount = this.dataRefresh.syncProgressCount.asReadonly();
+  protected readonly syncStalled = this.dataRefresh.syncStalled.asReadonly();
   protected readonly buildDate: string =
     document.documentElement.getAttribute('data-build') ?? 'dev';
   protected readonly appMenuOpen = signal(false);
@@ -54,6 +49,7 @@ export class App {
       onLastSyncLabelNeedsUpdate: () => this.loadLastSyncLabel(),
     });
     this.checkForUpdate();
+    this.removeLeftoverTracks();
     globalThis.addEventListener('click', () => { this.closeSyncMenu(); this.appMenuOpen.set(false); });
   }
 
@@ -90,6 +86,15 @@ export class App {
     }
   }
 
+  /** Versions before 2.0.1 kept the GPS track of deleted activities. */
+  private async removeLeftoverTracks(): Promise<void> {
+    try {
+      await this.repositories.activities.deleteOrphanedTracks();
+    } catch (error) {
+      logger.error('Could not remove leftover GPS tracks', error);
+    }
+  }
+
   private async loadLastSyncLabel(): Promise<void> {
     try {
       const syncState = await this.repositories.syncState.get();
@@ -122,11 +127,6 @@ export class App {
 
   private completeSync(): void {
     this.dataRefresh.completeSync();
-  }
-
-  private resetCounters(): void {
-    this.bridge.resetCounters();
-    this.syncSummary.set(null);
   }
 
   protected toggleSyncMenu(): void {
@@ -188,137 +188,24 @@ export class App {
     await this.repositories.settings.put(settings);
   }
 
-  private async showSyncResult(result: SyncNewResult): Promise<void> {
-    await this.syncSummaryService.updateFromResult(result);
-    const summary = await this.syncSummaryService.getSummary();
-    this.syncSummary.set(summary);
-  }
-
   protected syncNewActivities(): void {
     this.closeSyncMenu();
-    this.resetCounters();
-    this.dataRefresh.startSync('Syncing...');
-    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+    this.syncSummary.set(null);
+    void this.bridge.startStravaSync();
+  }
+
+  protected stopSync(): void {
+    void this.bridge.stopStravaSync();
   }
 
   protected syncMissingRoutes(): void {
     this.closeSyncMenu();
     this.syncSummary.set(null);
-    this.resetCounters();
-    this.dataRefresh.startSync('Syncing missing routes...');
-    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSyncMissing=true');
-  }
-
-  protected async clearAndResync(): Promise<void> {
-    this.closeSyncMenu();
-    const confirmed = await this.confirmService.confirm({
-      title: 'Clear and re-sync',
-      message: 'This will delete locally synced activities and route data, then import them again from Strava. Your settings will be kept.',
-      confirmLabel: 'Clear and re-sync',
-      danger: true,
-    });
-    if (!confirmed) { return; }
-    this.dataRefresh.startSync('Clearing synced data...');
-    await Promise.all([
-      this.repositories.activities.clear(),
-      this.repositories.activityRoutes.clear(),
-      this.repositories.routeGeometry.clear(),
-      this.repositories.syncState.clear(),
-    ]);
-    this.resetCounters();
-    this.bridge.setPendingHistoryTrigger('clear_and_resync');
-    this.dataRefresh.syncProgressLabel.set('Syncing...');
-    const c = (globalThis as any).chrome;
-    if (c?.tabs?.create) {
-      c.tabs.create({ url: 'https://www.strava.com/dashboard?trailroamSync=true' });
-    }
-  }
-
-  protected async clearSyncedLocalData(): Promise<void> {
-    this.closeSyncMenu();
-    const confirmed = await this.confirmService.confirm({
-      title: 'Clear synced local data',
-      message: 'This will delete imported activities and routes from this browser. It will not delete anything from Strava.',
-      confirmLabel: 'Clear data',
-      danger: true,
-    });
-    if (!confirmed) { return; }
-    await this.localDataService.clearSyncedLocalData();
-    await this.syncHistoryService.record('clear_synced_local_data', {
-      importedCount: 0,
-      updatedCount: 0,
-      routesSyncedCount: 0,
-      skippedCount: 0,
-      failedCount: 0,
-      rateLimitedCount: 0,
-      status: 'completed',
-    });
-  }
-
-  protected async backupLocalData(): Promise<void> {
-    this.closeSyncMenu();
-    const backup = await this.localDataService.backup();
-    const json = JSON.stringify(backup, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `trailroam-backup-${backup.exportedAt.slice(0, 19).replace(/[T:]/g, '-')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    this.toastService.show(`Backup: ${backup.settings.length} settings, ${backup.accessState.length} access state, ${backup.syncState.length} sync state, ${backup.activities.length} activities, ${backup.activityRoutes.length} routes.`);
-    await this.syncHistoryService.record('backup_local_data', {
-      importedCount: 0, updatedCount: 0, routesSyncedCount: 0, skippedCount: 0, failedCount: 0, rateLimitedCount: 0, status: 'completed',
-    });
-  }
-
-  protected async restoreLocalData(): Promise<void> {
-    this.closeSyncMenu();
-    const file = await this.pickBackupFile();
-    if (!file) { return; }
-    const json = await file.text();
-    let backup: unknown;
-    try {
-      backup = JSON.parse(json);
-    } catch {
-      this.toastService.show('Invalid backup file: could not parse JSON.');
-      return;
-    }
-    try {
-      this.localDataService.validateBackup(backup);
-    } catch (err) {
-      this.toastService.show(err instanceof Error ? err.message : 'Invalid backup file.');
-      return;
-    }
-    const confirmed = await this.confirmService.confirm({
-      title: 'Restore backup',
-      message: 'This will replace all current local data with the backup. Are you sure?',
-      confirmLabel: 'Restore backup',
-      danger: true,
-    });
-    if (!confirmed) { return; }
-    const result = await this.localDataService.restore(backup as any);
-    this.toastService.show(`Restored: ${result.settingsCount} settings, ${result.accessStateCount} access state, ${result.syncStateCount} sync state, ${result.activitiesCount} activities, ${result.activityRoutesCount} routes.`);
-    await this.syncHistoryService.record('restore_local_data', {
-      importedCount: 0, updatedCount: 0, routesSyncedCount: 0, skippedCount: 0, failedCount: 0, rateLimitedCount: 0, status: 'completed',
-    });
-  }
-
-  private pickBackupFile(): Promise<File | null> {
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.json,application/json';
-      input.onchange = () => {
-        const file = input.files?.[0] ?? null;
-        resolve(file);
-      };
-      input.click();
-    });
+    void this.bridge.startStravaSync('missing_routes');
   }
 
   protected refreshExtension(): void {
-    window.location.href = 'index.html';
+    this.bridge.reloadApp();
   }
 
   private async loadSyncSummary(): Promise<void> {
@@ -478,7 +365,7 @@ export class AboutDialog {
 })
 export class ReleaseDialog {
   private readonly confirm = inject(ConfirmService);
-  readonly repositories = inject(TRAILROAM_REPOSITORIES);
+  private readonly localDataService = inject(LocalDataService);
   private readonly dialogRef = inject<MatDialogRef<ReleaseDialog>>(MatDialogRef);
   private readonly bridge = inject(ExtensionBridgeService);
 
@@ -496,15 +383,10 @@ export class ReleaseDialog {
       danger: true,
     })) return;
 
-    await Promise.all([
-      this.repositories.activities.clear(),
-      this.repositories.activityRoutes.clear(),
-      this.repositories.routeGeometry.clear(),
-      this.repositories.syncState.clear(),
-    ]);
+    await this.localDataService.clearForResync();
     this.dialogRef.close();
     await new Promise((r) => setTimeout(r, 200));
-    this.bridge.openExternal('https://www.strava.com/dashboard?trailroamSync=true');
+    void this.bridge.startStravaSync();
   }
 
   protected dismiss(): void {

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "TrailRoam for Strava",
   "description": "Import Strava activities locally and view routes in a full-page extension app.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "icons": {
     "16": "app/assets/trailroam-logo-16.png",
     "32": "app/assets/trailroam-logo-32.png",
@@ -31,7 +31,7 @@
       "run_at": "document_idle"
     }
   ],
-  "permissions": ["cookies", "declarativeNetRequest"],
+  "permissions": ["cookies", "declarativeNetRequest", "unlimitedStorage"],
   "host_permissions": [
     "https://www.strava.com/*",
     "https://strava.com/*",
@@ -42,11 +42,5 @@
     "https://tile.opentopomap.org/*",
     "https://tiles.versatiles.org/*",
     "https://server.arcgisonline.com/*"
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["app/*", "welcome.html"],
-      "matches": ["<all_urls>"]
-    }
   ]
 }

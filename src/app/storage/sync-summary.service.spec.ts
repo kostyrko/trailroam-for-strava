@@ -29,6 +29,7 @@ function createMockRepositories(
     routeGeometry: { put: vi.fn(), get: vi.fn(), clear: vi.fn() } as any,
     savedPlaces: { put: vi.fn(), get: vi.fn(), list: vi.fn(), clear: vi.fn() } as any,
     trails: { put: vi.fn(), get: vi.fn(), list: vi.fn(), clear: vi.fn() } as any,
+    atomically: (work) => work(),
     plannedRoutes: {
       put: vi.fn(),
       get: vi.fn(),

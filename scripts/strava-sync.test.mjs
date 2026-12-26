@@ -7,19 +7,27 @@ const script = readFileSync(new URL('../public/content-script.js', import.meta.u
 
 function simulate(fetch, metadata = {}) {
   const messages = [];
+  const progress = [];
   const status = {};
+  let listener;
   const context = {
     URLSearchParams, fetch,
     window: { location: { search: '' } },
     document: { getElementById: () => status },
-    chrome: { runtime: { sendMessage(message, callback) {
+    chrome: { runtime: { onMessage: { addListener(added) { listener = added; } }, sendMessage(message, callback) {
       if (callback) return callback(metadata);
+      if (message.type === 'TRAILROAM_SYNC_PROGRESS') { progress.push(message.payload); return Promise.resolve(); }
       messages.push(message);
       return Promise.resolve({ ok: true });
     } } },
   };
   runInNewContext(script, context);
-  return { messages, status, ...context };
+  const currentStep = () => {
+    let answer;
+    listener({ type: 'TRAILROAM_GET_SYNC_PROGRESS' }, {}, (value) => { answer = value; });
+    return answer;
+  };
+  return { messages, progress, status, currentStep, ...context };
 }
 
 test('a list limit preserves the fetched page and postpones route requests', async () => {
@@ -74,4 +82,42 @@ test('a sync can pass 3,000 activities when Strava continues serving data', asyn
   assert.equal(sync.messages.flatMap(m => m.routes).length, 3001);
   assert.equal(sync.messages.filter(m => m.isFinalBatch).length, 1);
   assert.match(sync.status.textContent, /Sync complete/);
+});
+
+test('a failed sync tells the app to stop waiting', async () => {
+  const sync = simulate(async () => { throw new Error('offline'); });
+  await sync.runSync();
+  assert.equal(sync.messages[0].type, 'TRAILROAM_SYNC_DONE');
+  assert.match(sync.messages[0].payload.message, /offline/);
+  assert.match(sync.status.textContent, /offline/);
+});
+
+test('each stage is reported to the app with counts', async () => {
+  const sync = simulate(async url => {
+    if (!url.includes('training_activities')) return Response.json({});
+    const page = Number(new URL(url, 'https://www.strava.com').searchParams.get('page'));
+    return Response.json({ models: Array.from({ length: 5 }, (_, i) => ({ id: page * 5 + i })), total: 10 });
+  });
+  await sync.runSync();
+  const labels = sync.progress.map(p => p.label);
+  assert.match(labels[0], /Fetching your activities/);
+  assert.ok(labels.includes('Checking Strava activities (5/10)...'));
+  const routes = sync.progress.filter(p => p.label.startsWith('Downloading routes'));
+  assert.deepEqual(routes.map(p => p.done), [0, 3, 6, 9]);
+  assert.ok(routes.every(p => p.total === 10));
+  // The app would show its banner again if the end of the sync were reported as progress.
+  assert.ok(!labels.some(l => /complete/.test(l)));
+});
+
+test('a page opened during the sync can ask for the running step', async () => {
+  const steps = [];
+  const sync = simulate(async url => {
+    if (url.includes('training_activities')) return Response.json({ models: [{ id: 1 }], total: 1 });
+    steps.push(sync.currentStep());
+    return Response.json({});
+  });
+  assert.equal(sync.currentStep(), null);
+  await sync.runSync();
+  assert.deepEqual({ ...steps[0] }, { label: 'Downloading routes (0/1)...', done: 0, total: 1 });
+  assert.equal(sync.currentStep(), null);
 });

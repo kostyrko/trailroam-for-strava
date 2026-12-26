@@ -381,7 +381,7 @@ test.describe('Trail Creator flow', () => {
     await page.evaluate(() => {
       Reflect.set(window, 'chrome', {
         cookies: { get: async () => ({ value: 'test' }) },
-        declarativeNetRequest: { updateDynamicRules: async () => {} },
+        declarativeNetRequest: { updateSessionRules: async () => {} },
       });
     });
     await heatmap.click();

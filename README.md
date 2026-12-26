@@ -59,6 +59,7 @@ The [manifest](public/manifest.json) requests the following permissions and host
 |---|---|
 | `cookies` | Read Strava heatmap signing cookies to check tile access. |
 | `declarativeNetRequest` | Set authentication and response headers for Strava heatmap images. |
+| `unlimitedStorage` | Keep Chrome from removing your library when the computer runs low on space. |
 | `www.strava.com`, `strava.com` | Sync activities and recorded tracks with the signed-in Strava session. |
 | `content-a.strava.com` | Check and display Strava heatmap tiles. |
 | `tiles.openfreemap.org`, `tile.opentopomap.org`, `tiles.versatiles.org`, `server.arcgisonline.com` | Load map styles and tiles. |

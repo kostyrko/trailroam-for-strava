@@ -29,7 +29,7 @@ const HEATMAP_COOKIE_NAMES = [
 const TEST_TILE_URL =
   'https://content-a.strava.com/identified/globalheat/all/hot/8/198/114.png?v=19';
 
-/** Identifies the dynamic DNR rule this service installs/removes. */
+/** Identifies the session DNR rule this service installs/removes. */
 const DNR_RULE_ID = 1;
 
 /** Structural shape of a `chrome.cookies.Cookie` (avoids a `@types/chrome` dep). */
@@ -43,7 +43,7 @@ interface ChromeCookie {
  * chrome-API surface (cookies + declarativeNetRequest) for that feature:
  *
  * 1. {@link ensureAuth} reads the four signing cookies, validates them with a
- *    HEAD against a fixed test tile, and — if valid — installs a dynamic DNR rule
+ *    HEAD against a fixed test tile, and — if valid — installs a session DNR rule
  *    that attaches the `Cookie` header to tile requests and a CORS header to the
  *    responses so MapLibre can load them cross-origin.
  * 2. {@link openStravaLogin} sends the user to strava.com to (re)establish the
@@ -142,7 +142,7 @@ export class StravaHeatmapAuthService {
 
   private isExtensionContext(): boolean {
     const c = this.chrome();
-    return Boolean(c?.cookies?.get && c?.declarativeNetRequest?.updateDynamicRules);
+    return Boolean(c?.cookies?.get && c?.declarativeNetRequest?.updateSessionRules);
   }
 
   private chrome() {
@@ -152,7 +152,7 @@ export class StravaHeatmapAuthService {
             get: (details: { url: string; name: string }) => Promise<ChromeCookie | null>;
           };
           declarativeNetRequest?: {
-            updateDynamicRules: (rules: {
+            updateSessionRules: (rules: {
               removeRuleIds?: number[];
               addRules?: unknown[];
             }) => Promise<void>;
@@ -205,7 +205,7 @@ export class StravaHeatmapAuthService {
   }
 
   /**
-   * Installs a dynamic DNR rule that, for Strava heatmap tile requests:
+   * Installs a session DNR rule that, for Strava heatmap tile requests:
    *  - sets the `Cookie` request header to the joined signing cookies (overriding
    *    whatever the browser would send), and
    *  - adds `Access-Control-Allow-Origin: *` to the response so MapLibre's
@@ -218,15 +218,17 @@ export class StravaHeatmapAuthService {
    * requests — rewriting those responses would break Strava's page. Our own
    * MapLibre raster tiles load anonymously as images, where `*` is valid.
    *
-   * Dynamic rules persist across service-worker restarts and are removed by
-   * {@link removeDnrRule} when auth fails, so expired cookies never stay injected.
+   * Session rules live in memory until the browser closes, so the cookies are not
+   * saved to disk with the rule. They survive service-worker restarts and are removed
+   * by {@link removeDnrRule} when auth fails, so expired cookies never stay injected.
+   * Older versions used a dynamic (saved) rule; `background.js` removes it on update.
    */
   private async installDnrRule(cookieHeader: string): Promise<void> {
     const chrome = this.chrome();
-    if (!chrome?.declarativeNetRequest?.updateDynamicRules) {
+    if (!chrome?.declarativeNetRequest?.updateSessionRules) {
       return;
     }
-    await chrome.declarativeNetRequest.updateDynamicRules({
+    await chrome.declarativeNetRequest.updateSessionRules({
       removeRuleIds: [DNR_RULE_ID],
       addRules: [
         {
@@ -250,10 +252,10 @@ export class StravaHeatmapAuthService {
 
   private async removeDnrRule(): Promise<void> {
     const chrome = this.chrome();
-    if (!chrome?.declarativeNetRequest?.updateDynamicRules) {
+    if (!chrome?.declarativeNetRequest?.updateSessionRules) {
       return;
     }
-    await chrome.declarativeNetRequest.updateDynamicRules({
+    await chrome.declarativeNetRequest.updateSessionRules({
       removeRuleIds: [DNR_RULE_ID],
     });
   }

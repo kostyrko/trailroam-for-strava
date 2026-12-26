@@ -227,10 +227,20 @@
       <div class="sync-progress__row">
         <span class="sync-progress__spinner"></span>
         <span class="sync-progress__label">{{ syncProgressLabel() }}</span>
+        <button class="sync-progress__stop" type="button" (click)="stopSync()">Stop sync</button>
       </div>
-      <span class="sync-progress__hint"
-        >Do not refresh or close this page until the process finishes.</span
-      >
+      @if (syncProgressCount(); as count) {
+        <progress class="sync-progress__bar" aria-label="Sync progress" [value]="count.done" [max]="count.total"></progress>
+      }
+      @if (syncStalled()) {
+        <span class="sync-progress__hint"
+          >No news from the Strava tab for a while. Check that it is still open and that you are logged in there.</span
+        >
+      } @else {
+        <span class="sync-progress__hint"
+          >Keep this page and the Strava tab open until the sync finishes.</span
+        >
+      }
     </section>
   }
 

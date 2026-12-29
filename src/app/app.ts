@@ -316,6 +316,7 @@ export class App {
         <ul class="licenses-list">
           <li>MapLibre GL JS</li>
           <li>OpenFreeMap</li>
+          <li>Maptoolkit logo control</li>
           <li>Angular</li>
           <li>Angular Material</li>
           <li>Dexie.js</li>

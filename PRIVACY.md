@@ -1,6 +1,6 @@
 # TrailRoam for Strava privacy policy
 
-Updated December 26, 2026 for version 2.1.0
+Updated December 30, 2026 for version 2.1.0
 
 ## What TrailRoam stores
 
@@ -15,7 +15,7 @@ Your browser connects directly to the services below. These providers receive yo
 | Feature | What the service receives |
 |---|---|
 | Strava sync and resync | Strava receives authenticated requests for activity lists and recorded data, including activity IDs. TrailRoam uses your signed-in browser session to download activities and routes. You never enter your Strava password into TrailRoam. |
-| Maps | OpenFreeMap, OpenTopoMap, VersaTiles or Esri receive map resource and tile requests for the area and zoom level shown. These requests can reveal the area you view. TrailRoam draws your activity tracks locally. |
+| Maps | OpenFreeMap, OpenTopoMap, Maptoolkit, VersaTiles or Esri receive map resource and tile requests for the area and zoom level shown. The Maptoolkit hiking map also loads terrain shading from Mapterhorn. These requests can reveal the area you view. TrailRoam draws your activity tracks locally. |
 | Strava heatmap | Checking availability and displaying the overlay requests tiles from Strava. TrailRoam reads Strava heatmap cookies and installs a temporary browser rule that sends them to Strava for heatmap images. The rule is removed when you close the browser. |
 | Place search and naming | Photon (Komoot) receives place-name queries as you type. When you select a map point to save a place, TrailRoam can send its coordinates to Photon to suggest a name. Typing a recognized coordinate pair into search is handled locally. |
 | Follow trails | BRouter receives waypoint coordinates and the routing profile to calculate paths when you draw or edit routes. Turn off **Follow trails** for straight lines. |

@@ -3,6 +3,7 @@ import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
+import type { MockInstance } from 'vitest';
 import { ActivitiesPageComponent } from './activities/activities-page.component';
 import { ActivityDetailPanelComponent } from './activities/activity-detail-panel.component';
 import { ExtensionBridgeService } from './extension/extension-bridge.service';
@@ -13,6 +14,7 @@ import { SettingsPage } from './shared/settings-page.component';
 import { ToastService } from './shared/toast.service';
 import { TrailroamDatabase } from './storage/db';
 import { LocalDataService } from './storage/local-data.service';
+import { SyncHistoryService } from './storage/sync-history.service';
 import { createRepositories, type TrailroamRepositories } from './storage/repositories';
 import {
   TRAILROAM_DATABASE,
@@ -254,6 +256,7 @@ describe('Local data safety', () => {
       payload: { label: 'Downloading routes (3/10)...', done: 3, total: 10 },
     };
     const onSyncDone = vi.fn();
+    let recordHistory: MockInstance<SyncHistoryService['record']>;
     const closeTab = (id: number) => tabs.onRemoved.addListener.mock.calls[0][0](id);
     const openInTab = (id: number, url: string) =>
       tabs.onUpdated.addListener.mock.calls[0][0](id, { url });
@@ -271,6 +274,7 @@ describe('Local data safety', () => {
       const onMessage = event();
       sendMessage = vi.fn().mockResolvedValue(undefined);
       vi.stubGlobal('chrome', { runtime: { onMessage, sendMessage }, tabs });
+      recordHistory = vi.spyOn(TestBed.inject(SyncHistoryService), 'record');
       bridge = TestBed.inject(ExtensionBridgeService);
       bridge.init({ onSyncDone, onSyncSummaryNeedsUpdate: vi.fn(), onLastSyncLabelNeedsUpdate: vi.fn() });
       send = (message) =>
@@ -280,6 +284,12 @@ describe('Local data safety', () => {
       dataRefresh = TestBed.inject(DataRefreshService);
       // The app's own callback, which hides the banner.
       onSyncDone.mockImplementation(() => dataRefresh.completeSync());
+    });
+
+    // The sync history is written in the background after a lost tab. Let it finish, or the
+    // database closes underneath it on a slow machine.
+    afterEach(async () => {
+      await Promise.all(recordHistory.mock.results.map((result) => result.value));
     });
 
     const finalBatch = { type: 'TRAILROAM_STORE_ACTIVITIES', payload: { isFinalBatch: true } };

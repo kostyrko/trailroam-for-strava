@@ -395,6 +395,73 @@ test.describe('Trail Creator flow', () => {
     await expect(page.locator('.creator-panel')).toBeVisible();
   });
 
+  test('keeps the Maptoolkit map off while planning and brings it back', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('TypeError')) errors.push(message.text());
+    });
+    await page.route('https://styles.maptoolkit.org/hiking.json', (route) =>
+      route.fulfill({
+        json: {
+          version: 8,
+          sources: { mtk: { type: 'vector', url: 'https://tiles.maptoolkit.org/mtk.json' } },
+          layers: [],
+        },
+      }),
+    );
+    await page.route('https://tiles.maptoolkit.org/**', (route) =>
+      route.fulfill({ json: { tilejson: '3.0.0', tiles: ['https://tiles.maptoolkit.org/{z}/{x}/{y}'] } }),
+    );
+    await page.route('https://brouter.de/brouter**', (route) => route.abort());
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+
+    const layers = page.getByRole('button', { name: 'Switch map layer' });
+    const hiking = page.locator('.map-layer-menu-item', { hasText: 'Hiking (Maptoolkit)' });
+    const hikingMap = page.locator('.map-container.maptoolkit-basemap');
+    const creator = page.locator('app-trail-creator-panel');
+    const close = page.getByRole('button', { name: 'Cancel and close route creator' });
+    await layers.click();
+    await hiking.click();
+    await expect(hikingMap).toBeVisible();
+
+    // New route: the default map takes over, and drawing and saving still work.
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    await expect(creator).toBeVisible();
+    await expect(page.getByText(/isn't available while planning a route/)).toBeVisible();
+    await expect(hikingMap).toHaveCount(0);
+    await layers.click();
+    await expect(hiking).toBeDisabled();
+    await expect(hiking).toContainText('Not available while planning a route');
+    await layers.click();
+    const canvas = page.locator('.maplibregl-canvas').first();
+    await canvas.click({ position: { x: 420, y: 160 } });
+    await canvas.click({ position: { x: 500, y: 220 } });
+    await expect(page.locator('app-creator-waypoints span')).toHaveCount(2);
+    await page.locator('#creator-name').fill('Hiking map test');
+    await page.getByRole('button', { name: 'Save Route' }).click();
+    await expect(creator).toHaveCount(0);
+    await expect(hikingMap).toBeVisible();
+
+    // Editing the saved route is route planning too.
+    const editRoute = async () => {
+      await page.getByRole('button', { name: 'More actions for Hiking map test' }).click();
+      await page.getByRole('menuitem', { name: 'Edit route' }).click();
+      await expect(creator).toBeVisible();
+    };
+    await editRoute();
+    await expect(hikingMap).toHaveCount(0);
+    await close.click();
+    await expect(hikingMap).toBeVisible();
+
+    // Leaving the page mid-plan ends planning as well.
+    await editRoute();
+    await page.getByText('Logbook', { exact: true }).first().click();
+    await page.getByText('Map Explorer').first().click();
+    await expect(hikingMap).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('opens beside the layer controls and keeps them clear after resizing or dragging', async ({
     page,
   }) => {
@@ -420,8 +487,9 @@ test.describe('Trail Creator flow', () => {
     await layers.click();
     const options = controls.locator('.map-layer-menu-item');
     await expect(options.first()).toBeVisible();
+    await expect(options.filter({ hasText: 'Hiking (Maptoolkit)' })).toBeDisabled();
     // Test the side overlapping the creator without switching basemaps.
-    for (const option of await options.all()) {
+    for (const option of await options.and(page.locator(':enabled')).all()) {
       await option.click({ position: { x: 16, y: 20 }, trial: true });
     }
     await layers.click();

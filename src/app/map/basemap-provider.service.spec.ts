@@ -1,6 +1,8 @@
 import {
+  MAPTOOLKIT_HIKING_BASEMAP_PROVIDER,
   OPENFREEMAP_BASEMAP_PROVIDER,
   OPENFREEMAP_STYLE_URL,
+  OPENTOPOMAP_BASEMAP_PROVIDER,
   type BasemapProviderConfig,
 } from './basemap-provider';
 import { BasemapProviderService } from './basemap-provider.service';
@@ -72,5 +74,37 @@ describe('BasemapProviderService', () => {
 
   it('should keep the exported OpenFreeMap style URL aligned with the provider config', () => {
     expect(OPENFREEMAP_BASEMAP_PROVIDER.styleUrl).toBe(OPENFREEMAP_STYLE_URL);
+  });
+
+  describe('while a route is being planned', () => {
+    const selectedId = () => service.getSelectedProvider().config.id;
+
+    it('swaps the Maptoolkit map for the default one and brings it back afterwards', () => {
+      service.setProvider(MAPTOOLKIT_HIKING_BASEMAP_PROVIDER);
+
+      expect(service.startRoutePlanning()).toBe(MAPTOOLKIT_HIKING_BASEMAP_PROVIDER);
+      expect(selectedId()).toBe('openfreemap');
+      expect(service.isAvailable(MAPTOOLKIT_HIKING_BASEMAP_PROVIDER)).toBe(false);
+
+      service.endRoutePlanning();
+      expect(selectedId()).toBe('maptoolkit-hiking');
+      expect(service.isAvailable(MAPTOOLKIT_HIKING_BASEMAP_PROVIDER)).toBe(true);
+    });
+
+    it('keeps a map the user chose while planning', () => {
+      service.setProvider(MAPTOOLKIT_HIKING_BASEMAP_PROVIDER);
+      service.startRoutePlanning();
+      service.setProvider(OPENTOPOMAP_BASEMAP_PROVIDER);
+      service.endRoutePlanning();
+      expect(selectedId()).toBe('opentopomap');
+    });
+
+    it('leaves other maps alone', () => {
+      service.setProvider(OPENTOPOMAP_BASEMAP_PROVIDER);
+      expect(service.startRoutePlanning()).toBeNull();
+      expect(service.isAvailable(OPENTOPOMAP_BASEMAP_PROVIDER)).toBe(true);
+      service.endRoutePlanning();
+      expect(selectedId()).toBe('opentopomap');
+    });
   });
 });

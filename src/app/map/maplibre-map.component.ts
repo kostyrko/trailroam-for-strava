@@ -49,6 +49,7 @@ const VISIT_RADIUS_PIXELS = 12;
 
 /** Pin color for saved-place markers — distinct from activity route colors. */
 const SAVED_PLACE_MARKER_COLOR = '#1f6f50';
+const LAYER_LOAD_TIMEOUT_MS = 5000;
 
 @Component({
   imports: [IconComponent, MapSearchPanelComponent, MapContextMenuComponent],
@@ -277,11 +278,35 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     document.removeEventListener('click', this.closeLayerMenu);
   };
 
+  protected isLayerAvailable(config: BasemapProviderConfig): boolean {
+    return this.basemapProviderService.isAvailable(config);
+  }
+
+  /** Shows the service's selected map if it changed outside this menu. Resolves once it has loaded. */
+  async showSelectedLayer(): Promise<void> {
+    const { config } = this.basemapProviderService.getSelectedProvider();
+    if (config.id === this.activeProviderId()) return;
+    this.applyLayer(config);
+    const map = this.mapInstance;
+    if (!map) return;
+    await new Promise<void>((resolve) => {
+      // An unreachable map never fires style.load, so don't wait for it forever.
+      const timeout = setTimeout(resolve, LAYER_LOAD_TIMEOUT_MS);
+      map.once('style.load', () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+    });
+  }
+
   protected selectLayer(config: BasemapProviderConfig): void {
-    this.activeProviderId.set(config.id);
-    this.layerMenuOpen.set(false);
-    document.removeEventListener('click', this.closeLayerMenu);
     this.basemapProviderService.setProvider(config);
+    this.applyLayer(config);
+  }
+
+  private applyLayer(config: BasemapProviderConfig): void {
+    this.activeProviderId.set(config.id);
+    this.closeLayerMenu();
     const map = this.mapInstance;
     if (!map) {
       return;

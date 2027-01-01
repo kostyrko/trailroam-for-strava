@@ -20,6 +20,8 @@ export interface BasemapProviderConfig {
   attribution?: string;
   requiresApiKey: boolean;
   enabled: boolean;
+  /** The map can't be shown while the user plans a route. */
+  blockedWhilePlanning?: boolean;
 }
 
 export type BasemapStyle = string | StyleSpecification;
@@ -130,7 +132,8 @@ export const MAPTOOLKIT_HIKING_STYLE_URL = 'https://styles.maptoolkit.org/hiking
 
 /**
  * Keyless vector map with contours, hill shading and marked trails. Its terms require the Maptoolkit
- * logo and credits to stay visible: see `maptoolkit-branding.ts`. https://www.maptoolkit.org/tos
+ * logo and credits to stay visible: see `maptoolkit-branding.ts`. They also rule out use for routing,
+ * so the map is off while a route is being planned. https://www.maptoolkit.org/tos
  */
 export const MAPTOOLKIT_HIKING_BASEMAP_PROVIDER: BasemapProviderConfig = {
   id: 'maptoolkit-hiking',
@@ -140,4 +143,5 @@ export const MAPTOOLKIT_HIKING_BASEMAP_PROVIDER: BasemapProviderConfig = {
   attribution: '© Maptoolkit © OpenStreetMap',
   requiresApiKey: false,
   enabled: true,
+  blockedWhilePlanning: true,
 };

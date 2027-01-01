@@ -25,6 +25,10 @@ export class BasemapProviderService {
     this.resolveProvider(OPENFREEMAP_BASEMAP_PROVIDER),
   );
 
+  private readonly planningRoute = signal(false);
+  /** Map to bring back after planning; null when nothing was switched or the user chose another map. */
+  private providerBeforePlanning: BasemapProviderConfig | null = null;
+
   getDefaultProvider(): ResolvedBasemapProvider {
     return this.resolveProvider(OPENFREEMAP_BASEMAP_PROVIDER);
   }
@@ -34,7 +38,27 @@ export class BasemapProviderService {
   }
 
   setProvider(config: BasemapProviderConfig): void {
+    this.providerBeforePlanning = null;
     this.currentProvider.set(this.resolveProvider(config));
+  }
+
+  isAvailable(config: BasemapProviderConfig): boolean {
+    return !(this.planningRoute() && config.blockedWhilePlanning);
+  }
+
+  /** Leaves a map that can't be used for planning. Returns the map it left, or null if none. */
+  startRoutePlanning(): BasemapProviderConfig | null {
+    this.planningRoute.set(true);
+    const current = this.currentProvider().config;
+    if (this.isAvailable(current)) return null;
+    this.currentProvider.set(this.getDefaultProvider());
+    this.providerBeforePlanning = current;
+    return current;
+  }
+
+  endRoutePlanning(): void {
+    this.planningRoute.set(false);
+    if (this.providerBeforePlanning) this.setProvider(this.providerBeforePlanning);
   }
 
   resolveProvider(config: BasemapProviderConfig): ResolvedBasemapProvider {

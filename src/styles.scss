@@ -638,7 +638,12 @@ p {
   text-align: left;
 }
 
-.map-layer-menu-item:hover {
+.map-layer-menu-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.map-layer-menu-item:hover:not(:disabled) {
   background: $bg-green-light;
 }
 
@@ -666,6 +671,12 @@ p {
   flex: 1;
   font-size: 0.8125rem;
   font-weight: 600;
+}
+
+.map-layer-note {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
 }
 
 .map-layer-check {

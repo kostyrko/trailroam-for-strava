@@ -70,6 +70,7 @@
               type="button"
               [class.active]="provider.id === activeProviderId()"
               [attr.aria-pressed]="provider.id === activeProviderId()"
+              [disabled]="!isLayerAvailable(provider)"
               (click)="selectLayer(provider)"
             >
               @if (provider.id === 'opentopomap' || provider.id === 'maptoolkit-hiking') {
@@ -94,7 +95,12 @@
                   [class]="'map-layer-icon'"
                 ></app-icon>
               }
-              <span class="map-layer-name">{{ provider.label }}</span>
+              <span class="map-layer-name">
+                {{ provider.label }}
+                @if (!isLayerAvailable(provider)) {
+                  <span class="map-layer-note">Not available while planning a route</span>
+                }
+              </span>
               @if (provider.id === activeProviderId()) {
                 <span class="map-layer-check">✓</span>
               }

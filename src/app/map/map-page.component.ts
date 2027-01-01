@@ -13,6 +13,7 @@ import {
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
+import { BasemapProviderService } from './basemap-provider.service';
 import { MapLibreMapComponent } from './maplibre-map.component';
 import { LoadingSpinnerComponent } from '../shared/loading-spinner.component';
 import { DateRangePickerComponent } from '../shared/date-range-picker.component';
@@ -143,6 +144,7 @@ export class MapPage implements AfterViewInit {
   private readonly geocodingService = inject(GeocodingService);
   protected readonly trailsService = inject(TrailsService);
   protected readonly trailCreatorService = inject(TrailCreatorService);
+  private readonly basemapProviderService = inject(BasemapProviderService);
   private readonly routingPreferences = inject(RoutingPreferencesService);
   private readonly trailDrawController = inject(TrailDrawController);
   private readonly routingService = inject(RoutingService);
@@ -1387,6 +1389,12 @@ export class MapPage implements AfterViewInit {
     this.startingCreator = true;
     this.closeVisits();
     try {
+      const blockedMap = this.basemapProviderService.startRoutePlanning();
+      if (blockedMap) {
+        this.toastService.show(`${blockedMap.label} isn't available while planning a route. It will be back when you finish.`, 5000);
+        // Terra Draw adds its layers to the current style, so the new map must load first.
+        await this.mapComponent.showSelectedLayer();
+      }
       const [, fetchElevation] = await Promise.all([
         this.trailDrawController.init(map),
         this.repositories.settings.get().then(settings => settings?.fetchElevationData ?? true).catch(() => {
@@ -1464,6 +1472,8 @@ export class MapPage implements AfterViewInit {
     if (this.panelBeforeCreator !== null) this.panelExpanded.set(this.panelBeforeCreator);
     this.panelBeforeCreator = null;
     this.creatorMode.set(false);
+    this.basemapProviderService.endRoutePlanning();
+    void this.mapComponent?.showSelectedLayer();
   }
 
   /**

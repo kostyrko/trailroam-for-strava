@@ -23,6 +23,6 @@ To add a country, add it to `build.sh`, to the list in `build.py` and to `TRAIL_
 - Colours and marks are the `osmc:symbol` and `colour` tags. Routes tagged as unmarked are left out.
 - Climb uses the [Mapterhorn](https://mapterhorn.com) terrain model (about 24 m a pixel) and skips ups and downs under 5 m.
 - Walking time follows DIN 33466: 4 km, 300 m up or 500 m down an hour.
-- Climb, time and profile are missing where a route has branches or gaps.
+- Climb, time and profile follow the main course of a route. They are missing where branches or gaps make up more than a fifth of it.
 
 The data is © OpenStreetMap contributors under the [ODbL](https://www.openstreetmap.org/copyright).

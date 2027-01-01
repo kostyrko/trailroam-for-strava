@@ -5,6 +5,7 @@
 """
 import collections
 import gzip
+import heapq
 import json
 import math
 import os
@@ -25,6 +26,8 @@ LOCAL_MIN_ZOOM = 9
 DEM_ZOOM = 11
 TILE_ZOOM = 12
 STEP = 50  # metres between heights
+MAX_GAP = 150  # metres between two parts that still belong together
+MAIN_SHARE = 0.8  # of a route with branches that its main course must cover
 MAX_MARKS = 4
 
 work = sys.argv[1]
@@ -48,6 +51,62 @@ def look(tags):
 def meters(a, b):
     k = math.cos(math.radians((a[1] + b[1]) / 2))
     return math.hypot((a[0] - b[0]) * k, a[1] - b[1]) * 111195
+
+
+def lengths_of(points):
+    """Metres between each point and the next."""
+    points = np.asarray(points)
+    k = np.cos(np.radians((points[1:, 1] + points[:-1, 1]) / 2))
+    return np.hypot(np.diff(points[:, 0]) * k, np.diff(points[:, 1])) * 111195
+
+
+def main_course(lines):
+    """One line from end to end, or None. Short branches and double tracks are left out."""
+    merged = linemerge(MultiLineString(lines)) if len(lines) > 1 else lines[0]
+    if merged.geom_type == "LineString":
+        return merged
+    if len(merged.geoms) > 400:
+        return None
+    graph, ends = collections.defaultdict(list), []
+    total = 0
+    for line in merged.geoms:
+        points = list(line.coords)
+        length = float(lengths_of(points).sum())
+        total += length
+        graph[points[0]].append((points[-1], length, points))
+        graph[points[-1]].append((points[0], length, points[::-1]))
+    # Join parts where the mapped route has a small gap.
+    ends = [point for point, edges in graph.items() if len(edges) == 1]
+    for i, a in enumerate(ends):
+        near = [(meters(a, b), b) for b in ends[i + 1:] if abs(a[1] - b[1]) < 0.002 and meters(a, b) <= MAX_GAP]
+        for length, b in near:
+            graph[a].append((b, length, [a, b]))
+            graph[b].append((a, length, [b, a]))
+
+    def farthest(start):
+        best, came = {start: 0}, {}
+        queue = [(0, start)]
+        while queue:
+            far, point = heapq.heappop(queue)
+            if far > best[point]:
+                continue
+            for other, length, points in graph[point]:
+                if far + length < best.get(other, math.inf):
+                    best[other] = far + length
+                    came[other] = (point, points)
+                    heapq.heappush(queue, (far + length, other))
+        return max(best, key=best.get), best, came
+
+    # From the far end of the largest part to the point farthest from it.
+    start = max((farthest(point) for point in {ends[0], ends[-1], ends[len(ends) // 2]}), key=lambda found: max(found[1].values()))[0] if ends else next(iter(graph))
+    end, best, came = farthest(start)
+    if best[end] < MAIN_SHARE * total:
+        return None
+    course, point = [end], end
+    while point != start:
+        point, points = came[point]
+        course += points[::-1][1:]
+    return LineString(course)
 
 
 def project(lon, lat, size):
@@ -112,7 +171,7 @@ def minutes(length, up, down):
 
 def relief(line):
     points = np.array(line.coords)
-    distance = np.concatenate([[0], np.cumsum([meters(a, b) for a, b in zip(points, points[1:])])])
+    distance = np.concatenate([[0], np.cumsum(lengths_of(points))])
     count = max(2, round(distance[-1] / STEP) + 1)
     at = np.linspace(0, distance[-1], count)
     profile = heights(np.interp(at, distance, points[:, 0]), np.interp(at, distance, points[:, 1]))
@@ -192,7 +251,7 @@ for country in countries:
             points = [nodes[node] for node in ways[way] if node in nodes]
             if len(points) > 1:
                 lines.append(LineString(points))
-                lengths.append((way, sum(meters(a, b) for a, b in zip(points, points[1:]))))
+                lengths.append((way, float(lengths_of(points).sum())))
         total = sum(length for _, length in lengths)
         if total < 50:
             continue
@@ -214,9 +273,9 @@ for country in countries:
             detail["nobike"] = round(100 * closed / total)
         if len(known) == len(all_ways):
             detail["km"] = round(total / 1000, 1)
-            merged = linemerge(MultiLineString(lines)) if len(lines) > 1 else lines[0]
-            if merged.geom_type == "LineString":
-                detail.update(relief(merged))
+            course = main_course(lines)
+            if course:
+                detail.update(relief(course))
         detail["t"] = tiles_of(lines)
         details.append(detail)
         looks.append((shown, MIN_ZOOM.get(tags.get("network"), LOCAL_MIN_ZOOM)))

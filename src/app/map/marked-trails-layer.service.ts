@@ -306,7 +306,9 @@ export class MarkedTrailsLayerService {
     const box = popup.getElement().getBoundingClientRect();
     const area = map.getContainer().getBoundingClientRect();
     const shift = (start: number, end: number, from: number, to: number) => Math.min(start - from, 0) || Math.max(end - to, 0);
-    const x = shift(box.left, box.right, area.left + 60, area.right - 75);
+    // The side panel covers the left of the map. The zoom buttons stand beside it.
+    const zoom = map.getContainer().querySelector('.maplibregl-ctrl-top-left')?.getBoundingClientRect();
+    const x = shift(box.left, box.right, Math.max(area.left, zoom?.right ?? 0) + 15, area.right - 75);
     const y = shift(box.top, box.bottom, area.top + 65, area.bottom - 50);
     if (x || y) map.panBy([x, y]);
   }

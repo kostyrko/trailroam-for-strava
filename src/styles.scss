@@ -1006,12 +1006,9 @@ p {
 }
 
 .marked-trail-mark {
-  background: linear-gradient(#fff 33%, var(--trail-color) 33% 67%, #fff 67%);
-  border: 1px solid #5b645f;
   flex: none;
-  height: 16px;
-  margin-top: 1px;
-  width: 16px;
+  height: 18px;
+  width: 18px;
 }
 
 .marked-trail-profile {

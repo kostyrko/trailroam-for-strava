@@ -1,28 +1,5 @@
-/** What the trail data says about one marked trail. Absent fields are unknown, never zero. */
-export interface MarkedTrail {
-  /** Colour name. */
-  c: string;
-  name?: string;
-  /** Who looks after the trail. */
-  op?: string;
-  ref?: string;
-  km?: number;
-  /** Climb and descent in metres, walking from the lower end. */
-  up?: number;
-  down?: number;
-  /** Estimated walking minutes from the lower end, and back. */
-  min?: number;
-  back?: number;
-  top?: number;
-  /** Heights at even distances from the lower end. */
-  prof?: number[];
-  /** Hardest section on the SAC hiking scale, 1 to 6. */
-  sac?: number;
-  /** Percent of the trail with a hard surface. */
-  paved?: number;
-  /** Percent of the trail where cycling is not allowed. */
-  nobike?: number;
-}
+import { TRAIL_COLORS, trailMarkUrl } from './trail-mark';
+import type { MarkedTrail } from './trail-packs';
 
 const SAC_LABELS = ['easy path', 'mountain path', 'demanding', 'alpine', 'demanding alpine', 'difficult alpine'];
 const SVG = 'http://www.w3.org/2000/svg';
@@ -54,19 +31,23 @@ export function trailFacts(trail: MarkedTrail): [label: string, value: string][]
 }
 
 /** One trail in the popup. Everything from the data goes in as text, never as HTML. */
-export function trailCard(id: string, trail: MarkedTrail, color: string): HTMLDetailsElement {
+export function trailCard(trail: MarkedTrail): HTMLDetailsElement {
   const card = element('details', 'marked-trail') as HTMLDetailsElement;
-  card.style.setProperty('--trail-color', color);
+  card.style.setProperty('--trail-color', TRAIL_COLORS[trail.c] ?? TRAIL_COLORS['other']);
   const heading = element('summary', 'marked-trail-name');
-  const mark = element('span', 'marked-trail-mark');
-  mark.setAttribute('aria-hidden', 'true');
-  heading.append(mark, trail.name ?? `${trail.c[0].toUpperCase()}${trail.c.slice(1)} trail${trail.ref ? ` ${trail.ref}` : ''}`);
+  if (trail.m) {
+    const mark = element('img', 'marked-trail-mark') as HTMLImageElement;
+    mark.src = trailMarkUrl(trail.m);
+    mark.alt = '';
+    heading.append(mark);
+  }
+  heading.append(trailName(trail));
   const list = element('dl', 'marked-trail-facts');
   for (const [label, value] of trailFacts(trail)) {
     list.append(element('dt', '', label), element('dd', '', value));
   }
   const link = element('a', 'marked-trail-link', 'OpenStreetMap') as HTMLAnchorElement;
-  link.href = `https://www.openstreetmap.org/relation/${encodeURIComponent(id)}`;
+  link.href = `https://www.openstreetmap.org/relation/${trail.i}`;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   card.append(heading);
@@ -80,6 +61,12 @@ export function addFact(card: HTMLElement, label: string, value: string): HTMLEl
   const text = element('dd', 'marked-trail-progress', value);
   card.querySelector('dl')?.prepend(element('dt', 'marked-trail-progress', label), text);
   return text;
+}
+
+function trailName({ name, c, ref }: MarkedTrail): string {
+  if (name) return name;
+  const kind = c === 'other' ? 'Trail' : `${c[0].toUpperCase()}${c.slice(1)} trail`;
+  return ref ? `${kind} ${ref}` : kind;
 }
 
 function profile(heights: number[]): SVGElement {

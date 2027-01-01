@@ -11,6 +11,7 @@ import {
   OnDestroy,
   Output,
   ViewChild,
+  computed,
   createComponent,
   effect,
   inject,
@@ -22,6 +23,9 @@ import { AVAILABLE_PROVIDERS, BasemapProviderService } from './basemap-provider.
 import { logger } from '../shared/logger';
 import { type BasemapProviderConfig } from './basemap-provider';
 import { MarkedTrailsLayerService } from './marked-trails-layer.service';
+import { MarkedTrailsMenuComponent } from './marked-trails-menu.component';
+import { TRAIL_MARK_IMAGE } from './trail-mark';
+import { TrailPackService } from './trail-pack.service';
 import { CoverageLayerService } from './coverage-layer.service';
 import type { CoverageShape } from './coverage-grid';
 import type { VisitSearch } from './visits';
@@ -52,7 +56,7 @@ const VISIT_RADIUS_PIXELS = 12;
 const SAVED_PLACE_MARKER_COLOR = '#1f6f50';
 
 @Component({
-  imports: [IconComponent, MapSearchPanelComponent, MapContextMenuComponent],
+  imports: [IconComponent, MapSearchPanelComponent, MapContextMenuComponent, MarkedTrailsMenuComponent],
   selector: 'app-maplibre-map',
   templateUrl: './maplibre-map.component.html',
 })
@@ -163,7 +167,9 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   private readonly stravaHeatmapAuthService = inject(StravaHeatmapAuthService);
   private readonly coverageLayerService = inject(CoverageLayerService);
   private readonly markedTrailsLayerService = inject(MarkedTrailsLayerService);
-  protected readonly markedTrailsVisible = this.markedTrailsLayerService.visible;
+  private readonly trailPackStates = inject(TrailPackService).states;
+  protected readonly markedTrailsShown = computed(() => Object.values(this.trailPackStates()).some((state) => state.shown));
+  protected readonly trailsMenuOpen = signal(false);
   private readonly appRef = inject(ApplicationRef);
   private readonly environmentInjector = inject(EnvironmentInjector);
   private isHeatmapMode = false;
@@ -247,12 +253,19 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   /** Exposes the auth-service signal to the template (the service itself is private). */
   protected readonly stravaAuthState = this.stravaHeatmapAuthService.authState;
 
-  protected toggleMarkedTrails(): void {
-    if (this.mapInstance && this.styleReady()) {
-      this.markedTrailsLayerService.toggle(this.mapInstance);
+  protected toggleTrailsMenu(): void {
+    this.trailsMenuOpen.update((open) => !open);
+    if (this.trailsMenuOpen()) {
+      setTimeout(() => document.addEventListener('click', this.closeTrailsMenu));
+    } else {
+      document.removeEventListener('click', this.closeTrailsMenu);
     }
-    this.closeLayerMenu();
   }
+
+  private readonly closeTrailsMenu = (): void => {
+    this.trailsMenuOpen.set(false);
+    document.removeEventListener('click', this.closeTrailsMenu);
+  };
 
   protected toggleCoverageMenu(): void {
     this.coverageMenuOpen.update((open) => !open);
@@ -298,7 +311,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     }
     this.pendingReadyTasks = [];
     map.once('style.load', () => {
-      this.markedTrailsLayerService.draw(map);
+      this.markedTrailsLayerService.draw();
       this.routeRendererService.init(map);
       this.stravaHeatmapService.init(map);
       this.drainPendingTasks('selectLayer');
@@ -455,12 +468,12 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     this.coverageLayerService.init(map);
 
     map.once('load', () => {
-      this.markedTrailsLayerService.draw(map);
+      this.markedTrailsLayerService.init(map, () => !this.creatorModeActive());
       this.addMapControls();
     });
 
     map.on('styleimagemissing', (e: { id: string }) => {
-      if (map.hasImage(e.id)) {
+      if (map.hasImage(e.id) || e.id.startsWith(TRAIL_MARK_IMAGE)) {
         return;
       }
       const canvas = document.createElement('canvas');
@@ -482,7 +495,6 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     map.on('moveend', emitViewport);
     map.once('load', emitViewport);
 
-    this.markedTrailsLayerService.listen(map, () => !this.creatorModeActive());
     map.on('click', () => {
       // Clicking the map background unpins any pinned (panel-selected) popup.
       const pinned = this.pinnedPlaceId();
@@ -960,7 +972,9 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     this.mapInstance = null;
     this.coverageLayerService.show(null, []);
     this.coverageLayerService.detach();
+    this.markedTrailsLayerService.detach();
     document.removeEventListener('click', this.closeCoverageMenu);
+    document.removeEventListener('click', this.closeTrailsMenu);
     document.removeEventListener('click', this.closeLayerMenu);
     document.removeEventListener('click', this.closeSearchPanel);
     document.removeEventListener('click', this.closeStravaMenu);

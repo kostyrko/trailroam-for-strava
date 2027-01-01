@@ -100,20 +100,21 @@
               }
             </button>
           }
-          <button
-            class="map-layer-menu-item"
-            type="button"
-            [class.active]="markedTrailsVisible()"
-            [attr.aria-pressed]="markedTrailsVisible()"
-            (click)="toggleMarkedTrails()"
-          >
-            <app-icon name="route" [size]="20" strokeWidth="2" [class]="'map-layer-icon'"></app-icon>
-            <span class="map-layer-name">+ Coloured trails (Tatras trial)</span>
-            @if (markedTrailsVisible()) {
-              <span class="map-layer-check">✓</span>
-            }
-          </button>
         </div>
+      }
+      <button
+        class="map-heatmap-btn"
+        type="button"
+        [class.active]="markedTrailsShown()"
+        (click)="toggleTrailsMenu()"
+        [attr.aria-expanded]="trailsMenuOpen()"
+        aria-label="Marked hiking trails"
+        data-tooltip="Marked trails"
+      >
+        <app-icon name="signpost" [size]="18" strokeWidth="2"></app-icon>
+      </button>
+      @if (trailsMenuOpen()) {
+        <app-marked-trails-menu (click)="$event.stopPropagation()" />
       }
       <button
         class="map-strava-btn"

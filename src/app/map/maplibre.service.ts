@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import type { Map } from 'maplibre-gl';
 import { type ResolvedBasemapProvider } from './basemap-provider';
+import { TRAIL_MARK_IMAGE } from './trail-mark';
 import { keepMaptoolkitBranding } from './maptoolkit-branding';
 
 /** Hosts the extension is allowed to fetch tiles from. */
@@ -65,7 +66,7 @@ export class MapLibreService {
     // this handler the console is flooded with "Image 'xxx' could not be loaded" for every
     // POI icon (sports_centre, cycling, office, gate, etc.) that the style omits.
     map.on('styleimagemissing', (e: { id: string }) => {
-      if (map.hasImage(e.id)) {
+      if (map.hasImage(e.id) || e.id.startsWith(TRAIL_MARK_IMAGE)) {
         return;
       }
       const canvas = document.createElement('canvas');

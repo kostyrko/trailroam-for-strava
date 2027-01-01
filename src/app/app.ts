@@ -317,6 +317,7 @@ export class App {
           <li>MapLibre GL JS</li>
           <li>OpenFreeMap</li>
           <li>Maptoolkit logo control</li>
+          <li>PMTiles</li>
           <li>Angular</li>
           <li>Angular Material</li>
           <li>Dexie.js</li>

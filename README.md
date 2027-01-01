@@ -29,7 +29,9 @@ This opens `strava.com/dashboard` with a sync parameter. The extension fetches a
 
 Already-synced activities are detected during pagination so only new activities are fetched.
 
-## Import a Strava archive
+## Import a Strava archive (beta)
+
+This import is new, so back up your library first. Archives in languages other than English may import with less detail.
 
 Use the archive when sync has problems, or to bring in your whole history at once. On strava.com, open **Settings → My Account**. Under **Download your account**, choose **Get Started**, then **Request download**. Strava emails you a link to a ZIP file.
 
@@ -106,7 +108,7 @@ Your activity library is stored locally. [Read the privacy policy](PRIVACY.md) f
 
 **Full description**
 
-> See where you’ve been and plan where to go next. Sync with your existing Strava session, or import a Strava archive or GPX, FIT and TCX files.
+> See where you’ve been and plan where to go next. Sync with your existing Strava session, or import GPX, FIT and TCX files or a Strava archive (beta).
 >
 > - Explore activities on one map, filter by sport or date and compare routes with the Strava heatmap.
 > - See which places you have not explored yet, and when you last passed any spot on the map.

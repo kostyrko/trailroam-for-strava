@@ -13,8 +13,11 @@ You need Python 3 with `osmium`, `shapely`, `numpy` and `pillow`, and the `osmiu
 1. Download each country from <https://download.openstreetmap.fr/extracts/europe/> as `<work>/<country>.osm.pbf`. Use the names `poland`, `czech_republic`, `slovakia`, `germany`, `austria`, `slovenia` and `italy`. Slovenia isn't there: take it from <https://download.geofabrik.de/europe/slovenia.html>.
 2. Run `scripts/trails/build.sh <work> <output>`.
 3. Publish the output folder at the address in `TRAIL_PACKS_URL` (`src/app/map/trail-packs.ts`). The app offers an update when the version in `index.json` is newer than the one on the device.
+4. Attach the files in `<output>-zips` to a new release of the same repository. Users get them from there when GitHub Pages is over its limit, and open them with **Load from a file**.
 
 Build all countries together, so that a trail across a border gets its full length.
+
+A country can move to another site without a new version of the app. Put its files there and add `"url": "https://.../"` to its entry in `index.json`. The site must send `Access-Control-Allow-Origin: *`, as GitHub Pages does.
 
 To add a country, add it to `build.sh`, to the list in `build.py` and to `TRAIL_COUNTRIES`.
 

@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrailPackService } from './trail-pack.service';
@@ -51,14 +52,57 @@ describe('TrailPackService', () => {
     broken = true;
     const service = create();
     await service.download('poland');
-    expect(service.states().poland).toEqual({ version: null, shown: false, progress: null, failed: true });
+    expect(service.states().poland).toEqual({ version: null, shown: false, progress: null, failed: 'error' });
     expect(stored.size).toBe(0);
   });
 
   it('reports a country that is not published', async () => {
     const service = create();
     await service.download('germany');
-    expect(service.states().germany.failed).toBe(true);
+    expect(service.states().germany.failed).toBe('error');
+  });
+
+  it('downloads a country that is published elsewhere', async () => {
+    const service = create();
+    service.index.set({ italy: { version: '2', bytes: 8, url: 'https://example.com/italy/' } });
+    await service.download('italy');
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+      'https://example.com/italy/italy.pmtiles?v=2', 'https://example.com/italy/italy.json.gz?v=2',
+    ]);
+    await expect(service.tiles('italy')).resolves.toBeTruthy();
+  });
+
+  it('says when the site turns a download away, and keeps what is stored', async () => {
+    const service = create();
+    await service.download('poland');
+    vi.mocked(fetch).mockImplementation(async () => new Response('', { status: 429 }));
+    await service.download('poland');
+    expect(service.states().poland).toEqual({ version: '2027-01-01', shown: true, progress: null, failed: 'busy' });
+    await expect(service.tiles('poland')).resolves.toBeTruthy();
+  });
+
+  const zip = async (tiles: string) => {
+    const details = new Blob(['[{"i":1,"c":"red","t":[1,2]}]']).stream().pipeThrough(new CompressionStream('gzip'));
+    return new Blob([await new JSZip()
+      .file('index.json', JSON.stringify({ austria: { version: '3', bytes: 8 } }))
+      .file('austria.pmtiles', tiles)
+      .file('austria.json.gz', await new Response(details).arrayBuffer())
+      .generateAsync({ type: 'arraybuffer' })]);
+  };
+
+  it('loads a country from a file', async () => {
+    const service = create();
+    await expect(service.load(await zip('PMTiles…'))).resolves.toBe('austria');
+    expect(service.states().austria).toMatchObject({ version: '3', shown: true });
+    await expect(service.details('austria')).resolves.toEqual([{ i: 1, c: 'red', t: [1, 2] }]);
+  });
+
+  it('refuses other files', async () => {
+    const service = create();
+    await expect(service.load(new Blob(['hello']))).rejects.toThrow();
+    await expect(service.load(await zip('hello'))).rejects.toThrow();
+    expect(service.states().austria.version).toBeNull();
+    expect(stored.size).toBe(0);
   });
 
   it('removes a country', async () => {

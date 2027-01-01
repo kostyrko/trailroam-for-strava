@@ -48,8 +48,25 @@
       }
     </div>
     @if (state.failed) {
-      <p class="trail-country-error" role="alert">Download failed. Check your connection and try again.</p>
+      <p class="trail-country-error" role="alert">
+        @if (state.failed === 'busy') {
+          Too many downloads right now.
+        } @else {
+          Download failed. Check your connection and try again.
+        }
+        You can also <a [href]="FILES_URL" target="_blank" rel="noopener noreferrer">get the file</a> and load it below.
+      </p>
     }
   }
   <p class="trail-country-hint">Downloaded once and kept on this device. Click a trail on the map for details.</p>
+  <label class="trail-file">
+    <app-icon name="upload" [size]="16" strokeWidth="2"></app-icon>
+    {{ reading() ? 'Reading…' : 'Load from a file' }}
+    <input type="file" accept=".zip" [disabled]="reading()" (change)="load($event)" />
+  </label>
+  @if (fileFailed()) {
+    <p class="trail-country-error" role="alert">
+      This is not a TrailRoam trail file. <a [href]="FILES_URL" target="_blank" rel="noopener noreferrer">Get one here</a>.
+    </p>
+  }
 </div>

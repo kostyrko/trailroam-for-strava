@@ -1,7 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { IconComponent } from '../shared/icon.component';
 import { TrailPackService } from './trail-pack.service';
-import { TRAIL_COUNTRIES, type TrailCountryId } from './trail-packs';
+import { TRAIL_COUNTRIES, TRAIL_FILES_URL, type TrailCountryId } from './trail-packs';
 
 /** Lists the countries with marked trails: download, show or hide, update and remove. */
 @Component({
@@ -13,7 +13,10 @@ import { TRAIL_COUNTRIES, type TrailCountryId } from './trail-packs';
 export class MarkedTrailsMenuComponent {
   private readonly packs = inject(TrailPackService);
   protected readonly COUNTRIES = TRAIL_COUNTRIES;
+  protected readonly FILES_URL = TRAIL_FILES_URL;
   protected readonly states = this.packs.states;
+  protected readonly reading = signal(false);
+  protected readonly fileFailed = signal(false);
 
   constructor() {
     void this.packs.loadIndex();
@@ -31,6 +34,23 @@ export class MarkedTrailsMenuComponent {
 
   protected remove(country: TrailCountryId): void {
     void this.packs.remove(country);
+  }
+
+  protected async load(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.reading.set(true);
+    this.fileFailed.set(false);
+    try {
+      await this.packs.load(file);
+    } catch {
+      this.fileFailed.set(true);
+    } finally {
+      this.reading.set(false);
+      // So that the same file can be chosen again.
+      input.value = '';
+    }
   }
 
   protected size(country: TrailCountryId): string {

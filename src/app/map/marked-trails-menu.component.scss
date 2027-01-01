@@ -52,3 +52,28 @@
 .trail-country-hint {
   color: $text-secondary;
 }
+
+.trail-file {
+  align-items: center;
+  border-radius: 6px;
+  color: $text-secondary;
+  cursor: pointer;
+  display: flex;
+  font-size: 0.75rem;
+  gap: 8px;
+  padding: 8px 10px;
+  position: relative;
+}
+
+.trail-file:hover,
+.trail-file:focus-within {
+  background: $bg-green-light;
+  color: $text-primary;
+}
+
+.trail-file input {
+  cursor: pointer;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+}

@@ -16,7 +16,8 @@ export interface TrailPackState {
   shown: boolean;
   /** 0 to 1 while downloading. */
   progress: number | null;
-  failed: boolean;
+  /** Why the last download failed. `busy`: the site turned it away because of too many downloads. */
+  failed: false | 'error' | 'busy';
 }
 
 type States = Record<TrailCountryId, TrailPackState>;
@@ -47,18 +48,33 @@ export class TrailPackService {
       if (!entry) throw new Error('This country is not available');
       let received = 0;
       const files = await Promise.all(filesOf(country).map((file) =>
-        fetchFile(`${TRAIL_PACKS_URL}${file}?v=${encodeURIComponent(entry.version)}`, (bytes) => {
+        fetchFile(`${entry.url ?? TRAIL_PACKS_URL}${file}?v=${encodeURIComponent(entry.version)}`, (bytes) => {
           received += bytes;
           this.update(country, { progress: Math.min(1, received / entry.bytes) });
         })));
-      // Stored only when both are complete, so that the map and the details always match.
-      const cache = await caches.open(TRAIL_PACK_CACHE);
-      await Promise.all(filesOf(country).map((file, i) => cache.put(TRAIL_PACKS_URL + file, new Response(files[i]))));
-      this.update(country, { version: entry.version, shown: true, progress: null });
+      await this.store(country, entry.version, files);
     } catch (error) {
       console.error('Could not download the trails', error);
-      this.update(country, { progress: null, failed: true });
+      this.update(country, { progress: null, failed: error instanceof BusyError ? 'busy' : 'error' });
     }
+  }
+
+  /** Adds a country from a zip that the user downloaded by hand. Throws when it isn't one of ours. */
+  async load(file: Blob): Promise<TrailCountryId> {
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(new Uint8Array(await file.arrayBuffer()));
+    const index = JSON.parse(await zip.file('index.json')!.async('text')) as TrailPackIndex;
+    const country = TRAIL_COUNTRIES.find(({ id }) => index[id])!.id;
+    const [tiles, details] = await Promise.all(
+      filesOf(country).map(async (name) => new Blob([await zip.file(name)!.async('arraybuffer')])));
+    const start = await tiles.slice(0, 7).text();
+    const trails: unknown = await readDetails(details);
+    const version = index[country]!.version;
+    if (start !== 'PMTiles' || typeof version !== 'string' || !Array.isArray(trails) || !Array.isArray(trails[0]?.t)) {
+      throw new Error('Not a trail file');
+    }
+    await this.store(country, version, [tiles, details]);
+    return country;
   }
 
   async remove(country: TrailCountryId): Promise<void> {
@@ -76,9 +92,14 @@ export class TrailPackService {
   }
 
   async details(country: TrailCountryId): Promise<MarkedTrail[]> {
-    const file = await this.read(country, filesOf(country)[1]);
-    const unpacked = file.stream().pipeThrough(new DecompressionStream('gzip'));
-    return new Response(unpacked).json() as Promise<MarkedTrail[]>;
+    return readDetails(await this.read(country, filesOf(country)[1]));
+  }
+
+  /** Called only when both files are complete, so that the map and the details always match. */
+  private async store(country: TrailCountryId, version: string, files: Blob[]): Promise<void> {
+    const cache = await caches.open(TRAIL_PACK_CACHE);
+    await Promise.all(filesOf(country).map((file, i) => cache.put(TRAIL_PACKS_URL + file, new Response(files[i]))));
+    this.update(country, { version, shown: true, progress: null, failed: false });
   }
 
   private async read(country: TrailCountryId, file: string): Promise<Blob> {
@@ -101,8 +122,15 @@ function filesOf(country: TrailCountryId): [tiles: string, details: string] {
   return [`${country}.pmtiles`, `${country}.json.gz`];
 }
 
+function readDetails(file: Blob): Promise<MarkedTrail[]> {
+  return new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).json() as Promise<MarkedTrail[]>;
+}
+
+class BusyError extends Error {}
+
 async function fetchFile(url: string, onBytes: (bytes: number) => void): Promise<Blob> {
   const response = await fetch(url);
+  if (response.status === 429) throw new BusyError('HTTP 429');
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
   const chunks: BlobPart[] = [];
   const reader = response.body.getReader();

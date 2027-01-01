@@ -37,6 +37,11 @@
     }
   </div>
 
+  <button class="card-visits-btn" type="button" (click)="showVisits.emit(place())">
+    <app-icon name="clock" [size]="13" strokeWidth="2" />
+    When was I here?
+  </button>
+
   <!-- Actions -->
   <div class="card-actions">
     <button

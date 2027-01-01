@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { resolve, extname } from 'path';
 import { createServer, type Server } from 'http';
+import JSZip from 'jszip';
 
 const BROWSER_DIR = resolve('dist/trailroam-for-strava/browser');
 let server: Server | null = null;
@@ -302,4 +303,112 @@ test('Map Explorer opens, expands and closes trail details on the right', async 
   await expect(panel).toBeHidden();
   await trail.click();
   await expect.poll(width).toBe(520);
+});
+
+/** A Strava archive with two rides over the same bridge and one indoor workout. */
+async function stravaArchive(): Promise<Buffer> {
+  const track = (day: number) => `<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>${[0, 1, 2, 3]
+    .map((i) => `<trkpt lat="52" lon="${19 + i * 0.005}"><time>2023-11-0${day}T07:0${i}:00Z</time></trkpt>`)
+    .join('')}</trkseg></trk></gpx>`;
+  const zip = new JSZip();
+  zip.file('activities.csv', [
+    'Activity ID,Activity Date,Activity Name,Activity Type,Filename',
+    '1,"Nov 1, 2023, 7:00:00 AM",First ride,Ride,activities/1.gpx',
+    '2,"Nov 2, 2023, 7:00:00 AM",Second ride,Ride,activities/2.gpx',
+    '3,"Nov 3, 2023, 7:00:00 AM",Stretching,Yoga,',
+  ].join('\n'));
+  zip.file('activities/1.gpx', track(1));
+  zip.file('activities/2.gpx', track(2));
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+test('imports a Strava archive, then shows visits and explored areas on the map', async ({ page }) => {
+  await page.route('https://tiles.openfreemap.org/styles/liberty', (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  await page.goto(`http://localhost:${PORT}/app/index.html#/settings`);
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose ZIP file' }).click();
+  await (await picker).setFiles({
+    name: 'export_1.zip', mimeType: 'application/zip', buffer: await stravaArchive(),
+  });
+  await expect(page.getByText('Archive imported: 3 new activities, 1 without a GPS track.')).toBeVisible();
+
+  await page.getByText('Map Explorer').first().click();
+  // Selecting a ride centres the map on it.
+  await page.getByRole('button', { name: /First ride/ }).first().click();
+  const map = (await page.locator('.maplibregl-canvas').boundingBox())!;
+  const visits = page.getByRole('region', { name: 'When was I here?' });
+  // The menu closes while the map is still moving, so try until it has arrived.
+  await expect(async () => {
+    await page.mouse.click(map.x + map.width / 2, map.y + map.height / 2, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'When was I here?' }).click({ timeout: 500 });
+    await expect(visits.getByRole('status')).toContainText('2 times', { timeout: 500 });
+  }).toPass({ timeout: 10000 });
+  await visits.getByRole('button', { name: /Second ride/ }).click();
+  await expect(page.locator('app-activity-card')).toContainText('Second ride');
+  await visits.getByRole('button', { name: 'Close visits' }).click();
+  await expect(visits).toBeHidden();
+
+  await page.getByRole('button', { name: 'Places you haven’t been' }).click();
+  await page.getByRole('button', { name: 'Cover unvisited hexagons' }).click();
+  await expect(page.getByText(/hexagons explored/)).toBeVisible();
+  await page.getByRole('button', { name: 'Places you haven’t been' }).click();
+  await page.getByRole('button', { name: 'Explorer tiles (squares)' }).click();
+  await expect(page.getByText('Largest square: 1 × 1')).toBeVisible();
+});
+
+test('the backup reminder appears at the chosen time and starts over after a backup', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 5, 10, 12, 0) });
+  await page.goto(`http://localhost:${PORT}/app/index.html#/settings`);
+  await page.getByLabel('Remind me').selectOption({ label: 'Every day' });
+  await page.getByLabel('At', { exact: true }).fill('12:30');
+  await page.getByLabel('At', { exact: true }).blur();
+  const reminder = page.getByRole('status', { name: 'Backup reminder' });
+  await expect(page.getByText(/Next reminder: .*30/)).toBeVisible();
+  await expect(reminder).toBeHidden();
+
+  await page.clock.fastForward('31:00');
+  await expect(reminder).toBeVisible();
+  const download = page.waitForEvent('download');
+  await reminder.getByRole('button', { name: 'Back up now' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^trailroam-backup-/);
+  await expect(reminder).toBeHidden();
+});
+
+test('a large library without activities this year still shows its latest routes', async ({ page }) => {
+  await page.route('https://tiles.openfreemap.org/styles/liberty', (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 12, 0));
+  await page.goto(`http://localhost:${PORT}/app/index.html#/settings`);
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose ZIP file' }).click();
+  await (await picker).setFiles({
+    name: 'export_1.zip', mimeType: 'application/zip', buffer: await stravaArchive(),
+  });
+  await expect(page.getByText(/Archive imported/)).toBeVisible();
+  // Report enough GPS points for the map to limit the dates by itself.
+  await page.evaluate(async () => {
+    const done = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    for (const { name } of await indexedDB.databases()) {
+      const db = await done(indexedDB.open(name!));
+      for (const storeName of Array.from(db.objectStoreNames)) {
+        const store = db.transaction(storeName, 'readwrite').objectStore(storeName);
+        for (const record of await done(store.getAll())) {
+          if ('simplifiedCoordinates' in record) await done(store.put({ ...record, pointCount: 400_000 }));
+        }
+      }
+      db.close();
+    }
+  });
+
+  await page.getByText('Map Explorer').first().click();
+  await expect(page.getByText(/Showing your latest 12 months/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Second ride/ }).first()).toBeVisible();
+  await expect(page.locator('.map-loading-overlay')).toBeHidden();
 });

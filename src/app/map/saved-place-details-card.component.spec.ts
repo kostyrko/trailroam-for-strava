@@ -67,6 +67,20 @@ describe('SavedPlaceDetailsCardComponent', () => {
     expect(editSpy).toHaveBeenCalledWith(place);
   });
 
+  it('asks for the visits to the place', () => {
+    const fixture = TestBed.createComponent(SavedPlaceDetailsCardComponent);
+    const place = makePlace();
+    fixture.componentRef.setInput('place', place);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+
+    const visitsSpy = vi.fn();
+    fixture.componentInstance.showVisits.subscribe(visitsSpy);
+    fixture.nativeElement.querySelector('.card-visits-btn').click();
+
+    expect(visitsSpy).toHaveBeenCalledWith(place);
+  });
+
   it('emits remove when the Remove button is clicked', () => {
     const fixture = TestBed.createComponent(SavedPlaceDetailsCardComponent);
     const place = makePlace();

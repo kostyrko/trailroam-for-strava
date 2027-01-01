@@ -64,6 +64,9 @@ import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
 import { ActivityCardComponent } from './activity-card.component';
 import { ActivityDetailPanelComponent } from '../activities/activity-detail-panel.component';
+import { recordedRoutes } from './recorded-routes';
+import { findVisits, type VisitSearch } from './visits';
+import { VisitsCardComponent } from './visits-card.component';
 import { matchesMapSource, type MapSource } from './map-source-filter';
 import { MapActivityPanelComponent } from './map-activity-panel.component';
 import { MapNoticeBannersComponent } from './map-notice-banners.component';
@@ -117,6 +120,7 @@ const CREATOR_PANEL_DEFAULT_RIGHT = 76;
     TrailCreatorPanelComponent,
     DraggableDirective,
     IconComponent,
+    VisitsCardComponent,
   ],
   templateUrl: './map-page.component.html',
   styleUrl: './map-page.component.scss',
@@ -380,6 +384,27 @@ export class MapPage implements AfterViewInit {
     this.filtersService.setDateTo(toStr);
   }
 
+  /**
+   * Limits a large library to the 12 months up to its newest activity. "This year" would be empty
+   * until the first activity of a new year. Planned routes are left out, as they carry the date
+   * they were created.
+   */
+  private showLastTwelveMonths(): void {
+    const newest = this.allRoutes().reduce(
+      (latest, { activity }) =>
+        activity.activityStatus !== 'planned' && activity.startDate > latest
+          ? activity.startDate
+          : latest,
+      '',
+    );
+    const from = new Date(newest);
+    if (Number.isNaN(from.getTime())) return;
+    from.setFullYear(from.getFullYear() - 1);
+    this.filtersService.setDatePreset('custom');
+    this.filtersService.setDateFrom(from.toISOString().slice(0, 10));
+    this.filtersService.setDateTo('');
+  }
+
   protected onRangeApplied(range: { dateFrom: string; dateTo: string }): void {
     if (range.dateFrom && range.dateTo) {
       const preset = this.matchPreset(range.dateFrom, range.dateTo);
@@ -474,9 +499,35 @@ export class MapPage implements AfterViewInit {
     });
   });
 
+  /** Where the user has really been. The map's filters don't apply. */
+  protected readonly recordedRoutes = computed(() => recordedRoutes(this.allRoutes()));
+  /** The spot the user asked about with "When was I here?". */
+  protected readonly visitSearch = signal<VisitSearch | null>(null);
+  protected readonly visits = computed(() => {
+    const search = this.visitSearch();
+    return search ? findVisits(this.recordedRoutes(), search) : null;
+  });
+
+  protected showVisits(search: VisitSearch): void {
+    this.clearSelectedRoute();
+    this.closeDetailPanel();
+    this.clearSelectedTrail();
+    this.visitSearch.set(search);
+    this.scheduleEmphasisUpdate();
+  }
+
+  protected closeVisits(): void {
+    if (!this.visitSearch()) return;
+    this.visitSearch.set(null);
+    this.mapComponent?.clearTempMarker();
+    this.scheduleEmphasisUpdate();
+  }
+
   /** Routes supplied to the map renderer; sidebar filters remain intact while planning in isolation. */
   private readonly renderedRoutes = computed(() => {
     if (this.trailCreatorService.hideOtherRoutes()) return [];
+    const visits = this.visits();
+    if (visits) return visits;
     const editingId = this.trailCreatorService.editedActivityId();
     const routes = this.filteredRoutes();
     return editingId ? routes.filter((route) => route.activityId !== editingId) : routes;
@@ -540,7 +591,7 @@ export class MapPage implements AfterViewInit {
     if (!this.autoFilterTriggered()) {
       return null;
     }
-    return 'Filtered to "This year" for better performance. You can change the date range in the filter below.';
+    return 'Showing your latest 12 months for better performance. You can change the date range in the filter below.';
   });
 
   protected readonly performanceWarning = computed<string | null>(() => {
@@ -764,6 +815,7 @@ export class MapPage implements AfterViewInit {
   }
 
   protected selectTrail(trailId: string): void {
+    this.closeVisits();
     this.selectedTrailId.set(trailId);
     this.selectedMapRoute.set(null);
     this.selectedRouteGeometry.set(null);
@@ -1064,7 +1116,7 @@ export class MapPage implements AfterViewInit {
         this.filtersService.datePreset() === 'all' &&
         !this.filtersService.userInteracted
       ) {
-        this.applyDatePreset('year');
+        this.showLastTwelveMonths();
         this.autoFilterHighlight.set(true);
         setTimeout(() => this.autoFilterHighlight.set(false), 6_500);
         const settings = await this.repositories.settings.getOrCreateDefault();
@@ -1097,7 +1149,7 @@ export class MapPage implements AfterViewInit {
     }
     // When the Places tab is active, clear route data from the map so only saved-place markers
     // are visible. Routes re-render automatically when switching to Activities or All.
-    if (this.leftPanelView() === 'places') {
+    if (this.leftPanelView() === 'places' && !this.visitSearch()) {
       this.routeRendererService.clearRoutes();
       return;
     }
@@ -1333,6 +1385,7 @@ export class MapPage implements AfterViewInit {
       return;
     }
     this.startingCreator = true;
+    this.closeVisits();
     try {
       const [, fetchElevation] = await Promise.all([
         this.trailDrawController.init(map),
@@ -1703,7 +1756,7 @@ export class MapPage implements AfterViewInit {
     this.tryRenderRoutes('clear-filters');
     const totalPoints = this.allRoutes().reduce((sum, r) => sum + (r.route.pointCount ?? 0), 0);
     if (totalPoints > POINTS_WARN_THRESHOLD / 2) {
-      this.applyDatePreset('year');
+      this.showLastTwelveMonths();
     }
   }
 
@@ -1782,6 +1835,8 @@ export class MapPage implements AfterViewInit {
   }
 
   protected onPanelSelectRoute(route: MapRouteFeature): void {
+    // Only the visits are drawn while they are listed, so another route needs the full map back.
+    if (!this.visits()?.some((visit) => visit.activityId === route.activityId)) this.closeVisits();
     // Planned routes behave like any other route here: they open the standard activity card /
     // detail panel (Strava actions hidden, GPX export handled from their stored coordinates).
     // When a sidebar activity is selected while a trail is open (and NOT in drill-down mode),
@@ -2084,8 +2139,16 @@ export class MapPage implements AfterViewInit {
     if (this.selectedTrailId()) {
       return;
     }
-    const filtered = this.filteredRoutes();
     const selectedId = this.selectedRoute()?.activityId ?? null;
+    const visits = this.visits();
+    if (visits) {
+      // Only the visits are drawn. Fade them only to bring out a selected one.
+      if (selectedId) {
+        this.routeRendererService.setEmphasis(new Set(visits.map((r) => r.activityId)), selectedId);
+      } else this.routeRendererService.clearEmphasis();
+      return;
+    }
+    const filtered = this.filteredRoutes();
 
     if (filtered.length === this.allRoutes().length && !selectedId) {
       this.routeRendererService.clearEmphasis();

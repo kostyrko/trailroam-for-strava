@@ -111,6 +111,23 @@ export function mapSportTypeToCategory(sportType: string): ActivityCategory {
   return DEFAULT_CATEGORY;
 }
 
+const SPORT_TYPE_BY_LABEL = new Map(
+  Object.keys(SPORT_TYPE_CATEGORY_MAP)
+    // Lower-case keys are Komoot's names. Strava's win where both exist.
+    .sort((a, b) => Number(/^[A-Z]/.test(a)) - Number(/^[A-Z]/.test(b)))
+    .map((sportType) => [sportLabelKey(sportType), sportType]),
+);
+SPORT_TYPE_BY_LABEL.set('rockclimb', 'RockClimbing');
+
+function sportLabelKey(label: string): string {
+  return label.toLowerCase().replace(/[^a-z]/g, '');
+}
+
+/** Finds the sport type for a display name such as "E-Bike Ride". Undefined if it isn't known. */
+export function sportTypeFromLabel(label: string): string | undefined {
+  return SPORT_TYPE_BY_LABEL.get(sportLabelKey(label));
+}
+
 /**
  * Shared sport-filter predicate used by both the activity list and the trail
  * list on the map explorer so they apply identical matching.

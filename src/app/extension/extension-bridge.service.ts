@@ -20,6 +20,7 @@ export interface BridgeCallbacks {
 const SYNC_URL = 'https://www.strava.com/dashboard?trailroamSync=true';
 const SYNC_MISSING_URL = 'https://www.strava.com/dashboard?trailroamSyncMissing=true';
 const STRAVA_LOGIN_URL = /^https:\/\/(www\.)?strava\.com\/(login|session)\b/;
+const BACKUP_ALARM = 'trailroam-backup-reminder';
 const RESUME_HINT = 'Run “Sync activities”, then “Sync missing routes”, to finish.';
 
 @Injectable({
@@ -170,6 +171,19 @@ export class ExtensionBridgeService {
     this.endedTabId = this.syncTabId ?? this.endedTabId;
     this.syncTabId = null;
     this.callbacks?.onSyncDone();
+  }
+
+  /**
+   * Marks the toolbar icon when a backup is due, also while the app is closed. The background
+   * worker sets the badge when the alarm goes off; see public/background.js.
+   */
+  scheduleBackupBadge(dueAt: string | null): void {
+    const chrome = (globalThis as any).chrome;
+    const due = dueAt ? Date.parse(dueAt) : null;
+    const isDue = due !== null && due <= Date.now();
+    chrome?.action?.setBadgeText?.({ text: isDue ? '!' : '' });
+    if (due !== null && !isDue) chrome?.alarms?.create?.(BACKUP_ALARM, { when: due });
+    else chrome?.alarms?.clear?.(BACKUP_ALARM);
   }
 
   /** Loads the app again from its start page. */

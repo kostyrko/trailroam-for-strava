@@ -126,3 +126,18 @@ export const ESRI_SATELLITE_BASEMAP_PROVIDER: BasemapProviderConfig = {
   enabled: true,
 };
 
+export const MAPTOOLKIT_HIKING_STYLE_URL = 'https://styles.maptoolkit.org/hiking.json';
+
+/**
+ * Keyless vector map with contours, hill shading and marked trails. Its terms require the Maptoolkit
+ * logo and credits to stay visible: see `maptoolkit-branding.ts`. https://www.maptoolkit.org/tos
+ */
+export const MAPTOOLKIT_HIKING_BASEMAP_PROVIDER: BasemapProviderConfig = {
+  id: 'maptoolkit-hiking',
+  label: 'Hiking (Maptoolkit)',
+  kind: 'maplibre_style_url',
+  styleUrl: MAPTOOLKIT_HIKING_STYLE_URL,
+  attribution: '© Maptoolkit © OpenStreetMap',
+  requiresApiKey: false,
+  enabled: true,
+};

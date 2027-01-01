@@ -49,6 +49,7 @@ import {
   formatDateInput,
   fmtDate,
 } from '../shared/formatters';
+import { StravaArchiveImportService } from '../sync/strava-archive-import.service';
 import { ToastService } from '../shared/toast.service';
 import { DataRefreshService } from '../shared/data-refresh.service';
 import { ConfirmService } from '../shared/confirm.service';
@@ -233,6 +234,7 @@ export class ActivitiesPageComponent {
   private readonly repositories = inject(TRAILROAM_REPOSITORIES);
   private readonly router = inject(Router);
   private readonly toastService = inject(ToastService);
+  private readonly archiveImport = inject(StravaArchiveImportService);
   private readonly dataRefresh = inject(DataRefreshService);
   private readonly stravaSessionService = inject(StravaSessionService);
   private readonly routeSyncService = inject(RouteSyncService);
@@ -1644,6 +1646,10 @@ export class ActivitiesPageComponent {
 
   private async processImportFile(file: File): Promise<void> {
     const ext = file.name.split('.').pop()?.toLowerCase();
+    if (ext === 'zip') {
+      await this.archiveImport.run(file);
+      return;
+    }
     if (!ext || !['gpx', 'fit', 'tcx'].includes(ext)) {
       this.toastService.show('Unsupported file type. Please use GPX, FIT or TCX files.');
       return;

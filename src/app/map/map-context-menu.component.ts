@@ -21,4 +21,9 @@ export class MapContextMenuComponent {
 
   /** Emitted when the user clicks "Add place". */
   readonly addPlace = output<void>();
+
+  /** False while planning a route, when the map is taken up by the drawing. */
+  readonly canShowVisits = input(true);
+  /** Emitted when the user asks which activities passed this spot. */
+  readonly showVisits = output<void>();
 }

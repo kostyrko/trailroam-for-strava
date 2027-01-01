@@ -56,6 +56,25 @@ describe('ExtensionBridgeService', () => {
     expect(service).toBeTruthy();
   });
 
+  it('marks the toolbar icon when a backup is due, and sets an alarm otherwise', () => {
+    configure();
+    const alarms = { create: vi.fn(), clear: vi.fn() };
+    const setBadgeText = vi.fn();
+    vi.stubGlobal('chrome', { alarms, action: { setBadgeText } });
+    const soon = Date.now() + 60_000;
+
+    service.scheduleBackupBadge(new Date(soon).toISOString());
+    expect(alarms.create).toHaveBeenCalledWith('trailroam-backup-reminder', { when: soon });
+    expect(setBadgeText).toHaveBeenLastCalledWith({ text: '' });
+
+    service.scheduleBackupBadge('2020-01-01T00:00:00.000Z');
+    expect(setBadgeText).toHaveBeenLastCalledWith({ text: '!' });
+    service.scheduleBackupBadge(null);
+    expect(setBadgeText).toHaveBeenLastCalledWith({ text: '' });
+    expect(alarms.clear).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
   it('should reset counters without error', () => {
     configure();
     expect(() => service.resetCounters()).not.toThrow();

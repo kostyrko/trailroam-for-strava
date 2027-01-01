@@ -8,6 +8,9 @@ import { TRAILROAM_DATABASE } from '../storage/repositories/repositories.token';
 import { DataRefreshService } from './data-refresh.service';
 import { DATABASE_SCHEMA_VERSION } from '../storage/storage.models';
 import { ExtensionBridgeService } from '../extension/extension-bridge.service';
+import { BackupService } from './backup.service';
+import { BackupReminderService } from './backup-reminder.service';
+import { StravaArchiveImportService } from '../sync/strava-archive-import.service';
 import { formatDateWithTime } from './formatters';
 
 @Component({
@@ -23,6 +26,18 @@ export class SettingsPage {
   private readonly syncHistoryService = inject(SyncHistoryService);
   private readonly database = inject(TRAILROAM_DATABASE);
   private readonly bridge = inject(ExtensionBridgeService);
+  private readonly backupService = inject(BackupService);
+  private readonly archiveImport = inject(StravaArchiveImportService);
+  protected readonly reminders = inject(BackupReminderService);
+
+  protected readonly REMINDER_INTERVALS = [
+    { days: 1, label: 'Every day' },
+    { days: 7, label: 'Every week' },
+    { days: 14, label: 'Every 2 weeks' },
+    { days: 30, label: 'Every 30 days' },
+    { days: 90, label: 'Every 90 days' },
+  ];
+  protected readonly reminderTime = computed(() => this.reminders.reminder()?.time ?? '18:00');
 
   protected readonly dbVersion = this.database.verno;
   protected readonly latestDbVersion = DATABASE_SCHEMA_VERSION;
@@ -54,6 +69,7 @@ export class SettingsPage {
 
   constructor() {
     this.loadSyncHistory();
+    this.reminders.load().catch((error) => console.error('Could not load the backup reminder', error));
   }
 
   private async loadSyncHistory(): Promise<void> {
@@ -89,6 +105,7 @@ export class SettingsPage {
     switch (trigger) {
       case 'sync_new_activities': return 'Sync activities';
       case 'sync_missing_routes': return 'Sync missing routes';
+      case 'import_strava_archive': return 'Import Strava archive';
       case 'clear_and_resync': return 'Clear and re-sync';
       case 'clear_synced_local_data': return 'Clear synced local data';
       case 'backup_local_data': return 'Backup local data';
@@ -98,7 +115,7 @@ export class SettingsPage {
   }
 
   protected async restoreLocalData(): Promise<void> {
-    const file = await this.pickBackupFile();
+    const file = await this.pickFile('.json,application/json');
     if (!file) { return; }
     const json = await file.text();
     let backup: unknown;
@@ -136,14 +153,15 @@ export class SettingsPage {
     await this.syncHistoryService.record('restore_local_data', {
       importedCount: 0, updatedCount: 0, routesSyncedCount: 0, skippedCount: 0, failedCount: 0, rateLimitedCount: 0, status: 'completed',
     });
+    await this.reminders.backupRestored();
     this.loadSyncHistory();
   }
 
-  private pickBackupFile(): Promise<File | null> {
+  private pickFile(accept: string): Promise<File | null> {
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = '.json,application/json';
+      input.accept = accept;
       input.onchange = () => {
         const file = input.files?.[0] ?? null;
         resolve(file);
@@ -153,34 +171,36 @@ export class SettingsPage {
   }
 
   protected async backupLocalData(): Promise<void> {
-    let backup: TrailroamBackupFile;
-    let json: string;
-    try {
-      backup = await this.localDataService.backup();
-      // Not indented: browsers limit the length of a text, and indentation nearly triples it.
-      json = JSON.stringify(backup);
-    } catch (error) {
-      console.error('Backup failed', error);
-      this.toastService.show(
-        error instanceof RangeError
-          ? 'Backup failed. Your library is too large for one backup file. Nothing was saved.'
-          : 'Backup failed. Nothing was saved. Please try again.',
-        8000,
-      );
-      return;
-    }
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `trailroam-backup-${backup.exportedAt.slice(0, 19).replace(/[T:]/g, '-')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    this.toastService.show(`Backup: ${backup.settings.length} settings, ${backup.accessState.length} access state, ${backup.syncState.length} sync state, ${backup.activities.length} activities, ${backup.activityRoutes.length} routes.`);
-    await this.syncHistoryService.record('backup_local_data', {
-      importedCount: 0, updatedCount: 0, routesSyncedCount: 0, skippedCount: 0, failedCount: 0, rateLimitedCount: 0, status: 'completed',
-    });
+    if (await this.backupService.download()) this.loadSyncHistory();
+  }
+
+  protected async importStravaArchive(): Promise<void> {
+    const file = await this.pickFile('.zip,application/zip');
+    if (!file) { return; }
+    await this.archiveImport.run(file);
     this.loadSyncHistory();
+  }
+
+  protected async setReminderInterval(value: string): Promise<void> {
+    const everyDays = Number(value);
+    if (everyDays > 0) await this.saveReminder(everyDays, this.reminderTime());
+    else await this.saveReminder(null, '');
+  }
+
+  protected async setReminderTime(time: string): Promise<void> {
+    const reminder = this.reminders.reminder();
+    // An empty field means the user is still typing the time.
+    if (reminder && time) await this.saveReminder(reminder.everyDays, time);
+  }
+
+  private async saveReminder(everyDays: number | null, time: string): Promise<void> {
+    try {
+      if (everyDays === null) await this.reminders.turnOff();
+      else await this.reminders.set(everyDays, time);
+    } catch (error) {
+      console.error('Could not save the backup reminder', error);
+      this.toastService.show('Could not save the reminder. Please try again.');
+    }
   }
 
   protected async clearSyncedLocalData(): Promise<void> {

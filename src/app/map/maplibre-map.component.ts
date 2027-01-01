@@ -21,6 +21,7 @@ import { type Map as MapLibreMap, type Marker, type Popup } from 'maplibre-gl';
 import { AVAILABLE_PROVIDERS, BasemapProviderService } from './basemap-provider.service';
 import { logger } from '../shared/logger';
 import { type BasemapProviderConfig } from './basemap-provider';
+import { MarkedTrailsLayerService } from './marked-trails-layer.service';
 import { CoverageLayerService } from './coverage-layer.service';
 import type { CoverageShape } from './coverage-grid';
 import type { VisitSearch } from './visits';
@@ -161,6 +162,8 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   private readonly stravaHeatmapService = inject(StravaHeatmapService);
   private readonly stravaHeatmapAuthService = inject(StravaHeatmapAuthService);
   private readonly coverageLayerService = inject(CoverageLayerService);
+  private readonly markedTrailsLayerService = inject(MarkedTrailsLayerService);
+  protected readonly markedTrailsVisible = this.markedTrailsLayerService.visible;
   private readonly appRef = inject(ApplicationRef);
   private readonly environmentInjector = inject(EnvironmentInjector);
   private isHeatmapMode = false;
@@ -244,6 +247,13 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   /** Exposes the auth-service signal to the template (the service itself is private). */
   protected readonly stravaAuthState = this.stravaHeatmapAuthService.authState;
 
+  protected toggleMarkedTrails(): void {
+    if (this.mapInstance && this.styleReady()) {
+      this.markedTrailsLayerService.toggle(this.mapInstance);
+    }
+    this.closeLayerMenu();
+  }
+
   protected toggleCoverageMenu(): void {
     this.coverageMenuOpen.update((open) => !open);
     if (this.coverageMenuOpen()) {
@@ -288,6 +298,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     }
     this.pendingReadyTasks = [];
     map.once('style.load', () => {
+      this.markedTrailsLayerService.draw(map);
       this.routeRendererService.init(map);
       this.stravaHeatmapService.init(map);
       this.drainPendingTasks('selectLayer');
@@ -443,7 +454,10 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     this.stravaHeatmapService.init(map);
     this.coverageLayerService.init(map);
 
-    map.once('load', () => this.addMapControls());
+    map.once('load', () => {
+      this.markedTrailsLayerService.draw(map);
+      this.addMapControls();
+    });
 
     map.on('styleimagemissing', (e: { id: string }) => {
       if (map.hasImage(e.id)) {

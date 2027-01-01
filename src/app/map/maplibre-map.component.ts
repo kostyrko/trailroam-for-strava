@@ -482,6 +482,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     map.on('moveend', emitViewport);
     map.once('load', emitViewport);
 
+    this.markedTrailsLayerService.listen(map, () => !this.creatorModeActive());
     map.on('click', () => {
       // Clicking the map background unpins any pinned (panel-selected) popup.
       const pinned = this.pinnedPlaceId();

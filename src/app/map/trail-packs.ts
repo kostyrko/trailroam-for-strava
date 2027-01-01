@@ -4,6 +4,9 @@ export const TRAIL_COUNTRIES = [
   { id: 'czech_republic', name: 'Czechia' },
   { id: 'slovakia', name: 'Slovakia' },
   { id: 'germany', name: 'Germany' },
+  { id: 'austria', name: 'Austria' },
+  { id: 'slovenia', name: 'Slovenia' },
+  { id: 'italy', name: 'Italy' },
 ] as const;
 
 export type TrailCountryId = (typeof TRAIL_COUNTRIES)[number]['id'];

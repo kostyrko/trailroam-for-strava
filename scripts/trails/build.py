@@ -206,7 +206,7 @@ def tiles_of(lines):
 
 
 everything, ways, nodes, way_tags, listed = {}, {}, {}, {}, {}
-for country in ["slovakia", "czech_republic", "poland", "germany"]:
+for country in ["slovakia", "czech_republic", "poland", "germany", "austria", "slovenia", "italy"]:
     if os.path.exists(f"{work}/{country}.pkl"):
         with open(f"{work}/{country}.pkl", "rb") as file:
             routes, more_ways, more_nodes, more_tags = pickle.load(file)

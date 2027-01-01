@@ -23,6 +23,13 @@ describe('parseTrailMark', () => {
     expect(parseTrailMark('black:black:X29:white')).toMatchObject({ shapes: [], text: 'X29', textColor: 'white' });
   });
 
+  it('reads a trail number without a colour', () => {
+    expect(parseTrailMark('red:red:white_bar:102A')).toMatchObject({
+      background: 'red', shapes: [{ color: 'white', shape: 'bar' }], text: '102A', textColor: 'black',
+    });
+    expect(parseTrailMark('green:white:blue_bar:green_turned_T').shapes).toHaveLength(2);
+  });
+
   it('copes with empty fields and shapes without a colour', () => {
     expect(parseTrailMark('white:white_frame:blue_upper:orange_lower::')).toMatchObject({
       backgroundShape: 'frame', shapes: [{ color: 'blue', shape: 'upper' }, { color: 'orange', shape: 'lower' }], text: '',

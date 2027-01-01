@@ -37,9 +37,20 @@ describe('trail progress', () => {
   });
 
   it('describes the result', () => {
-    expect(describeProgress({ totalMeters: 4000, coveredMeters: 0, tracks: [] }, true)).toBe('not yet');
-    expect(describeProgress({ totalMeters: 4000, coveredMeters: 2480, tracks: [3] }, true)).toBe('62% (2.5 km), 1 activity');
-    expect(describeProgress({ totalMeters: 4000, coveredMeters: 3950, tracks: [1, 2] }, true)).toBe('all of it, 2 activities');
-    expect(describeProgress({ totalMeters: 4000, coveredMeters: 2480, tracks: [3] }, false)).toBe('2.5 km, 1 activity');
+    const library = { tracks: 5, missing: 0 };
+    const done = (coveredMeters: number, tracks: number[], isWhole = true) =>
+      describeProgress({ totalMeters: 4000, coveredMeters, tracks }, isWhole, library);
+    expect(done(0, [])).toBe('none recorded on this trail');
+    expect(done(2480, [3])).toBe('62% done (2.5 km), in 1 activity');
+    expect(done(3950, [1, 2])).toBe('all of it done, in 2 activities');
+    expect(done(2480, [3], false)).toBe('2.5 km done, in 1 activity');
+  });
+
+  it('says when something could not be compared', () => {
+    const none = { totalMeters: 4000, coveredMeters: 0, tracks: [] };
+    expect(describeProgress(none, true, { tracks: 5, missing: 12 }))
+      .toBe('none recorded on this trail (12 activities without a GPS track not checked)');
+    expect(describeProgress(none, true, { tracks: 0, missing: 0 })).toBe('no GPS tracks in your library yet');
+    expect(describeProgress({ ...none, totalMeters: 0 }, true, { tracks: 5, missing: 0 })).toBe('could not be compared');
   });
 });

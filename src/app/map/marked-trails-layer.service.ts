@@ -38,6 +38,12 @@ const byZoom = (value: (width: number) => unknown): ExpressionSpecification =>
   ['interpolate', ['linear'], ['zoom'],
     7, value(0.8), 9, value(1.2), 12, value(2.2), 14, value(3.5), 17, value(6)] as ExpressionSpecification;
 
+interface Library {
+  tracks: [number, number][][];
+  /** Activities whose GPS track hasn't been downloaded. */
+  missing: number;
+}
+
 interface Hit {
   country: TrailCountryId;
   /** Position in the country's details. */
@@ -231,7 +237,7 @@ export class MarkedTrailsLayerService {
     }
     if (!hits.length || this.map !== map) return;
 
-    const tracks = this.loadTracks();
+    const library = this.loadLibrary();
     const content = document.createElement('div');
     content.className = 'marked-trails-popup';
     for (const hit of hits) {
@@ -245,7 +251,7 @@ export class MarkedTrailsLayerService {
         this.moveIntoView(map, this.popup);
       });
       content.append(card);
-      this.addProgress(card, hit, tracks);
+      this.addProgress(card, hit, library);
     }
     const note = document.createElement('p');
     note.className = 'marked-trail-note';
@@ -276,29 +282,34 @@ export class MarkedTrailsLayerService {
     return [...hits.values()];
   }
 
-  private addProgress(card: HTMLElement, { country, index, trail }: Hit, tracks: Promise<[number, number][][]>): void {
+  private addProgress(card: HTMLElement, { country, index, trail }: Hit, library: Promise<Library>): void {
     const tiles = this.tiles.get(country);
     if (!tiles) return;
-    const text = addFact(card, 'You have done', 'checking…');
-    void Promise.all([trailLines(tiles, index, trail), tracks]).then(([lines, loaded]) => {
+    const text = addFact(card, 'Your activities', 'checking…');
+    void Promise.all([trailLines(tiles, index, trail), library]).then(([lines, { tracks, missing }]) => {
       // Without a length, a part of the trail lies outside the data.
-      text.textContent = describeProgress(trailProgress(lines, loaded), trail.km != null);
+      text.textContent = describeProgress(
+        trailProgress(lines, tracks), trail.km != null, { tracks: tracks.length, missing });
     }).catch((error: unknown) => {
-      text.textContent = 'unknown';
+      text.textContent = 'could not be compared';
       console.error('Could not compare the trail with activities', error);
     });
   }
 
   /** All recorded activities, whatever the map filters show. */
-  private async loadTracks(): Promise<[number, number][][]> {
+  private async loadLibrary(): Promise<Library> {
     const [activities, routes] = await Promise.all([
       this.repositories.activities.list(),
       this.repositories.activityRoutes.list(),
     ]);
-    const skipped = new Set(activities
-      .filter((activity) => activity.activityStatus === 'planned' || activity.sportType.startsWith('Virtual'))
-      .map((activity) => activity.id));
-    return routes.filter((route) => !skipped.has(route.activityId)).map((route) => route.simplifiedCoordinates);
+    const recorded = new Map(activities
+      .filter((activity) => activity.activityStatus !== 'planned' && !activity.sportType.startsWith('Virtual'))
+      .map((activity) => [activity.id, activity]));
+    const tracks = routes.filter((route) => recorded.has(route.activityId) && route.simplifiedCoordinates.length > 1);
+    for (const { activityId } of tracks) recorded.delete(activityId);
+    // Indoor activities have no track to miss.
+    const missing = [...recorded.values()].filter((activity) => activity.routeSyncStatus !== 'no_route').length;
+    return { tracks: tracks.map((route) => route.simplifiedCoordinates), missing };
   }
 
   /** Moves the map when the popup would end up under the controls around it. */

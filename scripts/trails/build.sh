@@ -5,7 +5,7 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 work=$1
 out=$2
-countries="slovakia czech_republic poland germany"
+countries="slovakia czech_republic poland germany austria slovenia italy"
 mkdir -p "$out" "$work/dem11"
 
 for country in $countries; do

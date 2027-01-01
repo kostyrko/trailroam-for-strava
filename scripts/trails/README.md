@@ -10,7 +10,7 @@ These scripts turn OpenStreetMap hiking routes into the files that TrailRoam dow
 
 You need Python 3 with `osmium`, `shapely`, `numpy` and `pillow`, and the `osmium` and [`tippecanoe`](https://github.com/felt/tippecanoe) command line tools. Germany needs about 10 GB of memory.
 
-1. Download each country from <https://download.openstreetmap.fr/extracts/europe/> as `<work>/<country>.osm.pbf`. Use the names `poland`, `czech_republic`, `slovakia` and `germany`.
+1. Download each country from <https://download.openstreetmap.fr/extracts/europe/> as `<work>/<country>.osm.pbf`. Use the names `poland`, `czech_republic`, `slovakia`, `germany`, `austria`, `slovenia` and `italy`. Slovenia isn't there: take it from <https://download.geofabrik.de/europe/slovenia.html>.
 2. Run `scripts/trails/build.sh <work> <output>`.
 3. Publish the output folder at the address in `TRAIL_PACKS_URL` (`src/app/map/trail-packs.ts`). The app offers an update when the version in `index.json` is newer than the one on the device.
 

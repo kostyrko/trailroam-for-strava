@@ -9,7 +9,7 @@ import { TrailPackService, type TrailPackState } from './trail-pack.service';
 describe('MarkedTrailsLayerService', () => {
   const off: TrailPackState = { version: null, shown: false, progress: null, failed: false };
   const packs = {
-    states: signal({ poland: { ...off, version: '1', shown: true } as TrailPackState, czech_republic: off, slovakia: off, germany: off }),
+    states: signal({ poland: { ...off, version: '1', shown: true } as TrailPackState, czech_republic: off, slovakia: off, germany: off, austria: off, slovenia: off, italy: off }),
     tiles: async () => new Blob(['']),
   };
 

@@ -43,6 +43,9 @@ export function parseTrailMark(symbol: string): TrailMark {
   if (rest.length >= 2 && (last in TRAIL_COLORS || !last) && !isShape(rest.at(-2)!)) {
     textColor = rest.pop()!;
     text = rest.pop()!;
+  } else if (rest.length >= 2 && /[A-Z\d]/.test(last) && !(last.replace(/^[a-z]+_/, '') in SHAPES)) {
+    // Many trail numbers come without a colour.
+    text = rest.pop()!;
   }
   const ground = split(background, 'white');
   return {
@@ -103,9 +106,16 @@ function drawMark(context: CanvasRenderingContext2D, mark: TrailMark): void {
   if (!['round', 'circle', 'frame'].includes(mark.backgroundShape)) SHAPES[mark.backgroundShape]?.(context);
   for (const { color, shape } of mark.shapes) {
     context.fillStyle = context.strokeStyle = paint(color);
-    (SHAPES[shape] ?? SHAPES['dot'])(context);
+    (mark.text && ['white', 'yellow'].includes(color) && NUMBERED[shape] || SHAPES[shape] || SHAPES['dot'])(context);
   }
-  if (mark.text) {
+  if (mark.text === FERRATA) {
+    context.fillStyle = paint(mark.textColor);
+    for (const [x, y] of [[0.5, 0.28], [0.26, 0.7], [0.74, 0.7]]) {
+      context.beginPath();
+      context.arc(x, y, 0.13, 0, 2 * Math.PI);
+      context.fill();
+    }
+  } else if (mark.text) {
     context.fillStyle = paint(mark.textColor);
     context.font = `bold ${mark.text.length > 2 ? 0.46 : 0.66}px sans-serif`;
     context.textAlign = 'center';
@@ -200,6 +210,15 @@ const SHAPES: Record<string, Draw> = {
   })),
 };
 SHAPES['shell'] = SHAPES['shell_modern'];
+
+/** Alpine signs leave more room for the trail number between the two outer stripes. */
+const NUMBERED: Record<string, Draw> = {
+  bar: polygon([0, 0.2], [1, 0.2], [1, 0.8], [0, 0.8]),
+  stripe: polygon([0.13, 0], [0.87, 0], [0.87, 1], [0.13, 1]),
+};
+
+/** Three dots mark a via ferrata. Few fonts have the sign. */
+const FERRATA = '⸫';
 
 function isShape(field: string): boolean {
   return /^(?:[a-z]+_)+[a-zA-Z]+$/.test(field) || (field in SHAPES && field.length > 1);

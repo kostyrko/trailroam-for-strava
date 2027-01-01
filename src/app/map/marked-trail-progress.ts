@@ -99,16 +99,35 @@ export function trailProgress(lines: Position[][], tracks: Position[][]): TrailP
   return { totalMeters, coveredMeters: following.length ? coveredMeters : 0, tracks: following };
 }
 
-/** The text in the popup. `isWhole` is false when the map holds only a part of a long trail. */
-export function describeProgress({ totalMeters, coveredMeters, tracks }: TrailProgress, isWhole: boolean): string {
-  if (!tracks.length) return 'not yet';
+/** What the trail was compared with. */
+export interface ComparedActivities {
+  /** Activities with a GPS track. */
+  tracks: number;
+  /** Activities whose GPS track isn't in the library, though it may exist. */
+  missing: number;
+}
+
+/** The text after "Your activities". `isWhole` is false when the map holds only a part of a long trail. */
+export function describeProgress(
+  { totalMeters, coveredMeters, tracks }: TrailProgress, isWhole: boolean, compared: ComparedActivities,
+): string {
+  const unchecked = compared.missing
+    ? ` (${activities(compared.missing)} without a GPS track not checked)`
+    : '';
+  if (!compared.tracks) return `no GPS tracks in your library yet${unchecked}`;
+  if (!totalMeters) return 'could not be compared';
+  if (!tracks.length) return `none recorded on this trail${unchecked}`;
   const share = coveredMeters / totalMeters;
-  const activities = `${tracks.length} ${tracks.length === 1 ? 'activity' : 'activities'}`;
   const km = `${(coveredMeters / 1000).toFixed(1)} km`;
-  if (!isWhole) return `${km}, ${activities}`;
+  const by = `in ${activities(tracks.length)}`;
+  if (!isWhole) return `${km} done, ${by}`;
   // The ends of a recording rarely match the ends of the trail to the metre.
-  if (share >= 0.97) return `all of it, ${activities}`;
-  return `${Math.max(1, Math.round(share * 100))}% (${km}), ${activities}`;
+  if (share >= 0.97) return `all of it done, ${by}`;
+  return `${Math.max(1, Math.round(share * 100))}% done (${km}), ${by}`;
+}
+
+function activities(count: number): string {
+  return `${count} ${count === 1 ? 'activity' : 'activities'}`;
 }
 
 function alongLine(points: Position[], spacing: number, count: number): Position[] {

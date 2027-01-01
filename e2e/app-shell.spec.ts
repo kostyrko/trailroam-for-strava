@@ -375,3 +375,40 @@ test('the backup reminder appears at the chosen time and starts over after a bac
   expect((await download).suggestedFilename()).toMatch(/^trailroam-backup-/);
   await expect(reminder).toBeHidden();
 });
+
+test('a large library without activities this year still shows its latest routes', async ({ page }) => {
+  await page.route('https://tiles.openfreemap.org/styles/liberty', (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  );
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 12, 0));
+  await page.goto(`http://localhost:${PORT}/app/index.html#/settings`);
+  const picker = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose ZIP file' }).click();
+  await (await picker).setFiles({
+    name: 'export_1.zip', mimeType: 'application/zip', buffer: await stravaArchive(),
+  });
+  await expect(page.getByText(/Archive imported/)).toBeVisible();
+  // Report enough GPS points for the map to limit the dates by itself.
+  await page.evaluate(async () => {
+    const done = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    for (const { name } of await indexedDB.databases()) {
+      const db = await done(indexedDB.open(name!));
+      for (const storeName of Array.from(db.objectStoreNames)) {
+        const store = db.transaction(storeName, 'readwrite').objectStore(storeName);
+        for (const record of await done(store.getAll())) {
+          if ('simplifiedCoordinates' in record) await done(store.put({ ...record, pointCount: 400_000 }));
+        }
+      }
+      db.close();
+    }
+  });
+
+  await page.getByText('Map Explorer').first().click();
+  await expect(page.getByText(/Showing your latest 12 months/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Second ride/ }).first()).toBeVisible();
+  await expect(page.locator('.map-loading-overlay')).toBeHidden();
+});

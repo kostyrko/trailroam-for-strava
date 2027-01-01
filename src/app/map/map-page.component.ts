@@ -384,6 +384,27 @@ export class MapPage implements AfterViewInit {
     this.filtersService.setDateTo(toStr);
   }
 
+  /**
+   * Limits a large library to the 12 months up to its newest activity. "This year" would be empty
+   * until the first activity of a new year. Planned routes are left out, as they carry the date
+   * they were created.
+   */
+  private showLastTwelveMonths(): void {
+    const newest = this.allRoutes().reduce(
+      (latest, { activity }) =>
+        activity.activityStatus !== 'planned' && activity.startDate > latest
+          ? activity.startDate
+          : latest,
+      '',
+    );
+    const from = new Date(newest);
+    if (Number.isNaN(from.getTime())) return;
+    from.setFullYear(from.getFullYear() - 1);
+    this.filtersService.setDatePreset('custom');
+    this.filtersService.setDateFrom(from.toISOString().slice(0, 10));
+    this.filtersService.setDateTo('');
+  }
+
   protected onRangeApplied(range: { dateFrom: string; dateTo: string }): void {
     if (range.dateFrom && range.dateTo) {
       const preset = this.matchPreset(range.dateFrom, range.dateTo);
@@ -570,7 +591,7 @@ export class MapPage implements AfterViewInit {
     if (!this.autoFilterTriggered()) {
       return null;
     }
-    return 'Filtered to "This year" for better performance. You can change the date range in the filter below.';
+    return 'Showing your latest 12 months for better performance. You can change the date range in the filter below.';
   });
 
   protected readonly performanceWarning = computed<string | null>(() => {
@@ -1095,7 +1116,7 @@ export class MapPage implements AfterViewInit {
         this.filtersService.datePreset() === 'all' &&
         !this.filtersService.userInteracted
       ) {
-        this.applyDatePreset('year');
+        this.showLastTwelveMonths();
         this.autoFilterHighlight.set(true);
         setTimeout(() => this.autoFilterHighlight.set(false), 6_500);
         const settings = await this.repositories.settings.getOrCreateDefault();
@@ -1735,7 +1756,7 @@ export class MapPage implements AfterViewInit {
     this.tryRenderRoutes('clear-filters');
     const totalPoints = this.allRoutes().reduce((sum, r) => sum + (r.route.pointCount ?? 0), 0);
     if (totalPoints > POINTS_WARN_THRESHOLD / 2) {
-      this.applyDatePreset('year');
+      this.showLastTwelveMonths();
     }
   }
 

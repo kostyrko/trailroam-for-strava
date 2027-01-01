@@ -306,6 +306,9 @@ describe('Local data safety', () => {
       expect(onSyncDone).toHaveBeenCalledOnce();
       expect(toast).toHaveBeenCalledWith(expect.stringContaining('Log in'), expect.anything());
       expect(tabs.remove).not.toHaveBeenCalled();
+      // The history is written last. Without waiting, a slow machine closes the database first.
+      await vi.waitFor(async () =>
+        expect(await repos.syncHistory.list()).toMatchObject([{ status: 'cancelled' }]));
     });
 
     it('does not report a finished sync as interrupted when its tab is closed', async () => {

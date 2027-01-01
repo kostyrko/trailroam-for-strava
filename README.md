@@ -96,6 +96,8 @@ The extension also requests missing elevations directly from `api.open-meteo.com
 
 The **Hiking (Maptoolkit)** map loads from `maptoolkit.org` and `tiles.mapterhorn.com`. These servers accept requests from any site, so they need no host permission. Its [terms](https://www.maptoolkit.org/tos) require the Maptoolkit logo and credits to stay visible.
 
+**Marked trails** downloads a country's hiking trails from `kostyrko.github.io` once and keeps them on the device. If the download fails, you can also load a file from the [releases](https://github.com/kostyrko/trailroam-trails/releases/latest) by hand. The data comes from OpenStreetMap, with heights from Mapterhorn. See [how the files are made](scripts/trails/README.md).
+
 ## Privacy
 
 Your activity library is stored locally. [Read the privacy policy](PRIVACY.md) for what each online feature sends, when it happens and how to control it.

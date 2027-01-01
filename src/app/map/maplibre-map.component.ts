@@ -11,6 +11,7 @@ import {
   OnDestroy,
   Output,
   ViewChild,
+  computed,
   createComponent,
   effect,
   inject,
@@ -21,6 +22,10 @@ import { type Map as MapLibreMap, type Marker, type Popup } from 'maplibre-gl';
 import { AVAILABLE_PROVIDERS, BasemapProviderService } from './basemap-provider.service';
 import { logger } from '../shared/logger';
 import { type BasemapProviderConfig } from './basemap-provider';
+import { MarkedTrailsLayerService } from './marked-trails-layer.service';
+import { MarkedTrailsMenuComponent } from './marked-trails-menu.component';
+import { TRAIL_MARK_IMAGE } from './trail-mark';
+import { TrailPackService } from './trail-pack.service';
 import { CoverageLayerService } from './coverage-layer.service';
 import type { CoverageShape } from './coverage-grid';
 import type { VisitSearch } from './visits';
@@ -51,7 +56,7 @@ const VISIT_RADIUS_PIXELS = 12;
 const SAVED_PLACE_MARKER_COLOR = '#1f6f50';
 
 @Component({
-  imports: [IconComponent, MapSearchPanelComponent, MapContextMenuComponent],
+  imports: [IconComponent, MapSearchPanelComponent, MapContextMenuComponent, MarkedTrailsMenuComponent],
   selector: 'app-maplibre-map',
   templateUrl: './maplibre-map.component.html',
 })
@@ -161,6 +166,10 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   private readonly stravaHeatmapService = inject(StravaHeatmapService);
   private readonly stravaHeatmapAuthService = inject(StravaHeatmapAuthService);
   private readonly coverageLayerService = inject(CoverageLayerService);
+  private readonly markedTrailsLayerService = inject(MarkedTrailsLayerService);
+  private readonly trailPackStates = inject(TrailPackService).states;
+  protected readonly markedTrailsShown = computed(() => Object.values(this.trailPackStates()).some((state) => state.shown));
+  protected readonly trailsMenuOpen = signal(false);
   private readonly appRef = inject(ApplicationRef);
   private readonly environmentInjector = inject(EnvironmentInjector);
   private isHeatmapMode = false;
@@ -244,6 +253,20 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
   /** Exposes the auth-service signal to the template (the service itself is private). */
   protected readonly stravaAuthState = this.stravaHeatmapAuthService.authState;
 
+  protected toggleTrailsMenu(): void {
+    this.trailsMenuOpen.update((open) => !open);
+    if (this.trailsMenuOpen()) {
+      setTimeout(() => document.addEventListener('click', this.closeTrailsMenu));
+    } else {
+      document.removeEventListener('click', this.closeTrailsMenu);
+    }
+  }
+
+  private readonly closeTrailsMenu = (): void => {
+    this.trailsMenuOpen.set(false);
+    document.removeEventListener('click', this.closeTrailsMenu);
+  };
+
   protected toggleCoverageMenu(): void {
     this.coverageMenuOpen.update((open) => !open);
     if (this.coverageMenuOpen()) {
@@ -288,6 +311,7 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     }
     this.pendingReadyTasks = [];
     map.once('style.load', () => {
+      this.markedTrailsLayerService.draw();
       this.routeRendererService.init(map);
       this.stravaHeatmapService.init(map);
       this.drainPendingTasks('selectLayer');
@@ -443,10 +467,13 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     this.stravaHeatmapService.init(map);
     this.coverageLayerService.init(map);
 
-    map.once('load', () => this.addMapControls());
+    map.once('load', () => {
+      this.markedTrailsLayerService.init(map, () => !this.creatorModeActive());
+      this.addMapControls();
+    });
 
     map.on('styleimagemissing', (e: { id: string }) => {
-      if (map.hasImage(e.id)) {
+      if (map.hasImage(e.id) || e.id.startsWith(TRAIL_MARK_IMAGE)) {
         return;
       }
       const canvas = document.createElement('canvas');
@@ -945,7 +972,9 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
     this.mapInstance = null;
     this.coverageLayerService.show(null, []);
     this.coverageLayerService.detach();
+    this.markedTrailsLayerService.detach();
     document.removeEventListener('click', this.closeCoverageMenu);
+    document.removeEventListener('click', this.closeTrailsMenu);
     document.removeEventListener('click', this.closeLayerMenu);
     document.removeEventListener('click', this.closeSearchPanel);
     document.removeEventListener('click', this.closeStravaMenu);

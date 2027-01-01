@@ -974,6 +974,92 @@ p {
   padding: 0 !important;
 }
 
+.marked-trails-popup {
+  color: #24332c;
+  font-size: 13px;
+  line-height: 1.4;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.marked-trail + .marked-trail {
+  border-top: 1px solid #dfe5e1;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+.marked-trail-name {
+  align-items: flex-start;
+  display: flex;
+  font-size: 14px;
+  font-weight: 700;
+  gap: 8px;
+  line-height: 1.3;
+  cursor: pointer;
+  list-style: none;
+  margin: 0 14px 0 0;
+}
+
+.marked-trail[open] > .marked-trail-name {
+  margin-bottom: 6px;
+}
+
+.marked-trail-mark {
+  flex: none;
+  height: 18px;
+  width: 18px;
+}
+
+.marked-trail-profile {
+  display: block;
+  margin-bottom: 6px;
+  width: 100%;
+
+  polygon {
+    fill: var(--trail-color);
+    opacity: 0.18;
+  }
+
+  polyline {
+    fill: none;
+    stroke: var(--trail-color);
+    stroke-width: 2;
+  }
+}
+
+.marked-trail-facts {
+  display: grid;
+  gap: 2px 12px;
+  grid-template-columns: auto 1fr;
+  margin: 0 0 4px;
+
+  dt {
+    color: #5b6a62;
+  }
+
+  .marked-trail-progress {
+    color: #1f6f50;
+    font-weight: 700;
+  }
+
+  dd {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+}
+
+.marked-trail-link {
+  color: #1d5fd1;
+  font-size: 12px;
+}
+
+.marked-trail-note {
+  color: #5b6a62;
+  font-size: 11px;
+  margin: 8px 0 0;
+}
+
 // Keep keyboard focus visible even where compact controls reset native outlines.
 body :is(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid $green-primary !important;

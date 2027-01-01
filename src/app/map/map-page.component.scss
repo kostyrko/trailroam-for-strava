@@ -240,6 +240,8 @@
     .maptoolkit-basemap
     .maplibregl-ctrl-bottom-right {
     right: 412px;
+    // Long credits wrap instead of covering the side panel (the map runs on underneath it).
+    max-width: calc(100% - 772px);
   }
 }
 

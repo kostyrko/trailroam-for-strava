@@ -103,6 +103,20 @@
         </div>
       }
       <button
+        class="map-heatmap-btn"
+        type="button"
+        [class.active]="markedTrailsShown()"
+        (click)="toggleTrailsMenu()"
+        [attr.aria-expanded]="trailsMenuOpen()"
+        aria-label="Marked hiking trails"
+        data-tooltip="Marked trails"
+      >
+        <app-icon name="signpost" [size]="18" strokeWidth="2"></app-icon>
+      </button>
+      @if (trailsMenuOpen()) {
+        <app-marked-trails-menu (click)="$event.stopPropagation()" />
+      }
+      <button
         class="map-strava-btn"
         type="button"
         [class.active]="stravaActiveSport() !== 'none'"

@@ -1,0 +1,72 @@
+<div class="map-layer-menu" role="group" aria-label="Marked hiking trails">
+  @for (country of COUNTRIES; track country.id) {
+    @let state = states()[country.id];
+    <div class="trail-country">
+      <button
+        class="map-layer-menu-item"
+        type="button"
+        [class.active]="state.shown"
+        [attr.aria-pressed]="state.version ? state.shown : null"
+        [disabled]="state.progress !== null"
+        (click)="select(country.id)"
+      >
+        @if (state.version) {
+          <app-icon name="signpost" [size]="20" strokeWidth="2" [class]="'map-layer-icon'"></app-icon>
+        } @else {
+          <app-icon name="download" [size]="20" strokeWidth="2" [class]="'map-layer-icon'"></app-icon>
+        }
+        <span class="map-layer-name">{{ country.name }}</span>
+        @if (state.progress !== null) {
+          <span class="trail-country-note" aria-live="polite">{{ (state.progress * 100).toFixed(0) }}%</span>
+        } @else if (state.shown) {
+          <span class="map-layer-check">✓</span>
+        } @else if (!state.version) {
+          <span class="trail-country-note">{{ size(country.id) }}</span>
+        }
+      </button>
+      @if (state.version && state.progress === null) {
+        @if (hasUpdate(country.id)) {
+          <button
+            class="trail-country-action"
+            type="button"
+            (click)="download(country.id)"
+            [attr.aria-label]="'Update trails of ' + country.name"
+            title="Update"
+          >
+            <app-icon name="download" [size]="16" strokeWidth="2"></app-icon>
+          </button>
+        }
+        <button
+          class="trail-country-action"
+          type="button"
+          (click)="remove(country.id)"
+          [attr.aria-label]="'Remove trails of ' + country.name + ' from this device'"
+          title="Remove from this device"
+        >
+          <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+        </button>
+      }
+    </div>
+    @if (state.failed) {
+      <p class="trail-country-error" role="alert">
+        @if (state.failed === 'busy') {
+          Too many downloads right now.
+        } @else {
+          Download failed. Check your connection and try again.
+        }
+        You can also <a [href]="FILES_URL" target="_blank" rel="noopener noreferrer">get the file</a> and load it below.
+      </p>
+    }
+  }
+  <p class="trail-country-hint">Downloaded once and kept on this device. Click a trail on the map for details.</p>
+  <label class="trail-file">
+    <app-icon name="upload" [size]="16" strokeWidth="2"></app-icon>
+    {{ reading() ? 'Reading…' : 'Load from a file' }}
+    <input type="file" accept=".zip" [disabled]="reading()" (change)="load($event)" />
+  </label>
+  @if (fileFailed()) {
+    <p class="trail-country-error" role="alert">
+      This is not a TrailRoam trail file. <a [href]="FILES_URL" target="_blank" rel="noopener noreferrer">Get one here</a>.
+    </p>
+  }
+</div>

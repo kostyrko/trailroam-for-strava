@@ -246,6 +246,10 @@ export class LocalDataService {
     );
     // The extension has its own origin, so this holds only TrailRoam's preferences and searches.
     localStorage.clear();
+    // Downloaded trail maps.
+    if (typeof caches !== 'undefined') {
+      await Promise.all((await caches.keys()).map((name) => caches.delete(name)));
+    }
   }
 
   private async clearLibrary(): Promise<void> {

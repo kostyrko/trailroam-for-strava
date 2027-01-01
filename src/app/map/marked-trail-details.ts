@@ -75,6 +75,13 @@ export function trailCard(id: string, trail: MarkedTrail, color: string): HTMLDe
   return card;
 }
 
+/** Puts a fact above the others. Its value can be filled in later. */
+export function addFact(card: HTMLElement, label: string, value: string): HTMLElement {
+  const text = element('dd', 'marked-trail-progress', value);
+  card.querySelector('dl')?.prepend(element('dt', 'marked-trail-progress', label), text);
+  return text;
+}
+
 function profile(heights: number[]): SVGElement {
   const low = Math.min(...heights);
   // At least 100 m of scale, so a flat trail looks flat.

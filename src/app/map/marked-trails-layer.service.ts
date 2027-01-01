@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import {
   type Popup,
   type ExpressionSpecification,
@@ -7,16 +7,21 @@ import {
   type Map as MapLibreMap,
   type MapMouseEvent,
 } from 'maplibre-gl';
-import { trailCard, type MarkedTrail } from './marked-trail-details';
-import { CLUSTER_LAYER_ID, ROUTES_LAYER_ID, UNCLUSTERED_POINT_LAYER_ID } from './route-renderer.service';
+import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
+import { addFact, trailCard, type MarkedTrail } from './marked-trail-details';
+import { describeProgress, trailProgress } from './marked-trail-progress';
+import { CLUSTER_LAYER_ID, UNCLUSTERED_POINT_LAYER_ID } from './route-renderer.service';
 
 const SOURCE_ID = 'trailroam-marked-trails';
 const DATA_URL = '../trails/tatras-trial.geojson';
 const ATTRIBUTION =
   'Trails &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors, heights &copy; <a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener noreferrer">Mapterhorn</a>';
 
-/** The user's own activities win over the trails underneath them. */
-const ACTIVITY_LAYERS = [ROUTES_LAYER_ID, CLUSTER_LAYER_ID, UNCLUSTERED_POINT_LAYER_ID];
+/**
+ * These move the map when clicked. An activity line does not, and it hides the trail the user
+ * has walked, so a click there shows both the activity and the trail.
+ */
+const ACTIVITY_LAYERS = [CLUSTER_LAYER_ID, UNCLUSTERED_POINT_LAYER_ID];
 const NO_TRAIL: FilterSpecification = ['==', ['get', 'ids'], ''];
 /** A trail is a thin line, so a click may miss it by this many pixels. */
 const CLICK_MARGIN = 5;
@@ -43,6 +48,7 @@ const byZoom = (value: (width: number) => unknown): ExpressionSpecification =>
 @Injectable({ providedIn: 'root' })
 export class MarkedTrailsLayerService {
   readonly visible = signal(false);
+  private readonly repositories = inject(TRAILROAM_REPOSITORIES);
   private data: Promise<TrailData> | null = null;
   private popup: Popup | null = null;
 
@@ -102,7 +108,9 @@ export class MarkedTrailsLayerService {
     const ids = [...new Set(hits.flatMap((hit) => String(hit.properties['ids']).split('|').filter(Boolean)))];
     if (!ids.length) return;
 
-    const [{ routes }, { default: maplibregl }] = await Promise.all([this.load(), import('maplibre-gl')]);
+    const [data, { default: maplibregl }] = await Promise.all([this.load(), import('maplibre-gl')]);
+    const { routes } = data;
+    const tracks = this.loadTracks();
     const content = document.createElement('div');
     content.className = 'marked-trails-popup';
     for (const id of ids) {
@@ -118,6 +126,17 @@ export class MarkedTrailsLayerService {
         this.moveIntoView(map, this.popup);
       });
       content.append(card);
+      const progressText = addFact(card, 'You have done', 'checking…');
+      void tracks.then((loaded) => {
+        const lines = linesOf(data, id);
+        const progress = trailProgress(lines, loaded);
+        // The trial data holds long trails only in and around the Tatras.
+        const isWhole = trail.km == null || progress.totalMeters >= trail.km * 950;
+        progressText.textContent = describeProgress(progress, isWhole);
+      }).catch((error: unknown) => {
+        progressText.textContent = 'unknown';
+        console.error('Could not compare the trail with activities', error);
+      });
     }
     const note = document.createElement('p');
     note.className = 'marked-trail-note';
@@ -133,6 +152,18 @@ export class MarkedTrailsLayerService {
     this.popup = popup;
     this.highlight(map, ids[0]);
     this.moveIntoView(map, popup);
+  }
+
+  /** All recorded activities, whatever the map filters show. */
+  private async loadTracks(): Promise<[number, number][][]> {
+    const [activities, routes] = await Promise.all([
+      this.repositories.activities.list(),
+      this.repositories.activityRoutes.list(),
+    ]);
+    const skipped = new Set(activities
+      .filter((activity) => activity.activityStatus === 'planned' || activity.sportType.startsWith('Virtual'))
+      .map((activity) => activity.id));
+    return routes.filter((route) => !skipped.has(route.activityId)).map((route) => route.simplifiedCoordinates);
   }
 
   /** Moves the map when the popup would end up under the controls around it. */
@@ -200,6 +231,12 @@ export class MarkedTrailsLayerService {
       },
     });
   }
+}
+
+function linesOf(data: TrailData, id: string): [number, number][][] {
+  return data.features
+    .filter((feature) => String(feature.properties?.['ids']).includes(`|${id}|`))
+    .map((feature) => (feature.geometry as GeoJSON.LineString).coordinates as [number, number][]);
 }
 
 /** The painted mark: a coloured stripe between two white ones. */

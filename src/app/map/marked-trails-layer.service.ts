@@ -164,7 +164,7 @@ export class MarkedTrailsLayerService {
     map.addLayer({
       ...shared, id: layerId(country, 'highlight'), type: 'line', filter: NO_TRAIL,
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#ff7a00', 'line-opacity': 0.55, 'line-width': byZoom((width) => width * 2 + 8), 'line-offset': offset },
+      paint: { 'line-color': '#00b5d8', 'line-opacity': 0.6, 'line-width': byZoom((width) => width * 2 + 8), 'line-offset': offset },
     }, before);
     map.addLayer({
       ...shared, id: layerId(country, 'casing'), type: 'line', layout,

@@ -92,6 +92,8 @@ The [manifest](public/manifest.json) requests the following permissions and host
 
 The extension also requests missing elevations directly from `api.open-meteo.com` when enabled. This service is outside the manifest host permission list.
 
+The **Hiking (Maptoolkit)** map loads from `maptoolkit.org` and `tiles.mapterhorn.com`. These servers accept requests from any site, so they need no host permission. Its [terms](https://www.maptoolkit.org/tos) require the Maptoolkit logo and credits to stay visible.
+
 ## Privacy
 
 Your activity library is stored locally. [Read the privacy policy](PRIVACY.md) for what each online feature sends, when it happens and how to control it.

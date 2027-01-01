@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import type { Map } from 'maplibre-gl';
 import { type ResolvedBasemapProvider } from './basemap-provider';
+import { keepMaptoolkitBranding } from './maptoolkit-branding';
 
 /** Hosts the extension is allowed to fetch tiles from. */
 const ALLOWED_TILE_HOSTS = [
@@ -8,6 +9,8 @@ const ALLOWED_TILE_HOSTS = [
   'tile.opentopomap.org',
   'server.arcgisonline.com',
   'tiles.versatiles.org',
+  'maptoolkit.org',
+  'tiles.mapterhorn.com',
 ];
 
 /**
@@ -54,6 +57,8 @@ export class MapLibreService {
         return undefined;
       },
     });
+
+    keepMaptoolkitBranding(map);
 
     // Suppress missing-sprite-icon warnings by adding a transparent 1×1 pixel fallback for
     // any icon referenced by the vector tiles but absent from the style sprite sheet. Without

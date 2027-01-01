@@ -115,6 +115,19 @@ p {
   margin-bottom: 8px;
 }
 
+// Maptoolkit's terms require its credits to be readable without a click, also on small maps.
+.maptoolkit-basemap .maplibregl-ctrl-attrib.maplibregl-compact {
+  padding: 2px 8px;
+
+  .maplibregl-ctrl-attrib-inner {
+    display: block;
+  }
+
+  .maplibregl-ctrl-attrib-button {
+    display: none;
+  }
+}
+
 .maplibregl-ctrl-group {
   background: #ffffff;
   border: 2px solid $green-primary;

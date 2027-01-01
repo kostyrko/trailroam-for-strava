@@ -72,7 +72,7 @@
               [attr.aria-pressed]="provider.id === activeProviderId()"
               (click)="selectLayer(provider)"
             >
-              @if (provider.id === 'opentopomap') {
+              @if (provider.id === 'opentopomap' || provider.id === 'maptoolkit-hiking') {
                 <app-icon
                   name="mountain"
                   [size]="20"

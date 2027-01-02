@@ -1111,6 +1111,13 @@ export class MapLibreMapComponent implements AfterViewInit, OnDestroy {
       event.preventDefault();
     }
     if (event.key === 'Escape') {
+      const openMenu = this.mapContainer.nativeElement.parentElement?.querySelector<HTMLElement>(
+        '.map-layer-wrapper [aria-expanded="true"]:not(.map-opacity-btn)',
+      );
+      if (openMenu || this.contextMenuPos()) event.preventDefault();
+      // The menu may hold the focus, and goes away.
+      openMenu?.focus();
+      this.closeTrailsMenu();
       this.layerMenuOpen.set(false);
       this.searchPanelVisible.set(false);
       this.stravaMenuOpen.set(false);

@@ -3,8 +3,9 @@
 
 .saved-place-card {
   background: $bg-white;
-  border-radius: 16px;
-  box-shadow: 0 4px 20px $shadow-md;
+  border: 1px solid $border-light;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px $shadow-md;
   box-sizing: border-box;
   position: relative;
   font-family:
@@ -15,7 +16,7 @@
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  max-width: 525px;
+  max-width: 360px;
   min-width: 300px;
   opacity: 0;
   width: 100%;
@@ -31,198 +32,101 @@
   }
 }
 
-// ── Saved badge ─────────────────────────────────────────────────────
-
-.card-badge {
-  color: $green-primary;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  margin-bottom: 8px;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-// ── Header ──────────────────────────────────────────────────────────
-
 .card-header {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   gap: 10px;
 
   &__icon {
     align-items: center;
-    background: $bg-green-subtle;
+    background: $bg-green-light;
     border-radius: 50%;
     color: $green-primary;
     display: flex;
     flex-shrink: 0;
-    height: 40px;
+    height: 36px;
     justify-content: center;
-    width: 40px;
+    width: 36px;
   }
 
   &__info {
+    align-self: center;
     flex: 1;
     min-width: 0;
   }
 
   &__name {
     color: $text-primary;
-    font-size: 1.125rem;
+    font-size: 1.0625rem;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.3;
     margin: 0;
     @include text-ellipsis;
   }
 
   &__location {
-    color: #6b7280;
+    color: $text-secondary;
     display: block;
-    font-size: 0.875rem;
-    font-weight: 500;
+    font-size: 0.8125rem;
     line-height: 1.3;
-    margin-top: 2px;
     @include text-ellipsis;
   }
 }
 
-// ── Close button ─────────────────────────────────────────────────────
-
 .card-close-btn {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 50%;
-  color: $text-muted;
-  cursor: pointer;
-  display: flex;
-  height: 24px;
-  justify-content: center;
+  @include btn-ghost;
+  flex-shrink: 0;
+  height: 28px;
+  margin: -4px -4px 0 0;
   padding: 0;
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  width: 24px;
-  z-index: 1;
-
-  &:hover {
-    background: $bg-green-light;
-    color: $green-primary;
-  }
-
-  &:focus-visible {
-    outline: 2px solid $green-primary;
-    outline-offset: 2px;
-  }
+  width: 28px;
 }
-
-// ── Notes ────────────────────────────────────────────────────────────
 
 .card-notes {
-  margin-top: 10px;
+  color: $text-primary;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 10px 0 0;
+  max-height: 120px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 
-  &__label {
-    color: $text-muted;
-    display: block;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    margin-bottom: 5px;
-    text-transform: uppercase;
-  }
-
-  &__bubble {
-    align-items: flex-start;
-    background: #f4f7f5;
-    border-radius: 12px;
-    color: $text-primary;
-    display: flex;
-    font-size: 0.8125rem;
-    gap: 8px;
-    line-height: 1.5;
-    padding: 8px 10px;
-  }
-
-  &__placeholder {
-    color: $text-muted;
-    font-size: 0.75rem;
-    font-style: italic;
+  &--empty {
+    color: $text-secondary;
   }
 }
 
-// ── Visits ───────────────────────────────────────────────────────────
+.card-actions {
+  border-top: 1px solid $border-primary;
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 10px;
+
+  &__btn {
+    @include btn-ghost;
+    flex-shrink: 0;
+    height: 36px;
+    padding: 0;
+    width: 36px;
+  }
+
+  &__btn--remove {
+    @include btn-danger-item;
+  }
+}
 
 .card-visits-btn {
+  @include btn-secondary;
   align-items: center;
-  background: transparent;
-  border: 0;
   border-radius: 8px;
-  color: $green-primary;
-  cursor: pointer;
   display: flex;
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
   gap: 6px;
-  margin-top: 8px;
-  min-height: 32px;
-  padding: 4px 0;
-
-  &:hover {
-    text-decoration: underline;
-  }
-
-  &:focus-visible {
-    outline: 2px solid $green-primary;
-    outline-offset: 2px;
-  }
-}
-
-// ── Actions ──────────────────────────────────────────────────────────
-
-.card-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-
-  &__btn {
-    align-items: center;
-    border-radius: 10px;
-    cursor: pointer;
-    display: flex;
-    flex: 1;
-    font: inherit;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    gap: 6px;
-    justify-content: center;
-    min-height: 34px;
-    padding: 6px 10px;
-
-    &:focus-visible {
-      outline: 2px solid $green-primary;
-      outline-offset: 2px;
-    }
-  }
-
-  &__btn--edit {
-    background: $bg-green-light;
-    border: 0;
-    color: $green-primary;
-
-    &:hover {
-      background: $bg-green-handle-hover;
-    }
-  }
-
-  &__btn--remove {
-    background: transparent;
-    border: 1px solid $border-danger;
-    color: $text-danger;
-
-    &:hover {
-      background: #fef7f6;
-    }
-  }
+  margin-right: auto;
+  min-height: 36px;
+  padding: 6px 12px;
 }

@@ -1,4 +1,5 @@
 <div class="map-layer-menu" role="group" aria-label="Marked hiking trails">
+  <p class="map-layer-menu-title">Marked trails</p>
   @for (country of COUNTRIES; track country.id) {
     @let state = states()[country.id];
     <div class="trail-country">
@@ -43,7 +44,7 @@
           [attr.aria-label]="'Remove trails of ' + country.name + ' from this device'"
           title="Remove from this device"
         >
-          <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+          <app-icon name="trash-2" [size]="16" strokeWidth="2"></app-icon>
         </button>
       }
     </div>

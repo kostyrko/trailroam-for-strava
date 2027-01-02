@@ -24,6 +24,8 @@ export class ElevationProfileComponent {
   readonly coordinates = input<[number, number][] | undefined>(undefined);
   readonly totalDistanceMeters = input<number | undefined>(undefined);
   readonly compact = input(false);
+  /** Turn off for heights too far apart to tell how steep the ground is. Shows the highest and lowest point instead. */
+  readonly showGradient = input(true);
 
   readonly hoveredPosition = output<{ lng: number; lat: number } | null>();
 
@@ -97,6 +99,8 @@ export class ElevationProfileComponent {
     const max = this.yMaxRaw();
     const min = this.yMinBase();
     const range = max - min;
+    // Leaves room for the label of the marked point.
+    if (!this.showGradient()) { return min + Math.max(range * 1.25, 100); }
     const mult = range < 100 ? 1.0 : range < 500 ? 0.5 : 0.1;
     const minStep = range < 100 ? 100 : range < 500 ? 200 : 300;
     const step = niceRound(Math.max(range * mult, minStep));
@@ -114,7 +118,7 @@ export class ElevationProfileComponent {
     const yMin = this.yMin();
     const yMax = this.yMax();
     const yR = this.yRange();
-    const values = [yMax, (yMin + yMax) / 2, yMin];
+    const values = this.showGradient() ? [yMax, (yMin + yMax) / 2, yMin] : [this.yMaxRaw(), this.yMinBase()];
     const seen = new Set<number>();
     return values
       .filter((v) => {
@@ -125,7 +129,7 @@ export class ElevationProfileComponent {
       })
       .map((v) => ({
         value: v,
-        label: `${Math.round(v)}`,
+        label: this.showGradient() ? `${Math.round(v)}` : `${Math.round(v)} m`,
         y: PADDING_TOP + (1 - (v - yMin) / yR) * PLOT_HEIGHT,
       }));
   });
@@ -143,7 +147,7 @@ export class ElevationProfileComponent {
     for (let d = step; d <= totalMeters; d += step) {
       const x = PADDING_LEFT + (d / maxDist) * PLOT_WIDTH;
       const km = d / 1000;
-      ticks.push({ value: d, label: `${km.toFixed(km < 1 ? 2 : 1)}`, x });
+      ticks.push({ value: d, label: this.showGradient() ? km.toFixed(km < 1 ? 2 : 1) : `${Number(km.toFixed(2))} km`, x });
     }
     return ticks;
   });
@@ -153,7 +157,7 @@ export class ElevationProfileComponent {
     const dists = this.effectiveDistances();
     if (!els || !dists) { return null; }
 
-    const smoothed = smoothElevations(els, dists);
+    const smoothed = this.showGradient() ? smoothElevations(els, dists) : els;
     // Smooth the per-point gradient too, so bucket boundaries don't flicker as
     // the raw gradient oscillates around a threshold (e.g. 4.9% ↔ 5.1%).
     const gradients = smoothGradients(smoothed, dists);
@@ -178,6 +182,8 @@ export class ElevationProfileComponent {
     const pts = this.points();
     if (!pts || pts.length < 2) { return []; }
 
+    if (!this.showGradient()) { return [buildPath(pts, 0, pts.length - 1, 0)]; }
+
     const segments: { line: string; fill: string; color: string }[] = [];
     let start = 0;
     for (let i = 1; i < pts.length; i++) {
@@ -193,13 +199,39 @@ export class ElevationProfileComponent {
   });
 
   protected onMouseMove(event: MouseEvent): void {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const mouseX = event.clientX - rect.left;
+    const svgX = (mouseX / rect.width) * CHART_WIDTH;
+    this.showAt(svgX);
+  }
+
+  /** What a screen reader says about the marked point. */
+  protected readonly pointText = computed(() => {
+    const elevation = this.hoverElevation();
+    return elevation === null
+      ? 'Use the arrow keys to read the heights'
+      : `${((this.hoverDistance() ?? 0) / 1000).toFixed(1)} km, ${Math.round(elevation)} m`;
+  });
+  protected readonly pointPercent = computed(() =>
+    Math.round((((this.crosshairX() ?? PADDING_LEFT) - PADDING_LEFT) / PLOT_WIDTH) * 100));
+
+  protected onKey(event: KeyboardEvent): void {
+    const step = PLOT_WIDTH / 50;
+    const at = this.crosshairX() ?? PADDING_LEFT;
+    const next: Record<string, number> = {
+      ArrowRight: at + step, ArrowUp: at + step, ArrowLeft: at - step, ArrowDown: at - step,
+      Home: PADDING_LEFT, End: CHART_WIDTH - PADDING_RIGHT,
+    };
+    if (!(event.key in next)) { return; }
+    event.preventDefault();
+    this.showAt(next[event.key]);
+  }
+
+  private showAt(svgX: number): void {
     const pts = this.points();
     const dists = this.effectiveDistances();
     if (!pts || !dists || pts.length < 2) { return; }
 
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const mouseX = event.clientX - rect.left;
-    const svgX = (mouseX / rect.width) * CHART_WIDTH;
     const clampedX = Math.max(PADDING_LEFT, Math.min(CHART_WIDTH - PADDING_RIGHT, svgX));
 
     const fraction = (clampedX - PADDING_LEFT) / PLOT_WIDTH;
@@ -221,7 +253,7 @@ export class ElevationProfileComponent {
     this.crosshairX.set(clampedX);
     this.hoverElevation.set(interpEl);
     this.hoverDistance.set(targetDist);
-    this.hoverGradient.set(interpGrad);
+    this.hoverGradient.set(this.showGradient() ? interpGrad : null);
 
     const routeCoords = this.coordinates();
     if (routeCoords && routeCoords.length === dists.length) {

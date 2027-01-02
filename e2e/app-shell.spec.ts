@@ -412,3 +412,30 @@ test('a large library without activities this year still shows its latest routes
   await expect(page.getByRole('button', { name: /Second ride/ }).first()).toBeVisible();
   await expect(page.locator('.map-loading-overlay')).toBeHidden();
 });
+
+test('Escape asks before it drops unsaved changes, and the question stays open', async ({ page }) => {
+  await loadTrail(page);
+  await page.getByText('Logbook').first().click();
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('trailroam_for_strava');
+      request.onsuccess = () => resolve(request.result);
+    });
+    const now = new Date().toISOString();
+    const tx = db.transaction('saved_places', 'readwrite');
+    tx.objectStore('saved_places').put({ id: 'place:1', name: 'Hut', latitude: 52, longitude: 19, createdAt: now, updatedAt: now });
+    await new Promise<void>((resolve) => { tx.oncomplete = () => resolve(); });
+    db.close();
+  });
+  await page.reload();
+  await page.getByText('Map Explorer').first().click();
+  await page.getByRole('button', { name: 'Places', exact: true }).click();
+  await page.locator('.maplibregl-marker').hover({ force: true });
+  await page.getByRole('button', { name: 'Edit saved place' }).click();
+  await page.getByLabel('Place name').fill('Mountain hut');
+  await page.keyboard.press('Escape');
+  const question = page.getByRole('dialog', { name: 'Discard changes?' });
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit place' })).toBeHidden();
+});

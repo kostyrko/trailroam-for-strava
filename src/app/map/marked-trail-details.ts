@@ -1,8 +1,21 @@
-import { TRAIL_COLORS, trailMarkUrl } from './trail-mark';
 import type { MarkedTrail } from './trail-packs';
 
-const SAC_LABELS = ['easy path', 'mountain path', 'demanding', 'alpine', 'demanding alpine', 'difficult alpine'];
-const SVG = 'http://www.w3.org/2000/svg';
+/** The SAC hiking scale, 1 to 6, in the words of its official description. */
+const HIKING_GRADES = [
+  ['easy path', 'Wide, well-made path with no danger of falling.'],
+  ['mountain path', 'Clear path, steep in places. Hiking shoes help.'],
+  ['demanding', 'Steep, with exposed spots. You may need your hands for balance.'],
+  ['alpine', 'Exposed and faint in places. You need your hands here and there.'],
+  ['demanding alpine', 'Often no path, with easy climbing. Mountain experience needed.'],
+  ['difficult alpine', 'Mostly no path, with climbing and very exposed ground.'],
+];
+
+export interface TrailFact {
+  label: string;
+  value: string;
+  /** What the value means, when it isn't plain. */
+  hint?: string;
+}
 
 export function formatMinutes(minutes: number): string {
   const hours = Math.floor(minutes / 60);
@@ -10,87 +23,45 @@ export function formatMinutes(minutes: number): string {
   return [hours ? `${hours} h` : '', rest || !hours ? `${rest} min` : ''].filter(Boolean).join(' ');
 }
 
-/** Lines of plain text, in the order they are shown. */
-export function trailFacts(trail: MarkedTrail): [label: string, value: string][] {
-  const facts: [string, string][] = [];
-  if (trail.km != null) facts.push(['Length', `${trail.km} km`]);
-  if (trail.up != null && trail.down != null) {
-    facts.push(['Climb', `↑ ${trail.up} m   ↓ ${trail.down} m`]);
-  }
-  if (trail.min != null && trail.back != null) {
-    facts.push(['Walking time', `about ${formatMinutes(trail.min)}`], ['Way back', `about ${formatMinutes(trail.back)}`]);
-  }
-  if (trail.top != null) facts.push(['Highest point', `${trail.top} m`]);
-  if (trail.sac) facts.push(['Hardest section', `T${trail.sac}, ${SAC_LABELS[trail.sac - 1]}`]);
-  if (trail.paved != null) facts.push(['Paved', trail.paved ? `${trail.paved}%` : 'no']);
-  if (trail.nobike != null) {
-    facts.push(['Cycling', trail.nobike >= 95 ? 'not allowed' : `not allowed on ${trail.nobike}%`]);
-  }
-  if (trail.op) facts.push(['Looked after by', trail.op]);
-  return facts;
-}
-
-/** One trail in the popup. Everything from the data goes in as text, never as HTML. */
-export function trailCard(trail: MarkedTrail): HTMLDetailsElement {
-  const card = element('details', 'marked-trail') as HTMLDetailsElement;
-  card.style.setProperty('--trail-color', TRAIL_COLORS[trail.c] ?? TRAIL_COLORS['other']);
-  const heading = element('summary', 'marked-trail-name');
-  if (trail.m) {
-    const mark = element('img', 'marked-trail-mark') as HTMLImageElement;
-    mark.src = trailMarkUrl(trail.m);
-    mark.alt = '';
-    heading.append(mark);
-  }
-  heading.append(trailName(trail));
-  const list = element('dl', 'marked-trail-facts');
-  for (const [label, value] of trailFacts(trail)) {
-    list.append(element('dt', '', label), element('dd', '', value));
-  }
-  const link = element('a', 'marked-trail-link', 'OpenStreetMap') as HTMLAnchorElement;
-  link.href = `https://www.openstreetmap.org/relation/${trail.i}`;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  card.append(heading);
-  if (trail.prof && trail.prof.length > 2) card.append(profile(trail.prof));
-  card.append(list, link);
-  return card;
-}
-
-/** Puts a fact above the others. Its value can be filled in later. */
-export function addFact(card: HTMLElement, label: string, value: string): HTMLElement {
-  const text = element('dd', 'marked-trail-progress', value);
-  card.querySelector('dl')?.prepend(element('dt', 'marked-trail-progress', label), text);
-  return text;
-}
-
-function trailName({ name, c, ref }: MarkedTrail): string {
+/** The name, or the colour and number where it has none. */
+export function trailName({ name, c, ref }: MarkedTrail): string {
   if (name) return name;
   const kind = c === 'other' ? 'Trail' : `${c[0].toUpperCase()}${c.slice(1)} trail`;
   return ref ? `${kind} ${ref}` : kind;
 }
 
-function profile(heights: number[]): SVGElement {
-  const low = Math.min(...heights);
-  // At least 100 m of scale, so a flat trail looks flat.
-  const range = Math.max(Math.max(...heights) - low, 100);
-  const points = heights.map((height, i) =>
-    `${((i / (heights.length - 1)) * 240).toFixed(1)},${(42 - ((height - low) / range) * 38).toFixed(1)}`);
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 240 46');
-  svg.setAttribute('class', 'marked-trail-profile');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `Elevation from ${heights[0]} m to ${heights[heights.length - 1]} m`);
-  const area = document.createElementNS(SVG, 'polygon');
-  area.setAttribute('points', `0,46 ${points.join(' ')} 240,46`);
-  const line = document.createElementNS(SVG, 'polyline');
-  line.setAttribute('points', points.join(' '));
-  svg.append(area, line);
-  return svg;
+/** The numbers to compare trails by, walking from the lower end or back. */
+export function trailStats(trail: MarkedTrail, back: boolean): { label: string; value: string }[] {
+  const [climb, descent, minutes] = back ? [trail.down, trail.up, trail.back] : [trail.up, trail.down, trail.min];
+  const stats: { label: string; value: string }[] = [];
+  if (trail.km != null) stats.push({ label: 'Length', value: `${trail.km} km` });
+  if (climb != null) stats.push({ label: 'Climb', value: `${climb} m` });
+  if (descent != null) stats.push({ label: 'Descent', value: `${descent} m` });
+  if (minutes != null) stats.push({ label: 'Walking', value: formatMinutes(minutes) });
+  return stats;
 }
 
-function element(tag: string, className: string, text?: string): HTMLElement {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text != null) node.textContent = text;
-  return node;
+/** What to know before going, for walkers and cyclists. */
+export function trailFacts(trail: MarkedTrail): TrailFact[] {
+  const facts: TrailFact[] = [];
+  if (trail.sac) {
+    const [name, hint] = HIKING_GRADES[trail.sac - 1];
+    facts.push({ label: 'Hardest section', value: `T${trail.sac}, ${name}`, hint });
+  }
+  if (trail.nobike != null) {
+    const length = trail.km != null ? `, about ${((trail.km * trail.nobike) / 100).toFixed(1)} km` : '';
+    facts.push({ label: 'Cycling', value: trail.nobike >= 95 ? 'Not allowed' : `Not allowed on ${trail.nobike}%${length}` });
+  } else {
+    // The data holds bans only. A missing one is not a permission.
+    facts.push({ label: 'Cycling', value: 'No ban known', hint: 'The map data may be incomplete. Check the signs.' });
+  }
+  if (trail.paved != null) {
+    facts.push({
+      label: 'Surface',
+      value: trail.paved === 0 ? 'Unpaved' : trail.paved === 100 ? 'Paved' : `${trail.paved}% paved`,
+    });
+  }
+  if (trail.top != null) facts.push({ label: 'Highest point', value: `${trail.top} m` });
+  if (trail.op) facts.push({ label: 'Looked after by', value: trail.op });
+  return facts;
 }

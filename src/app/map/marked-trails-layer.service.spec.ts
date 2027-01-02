@@ -31,6 +31,7 @@ describe('MarkedTrailsLayerService', () => {
       },
       removeLayer: (id: string) => void layers.splice(layers.findIndex((layer) => layer.id === id), 1),
       setLayoutProperty: vi.fn(),
+      setFilter: vi.fn(),
     };
   }
 

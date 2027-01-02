@@ -1,5 +1,9 @@
 @use '../shared/styles/variables' as *;
 
+:host {
+  display: block;
+}
+
 .map-layer-menu {
   width: 280px;
 }

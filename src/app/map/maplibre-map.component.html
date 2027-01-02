@@ -63,7 +63,8 @@
         <app-icon name="layers" [size]="18" strokeWidth="2"></app-icon>
       </button>
       @if (layerMenuOpen()) {
-        <div class="map-layer-menu" (click)="$event.stopPropagation()">
+        <div class="map-layer-menu map-layer-menu--basemap" (click)="$event.stopPropagation()">
+          <p class="map-layer-menu-title">Basemap</p>
           @for (provider of AVAILABLE_PROVIDERS; track provider.id) {
             <button
               class="map-layer-menu-item"
@@ -142,6 +143,7 @@
       </button>
       @if (stravaMenuOpen()) {
         <div class="map-layer-menu" (click)="$event.stopPropagation()">
+          <p class="map-layer-menu-title">Strava heatmap</p>
           @if (stravaAuthChecking()) {
             <div class="map-strava-checking" aria-live="polite">Checking Strava login…</div>
           } @else if (stravaAuthState() === 'not-ready') {
@@ -235,6 +237,7 @@
       </button>
       @if (coverageMenuOpen()) {
         <div class="map-layer-menu" (click)="$event.stopPropagation()">
+          <p class="map-layer-menu-title">Explored areas</p>
           @for (option of COVERAGE_OPTIONS; track option.label) {
             <button
               class="map-layer-menu-item"

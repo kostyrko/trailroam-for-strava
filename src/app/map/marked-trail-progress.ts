@@ -107,24 +107,35 @@ export interface ComparedActivities {
   missing: number;
 }
 
-/** The text after "Your activities". `isWhole` is false when the map holds only a part of a long trail. */
-export function describeProgress(
+/** What the user is told about their activities on a trail. */
+export interface ProgressSummary {
+  text: string;
+  /** What the text is based on. */
+  detail?: string;
+  /** 0 to 1. Absent when it is unknown how much of the whole trail is done. */
+  share?: number;
+}
+
+/** `isWhole` is false when the map holds only a part of a long trail. */
+export function summarizeProgress(
   { totalMeters, coveredMeters, tracks }: TrailProgress, isWhole: boolean, compared: ComparedActivities,
-): string {
-  const unchecked = compared.missing
-    ? ` (${activities(compared.missing)} without a GPS track not checked)`
-    : '';
-  if (!compared.tracks) return `no GPS tracks in your library yet${unchecked}`;
-  if (!totalMeters) return 'could not be compared';
-  if (!tracks.length) return `none recorded on this trail${unchecked}`;
+): ProgressSummary {
+  const unchecked = compared.missing ? `${activities(compared.missing)} without a GPS track not checked` : undefined;
+  if (!compared.tracks) return { text: 'No GPS tracks in your library yet', detail: unchecked };
+  if (!totalMeters) return COULD_NOT_COMPARE;
+  if (!tracks.length) {
+    return { text: 'None recorded on this trail', detail: unchecked, ...(isWhole ? { share: 0 } : {}) };
+  }
   const share = coveredMeters / totalMeters;
   const km = `${(coveredMeters / 1000).toFixed(1)} km`;
   const by = `in ${activities(tracks.length)}`;
-  if (!isWhole) return `${km} done, ${by}`;
+  if (!isWhole) return { text: `${km} done`, detail: by };
   // The ends of a recording rarely match the ends of the trail to the metre.
-  if (share >= 0.97) return `all of it done, ${by}`;
-  return `${Math.max(1, Math.round(share * 100))}% done (${km}), ${by}`;
+  if (share >= 0.97) return { text: 'All of it done', detail: by, share: 1 };
+  return { text: `${Math.max(1, Math.round(share * 100))}% done`, detail: `${km} ${by}`, share };
 }
+
+export const COULD_NOT_COMPARE: ProgressSummary = { text: 'Could not be compared' };
 
 function activities(count: number): string {
   return `${count} ${count === 1 ? 'activity' : 'activities'}`;

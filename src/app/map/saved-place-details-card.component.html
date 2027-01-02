@@ -4,18 +4,9 @@
   role="dialog"
   aria-label="Saved place details"
 >
-  <!-- Close button — absolutely positioned at top-right of the card -->
-  <button class="card-close-btn" type="button" aria-label="Close" (click)="close.emit()">
-    <app-icon name="x" [size]="14" strokeWidth="2" />
-  </button>
-
-  <!-- Badge -->
-  <div class="card-badge" aria-hidden="true">Saved Place</div>
-
-  <!-- Header: icon, name + location -->
   <div class="card-header">
     <div class="card-header__icon" aria-hidden="true">
-      <app-icon name="mountain" [size]="18" strokeWidth="2" />
+      <app-icon name="map-pin" [size]="18" strokeWidth="2" />
     </div>
     <div class="card-header__info">
       <h3 class="card-header__name" [title]="place().name">{{ place().name }}</h3>
@@ -23,44 +14,39 @@
         <span class="card-header__location">{{ label }}</span>
       }
     </div>
+    <button class="card-close-btn" type="button" aria-label="Close" (click)="close.emit()">
+      <app-icon name="x" [size]="16" strokeWidth="2" />
+    </button>
   </div>
 
-  <!-- Notes -->
-  <div class="card-notes">
-    <span class="card-notes__label" aria-hidden="true">Notes</span>
-    @if (place().notes; as notes) {
-      <div class="card-notes__bubble">
-        <span>{{ notes }}</span>
-      </div>
-    } @else {
-      <span class="card-notes__placeholder">No notes added</span>
-    }
-  </div>
+  @if (place().notes; as notes) {
+    <p class="card-notes">{{ notes }}</p>
+  } @else {
+    <p class="card-notes card-notes--empty">No notes added</p>
+  }
 
-  <button class="card-visits-btn" type="button" (click)="showVisits.emit(place())">
-    <app-icon name="clock" [size]="13" strokeWidth="2" />
-    When was I here?
-  </button>
-
-  <!-- Actions -->
   <div class="card-actions">
+    <button class="card-visits-btn" type="button" (click)="showVisits.emit(place())">
+      <app-icon name="clock" [size]="14" strokeWidth="2" />
+      When was I here?
+    </button>
     <button
       class="card-actions__btn card-actions__btn--edit"
       type="button"
       aria-label="Edit saved place"
+      title="Edit"
       (click)="edit.emit(place())"
     >
-      <app-icon name="pencil" [size]="13" strokeWidth="2" />
-      Edit
+      <app-icon name="pencil" [size]="16" strokeWidth="2" />
     </button>
     <button
       class="card-actions__btn card-actions__btn--remove"
       type="button"
       aria-label="Remove saved place"
+      title="Remove"
       (click)="remove.emit(place())"
     >
-      <app-icon name="trash-2" [size]="13" strokeWidth="2" />
-      Remove
+      <app-icon name="trash-2" [size]="16" strokeWidth="2" />
     </button>
   </div>
 </div>

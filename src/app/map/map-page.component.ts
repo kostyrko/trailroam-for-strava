@@ -9,6 +9,7 @@ import {
   signal,
   DestroyRef,
   Renderer2,
+  untracked,
 } from '@angular/core';
 import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -66,6 +67,8 @@ import { ActivityCardComponent } from './activity-card.component';
 import { ActivityDetailPanelComponent } from '../activities/activity-detail-panel.component';
 import { recordedRoutes } from './recorded-routes';
 import { findVisits, type VisitSearch } from './visits';
+import { MarkedTrailCardComponent } from './marked-trail-card.component';
+import { MarkedTrailsLayerService } from './marked-trails-layer.service';
 import { VisitsCardComponent } from './visits-card.component';
 import { matchesMapSource, type MapSource } from './map-source-filter';
 import { MapActivityPanelComponent } from './map-activity-panel.component';
@@ -120,6 +123,7 @@ const CREATOR_PANEL_DEFAULT_RIGHT = 76;
     TrailCreatorPanelComponent,
     DraggableDirective,
     IconComponent,
+    MarkedTrailCardComponent,
     VisitsCardComponent,
   ],
   templateUrl: './map-page.component.html',
@@ -146,6 +150,7 @@ export class MapPage implements AfterViewInit {
   private readonly routingPreferences = inject(RoutingPreferencesService);
   private readonly trailDrawController = inject(TrailDrawController);
   private readonly routingService = inject(RoutingService);
+  protected readonly markedTrails = inject(MarkedTrailsLayerService);
   protected readonly routingRetryAttempt = this.routingService.retryAttempt;
 
   protected readonly CATEGORY_COLORS = CATEGORY_COLORS;
@@ -508,7 +513,13 @@ export class MapPage implements AfterViewInit {
     return search ? findVisits(this.recordedRoutes(), search) : null;
   });
 
+  /** Visits and trail details are shown in the same place, so the later one stays. */
+  private readonly trailReplacesVisits = effect(() => {
+    if (this.markedTrails.selected()) untracked(() => this.closeVisits());
+  });
+
   protected showVisits(search: VisitSearch): void {
+    this.markedTrails.close();
     this.clearSelectedRoute();
     this.closeDetailPanel();
     this.clearSelectedTrail();
@@ -1386,6 +1397,7 @@ export class MapPage implements AfterViewInit {
     }
     this.startingCreator = true;
     this.closeVisits();
+    this.markedTrails.close();
     try {
       const [, fetchElevation] = await Promise.all([
         this.trailDrawController.init(map),
@@ -1504,6 +1516,8 @@ export class MapPage implements AfterViewInit {
         return;
       }
       if (event.key === 'Escape') {
+        // The map has already used the key to close a menu or leave full screen.
+        if (event.defaultPrevented) return;
         if (this.trailCreatorService.addingRoutePoint()) {
           this.trailCreatorService.setAddingRoutePoint(false);
           event.preventDefault();

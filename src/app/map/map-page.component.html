@@ -221,6 +221,18 @@
           />
         }
 
+        @if (markedTrails.selected(); as selected) {
+          <app-marked-trail-card
+            class="map-trail"
+            [trails]="selected.trails"
+            [selectedId]="selected.id"
+            [progress]="markedTrails.progress()"
+            (selectTrail)="markedTrails.select($event)"
+            (showWhole)="markedTrails.showWhole()"
+            (close)="markedTrails.close()"
+          />
+        }
+
         @defer (when creatorMode()) {
           @if (creatorMode()) {
             @if (trailCreatorService.routingPendingSegments() > 0) {

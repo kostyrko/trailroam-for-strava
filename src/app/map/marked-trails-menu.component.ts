@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { ConfirmService } from '../shared/confirm.service';
 import { IconComponent } from '../shared/icon.component';
 import { TrailPackService } from './trail-pack.service';
 import { TRAIL_COUNTRIES, TRAIL_FILES_URL, type TrailCountryId } from './trail-packs';
@@ -12,6 +13,7 @@ import { TRAIL_COUNTRIES, TRAIL_FILES_URL, type TrailCountryId } from './trail-p
 })
 export class MarkedTrailsMenuComponent {
   private readonly packs = inject(TrailPackService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly COUNTRIES = TRAIL_COUNTRIES;
   protected readonly FILES_URL = TRAIL_FILES_URL;
   protected readonly states = this.packs.states;
@@ -32,8 +34,17 @@ export class MarkedTrailsMenuComponent {
     void this.packs.download(country);
   }
 
-  protected remove(country: TrailCountryId): void {
-    void this.packs.remove(country);
+  /** Asks first, because getting the trails back means downloading them again. */
+  protected async remove(country: TrailCountryId): Promise<void> {
+    const { name } = TRAIL_COUNTRIES.find(({ id }) => id === country)!;
+    const size = this.size(country);
+    const confirmed = await this.confirm.confirm({
+      title: `Remove the trails of ${name}?`,
+      message: `To see them again, you need to download them again${size ? ` (${size})` : ''}.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (confirmed) await this.packs.remove(country);
   }
 
   protected async load(event: Event): Promise<void> {

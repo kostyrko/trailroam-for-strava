@@ -220,9 +220,18 @@
   }
 }
 
-.map-page-layout ::ng-deep .map-fit-btn,
-.map-page-layout ::ng-deep .map-layer-wrapper {
+.map-page-layout ::ng-deep .map-fit-btn {
   z-index: 150 !important;
+}
+
+// Its menus open over the side panel in a narrow window, and over the panel's handle.
+.map-page-layout ::ng-deep .map-layer-wrapper {
+  z-index: 152 !important;
+
+  // An open menu also covers the card of the selected activity.
+  &:has(.map-layer-menu, .map-search-popover) {
+    z-index: 1003 !important;
+  }
 }
 
 .map-page-layout ::ng-deep .maplibregl-ctrl-bottom-right {
@@ -378,6 +387,50 @@
 
 .map-page-layout--panel-open .map-visits {
   left: 354px;
+}
+
+// Under the zoom buttons, and beside them where the window is too low for that.
+.map-trail {
+  bottom: 52px;
+  left: 14px;
+  max-height: calc(100% - 222px);
+  position: absolute;
+  z-index: 110;
+
+  .map-page-layout--panel-open & {
+    left: 354px;
+    max-height: calc(100% - 184px);
+  }
+
+  @media (max-height: 820px) {
+    left: 60px;
+    max-height: calc(100% - 116px);
+
+    .map-page-layout--panel-open & {
+      left: 400px;
+      max-height: calc(100% - 116px);
+    }
+  }
+}
+
+// Without room for the panel, the trail and what is open on the right, the trail covers the panel.
+@media (max-width: 1240px) {
+  .map-page-layout:has(app-activity-card, .detail-panel-wrapper--open) .map-trail {
+    left: 14px;
+    z-index: 160;
+  }
+}
+
+@media (max-width: 800px) {
+  .map-page-layout .map-trail,
+  .map-page-layout--panel-open .map-trail {
+    bottom: 8px;
+    left: 8px;
+    max-height: 55%;
+    right: 8px;
+    width: auto;
+    z-index: 1002;
+  }
 }
 
 .map-empty-overlay {

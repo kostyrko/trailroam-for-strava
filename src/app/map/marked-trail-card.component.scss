@@ -1,0 +1,244 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+}
+
+.trail-card {
+  background: $bg-white;
+  border: 1px solid $border-light;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px $shadow-md;
+  color: $text-primary;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.trail-card__header {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+  padding: 14px 12px 10px 16px;
+}
+
+.trail-card__mark {
+  flex: none;
+  height: 24px;
+  width: 24px;
+
+  &--small {
+    height: 18px;
+    width: 18px;
+  }
+}
+
+.trail-card__title {
+  flex: 1;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  // Reached only from the script, to tell where the focus went.
+  outline: 0;
+}
+
+.trail-card__close {
+  @include btn-ghost;
+  flex: none;
+  height: 28px;
+  padding: 0;
+  width: 28px;
+}
+
+.trail-card__body {
+  // A shadow at the edge where more can be scrolled into view.
+  background:
+    linear-gradient($bg-white 30%, transparent) top / 100% 32px no-repeat local,
+    linear-gradient(transparent, $bg-white 70%) bottom / 100% 32px no-repeat local,
+    linear-gradient($shadow-dropdown, transparent) top / 100% 8px no-repeat scroll,
+    linear-gradient(transparent, $shadow-dropdown) bottom / 100% 8px no-repeat scroll;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 16px 14px;
+}
+
+.trail-card__label {
+  color: $text-secondary;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.trail-card__hint {
+  color: $text-secondary;
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.trail-card__other {
+  align-items: center;
+  background: $bg-green-subtle;
+  border: 1px solid $border-primary;
+  border-radius: 8px;
+  color: $text-primary;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 8px;
+  margin-top: 4px;
+  min-height: 36px;
+  padding: 6px 10px;
+  text-align: left;
+  width: 100%;
+
+  &:hover {
+    background: $bg-green-light;
+    border-color: $border-control;
+  }
+}
+
+.trail-card__other-name {
+  flex: 1;
+  font-weight: 600;
+  min-width: 0;
+  @include text-ellipsis;
+}
+
+.trail-card__other-length {
+  color: $text-secondary;
+  white-space: nowrap;
+}
+
+.trail-card__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+}
+
+.trail-card__progress {
+  background: $bg-green-subtle;
+  border-radius: 8px;
+  padding: 10px 12px;
+
+  .trail-card__hint {
+    margin-top: 4px;
+  }
+}
+
+.trail-card__progress-text {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+
+  strong {
+    color: $green-primary;
+    text-align: right;
+  }
+}
+
+.trail-card__bar {
+  background: $border-light;
+  border-radius: 3px;
+  height: 6px;
+  margin-top: 6px;
+  overflow: hidden;
+
+  div {
+    background: $green-primary;
+    height: 100%;
+    min-width: 6px;
+  }
+}
+
+.trail-card__direction {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: -18px;
+}
+
+.trail-card__reverse {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: $green-primary;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 28px;
+  padding: 2px 6px;
+
+  &:hover {
+    background: $bg-green-light;
+  }
+}
+
+.trail-card__facts {
+  display: grid;
+  gap: 6px 14px;
+  grid-template-columns: auto 1fr;
+  margin: 0;
+
+  dt {
+    color: $text-secondary;
+  }
+
+  dd {
+    font-weight: 600;
+    margin: 0;
+  }
+
+  .trail-card__hint {
+    font-weight: 400;
+  }
+}
+
+.trail-card__footer {
+  border-top: 1px solid $border-primary;
+  padding: 10px 16px 12px;
+}
+
+.trail-card__actions {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.trail-card__whole {
+  @include btn-secondary;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
+.trail-card__link {
+  align-items: center;
+  color: $green-primary;
+  display: inline-flex;
+  font-weight: 600;
+  gap: 5px;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

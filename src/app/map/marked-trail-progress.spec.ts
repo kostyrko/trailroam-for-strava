@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeProgress, trailProgress } from './marked-trail-progress';
+import { summarizeProgress, trailProgress } from './marked-trail-progress';
 
 // Metres east and north of a place in the Tatras.
 const at = (east: number, north: number): [number, number] =>
@@ -39,18 +39,18 @@ describe('trail progress', () => {
   it('describes the result', () => {
     const library = { tracks: 5, missing: 0 };
     const done = (coveredMeters: number, tracks: number[], isWhole = true) =>
-      describeProgress({ totalMeters: 4000, coveredMeters, tracks }, isWhole, library);
-    expect(done(0, [])).toBe('none recorded on this trail');
-    expect(done(2480, [3])).toBe('62% done (2.5 km), in 1 activity');
-    expect(done(3950, [1, 2])).toBe('all of it done, in 2 activities');
-    expect(done(2480, [3], false)).toBe('2.5 km done, in 1 activity');
+      summarizeProgress({ totalMeters: 4000, coveredMeters, tracks }, isWhole, library);
+    expect(done(0, [])).toEqual({ text: 'None recorded on this trail', share: 0 });
+    expect(done(2480, [3])).toEqual({ text: '62% done', detail: '2.5 km in 1 activity', share: 0.62 });
+    expect(done(3950, [1, 2])).toEqual({ text: 'All of it done', detail: 'in 2 activities', share: 1 });
+    expect(done(2480, [3], false)).toEqual({ text: '2.5 km done', detail: 'in 1 activity' });
   });
 
   it('says when something could not be compared', () => {
     const none = { totalMeters: 4000, coveredMeters: 0, tracks: [] };
-    expect(describeProgress(none, true, { tracks: 5, missing: 12 }))
-      .toBe('none recorded on this trail (12 activities without a GPS track not checked)');
-    expect(describeProgress(none, true, { tracks: 0, missing: 0 })).toBe('no GPS tracks in your library yet');
-    expect(describeProgress({ ...none, totalMeters: 0 }, true, { tracks: 5, missing: 0 })).toBe('could not be compared');
+    expect(summarizeProgress(none, true, { tracks: 5, missing: 12 }))
+      .toEqual({ text: 'None recorded on this trail', detail: '12 activities without a GPS track not checked', share: 0 });
+    expect(summarizeProgress(none, true, { tracks: 0, missing: 0 })).toEqual({ text: 'No GPS tracks in your library yet' });
+    expect(summarizeProgress({ ...none, totalMeters: 0 }, true, { tracks: 5, missing: 0 })).toEqual({ text: 'Could not be compared' });
   });
 });

@@ -1,15 +1,14 @@
-import { Injectable, effect, inject, untracked } from '@angular/core';
+import { Injectable, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import type {
   ExpressionSpecification,
   FilterSpecification,
+  LngLat,
   Map as MapLibreMap,
   MapMouseEvent,
-  Popup,
 } from 'maplibre-gl';
 import type { PMTiles, Protocol, Source } from 'pmtiles';
 import { TRAILROAM_REPOSITORIES } from '../storage/repositories/repositories.token';
-import { addFact, trailCard } from './marked-trail-details';
-import { describeProgress, trailProgress } from './marked-trail-progress';
+import { COULD_NOT_COMPARE, summarizeProgress, trailProgress, type ProgressSummary } from './marked-trail-progress';
 import { CLUSTER_LAYER_ID, UNCLUSTERED_POINT_LAYER_ID } from './route-renderer.service';
 import { TRAIL_COLORS, TRAIL_MARK_IMAGE, drawTrailMarks } from './trail-mark';
 import { TrailPackService } from './trail-pack.service';
@@ -51,6 +50,12 @@ interface Hit {
   trail: MarkedTrail;
 }
 
+interface Selection {
+  hits: Hit[];
+  open: Hit;
+  library: Promise<Library>;
+}
+
 const layerId = (country: TrailCountryId, part: (typeof PARTS)[number]) => `${PREFIX}-${country}-${part}`;
 
 /** Draws the marked hiking trails of the downloaded countries in the colours painted on the ground. */
@@ -62,7 +67,16 @@ export class MarkedTrailsLayerService {
   private readonly details = new Map<TrailCountryId, Promise<MarkedTrail[]>>();
   private protocol: Protocol | null = null;
   private map: MapLibreMap | null = null;
-  private popup: Popup | null = null;
+  private readonly injector = inject(Injector);
+  private readonly selection = signal<Selection | null>(null);
+
+  /** The trails on the clicked path, and the one whose details are open. */
+  readonly selected = computed(() => {
+    const selection = this.selection();
+    return selection && { trails: selection.hits.map(({ trail }) => trail), id: selection.open.trail.i };
+  });
+  /** Null while the open trail is compared with the user's activities. */
+  readonly progress = signal<ProgressSummary | null>(null);
 
   constructor() {
     effect(() => {
@@ -94,16 +108,17 @@ export class MarkedTrailsLayerService {
 
   /** Forgets the map. Removing the map also removes its listeners. */
   detach(): void {
+    this.close();
     this.map = null;
-    this.popup = null;
   }
 
   /** Draws the current state again, for example after the basemap was changed. */
   draw(): void {
     const map = this.map;
     if (!map?.getStyle()) return;
-    this.popup?.remove();
     const states = this.packs.states();
+    const open = this.selection()?.open;
+    if (open && !states[open.country].shown) this.close();
     for (const { id } of TRAIL_COUNTRIES) {
       const { version, shown } = states[id];
       const source = `${PREFIX}-${id}`;
@@ -193,6 +208,8 @@ export class MarkedTrailsLayerService {
       },
     });
     for (const id of MAPTOOLKIT_TRAIL_LAYERS) this.setVisible(map, id, false);
+    // The basemap was changed while a trail was open.
+    this.highlight();
   }
 
   private loadDetails(country: TrailCountryId): Promise<MarkedTrail[]> {
@@ -211,7 +228,7 @@ export class MarkedTrailsLayerService {
     const activities = ACTIVITY_LAYERS.filter((id) => map.getLayer(id));
     if (activities.length && map.queryRenderedFeatures(event.point, { layers: activities }).length) return;
     const countries = TRAIL_COUNTRIES.filter(({ id }) => this.packs.states()[id].shown && map.getLayer(layerId(id, 'line')));
-    if (!countries.length) return;
+    if (!countries.length) return this.close();
     const { x, y } = event.point;
     const within = (margin: number) => map.queryRenderedFeatures(
       [[x - margin, y - margin], [x + margin, y + margin]],
@@ -219,54 +236,67 @@ export class MarkedTrailsLayerService {
     );
     const exact = within(1);
     const found = exact.length ? exact : within(CLICK_MARGIN);
-    if (!found.length) return;
+    if (!found.length) return this.close();
 
     let hits: Hit[];
-    let maplibregl: typeof import('maplibre-gl');
     try {
-      [hits, { default: maplibregl }] = await Promise.all([
-        this.trailsOf(found.map((feature) => ({
-          country: countries.find(({ id }) => feature.layer.id === layerId(id, 'line'))!.id,
-          routes: String(feature.properties['r']),
-        }))),
-        import('maplibre-gl'),
-      ]);
+      hits = await this.trailsOf(found.map((feature) => ({
+        country: countries.find(({ id }) => feature.layer.id === layerId(id, 'line'))!.id,
+        routes: String(feature.properties['r']),
+      })));
     } catch (error) {
       console.error('Could not read the trail details', error);
       return;
     }
     if (!hits.length || this.map !== map) return;
+    this.openHit({ hits, open: hits[0], library: this.loadLibrary() });
+    afterNextRender(() => this.keepInSight(map, event.lngLat), { injector: this.injector });
+  }
 
-    const library = this.loadLibrary();
-    const content = document.createElement('div');
-    content.className = 'marked-trails-popup';
-    for (const hit of hits) {
-      const card = trailCard(hit.trail);
-      // Where trails share a path, one is open at a time and the map shows which way it goes.
-      card.name = 'marked-trail';
-      card.open = !content.childElementCount;
-      card.addEventListener('toggle', () => {
-        if (!card.open || !card.isConnected || !this.popup) return;
-        this.highlight(map, hit);
-        this.moveIntoView(map, this.popup);
+  /** Opens another trail of the clicked path. */
+  select(id: number): void {
+    const selection = this.selection();
+    const open = selection?.hits.find(({ trail }) => trail.i === id);
+    if (selection && open) this.openHit({ ...selection, open });
+  }
+
+  close(): void {
+    if (!this.selection()) return;
+    this.selection.set(null);
+    this.highlight();
+  }
+
+  /** Zooms out or in until the open trail fits beside its details. */
+  async showWhole(): Promise<void> {
+    const map = this.map;
+    const open = this.selection()?.open;
+    const tiles = open && this.tiles.get(open.country);
+    if (!map || !open || !tiles) return;
+    try {
+      const points = (await trailLines(tiles, open.index, open.trail)).flat();
+      if (!points.length || this.map !== map) return;
+      const [lngs, lats] = [points.map(([lng]) => lng), points.map(([, lat]) => lat)];
+      const least = (values: number[]) => values.reduce((a, b) => Math.min(a, b));
+      const most = (values: number[]) => values.reduce((a, b) => Math.max(a, b));
+      const area = map.getContainer().getBoundingClientRect();
+      const free = this.freeArea(map);
+      map.fitBounds([[least(lngs), least(lats)], [most(lngs), most(lats)]], {
+        padding: {
+          left: free.left - area.left, right: area.right - free.right,
+          top: free.top - area.top, bottom: area.bottom - free.bottom,
+        },
+        maxZoom: 15,
       });
-      content.append(card);
-      this.addProgress(card, hit, library);
+    } catch (error) {
+      console.error('Could not show the whole trail', error);
     }
-    const note = document.createElement('p');
-    note.className = 'marked-trail-note';
-    note.textContent = 'Climb and time are estimates from the lower end. On the ground, follow the signs.';
-    content.append(note);
+  }
 
-    this.popup?.remove();
-    const popup = new maplibregl.Popup({ maxWidth: '300px', focusAfterOpen: false }).setLngLat(event.lngLat).setDOMContent(content).addTo(map);
-    popup.on('close', () => {
-      if (this.popup === popup) this.popup = null;
-      this.highlight(map, null);
-    });
-    this.popup = popup;
-    this.highlight(map, hits[0]);
-    this.moveIntoView(map, popup);
+  private openHit(selection: Selection): void {
+    this.selection.set(selection);
+    this.progress.set(null);
+    this.highlight();
+    void this.compare(selection);
   }
 
   /** The trails behind the clicked lines. One that crosses a border is in the data of both countries. */
@@ -282,18 +312,20 @@ export class MarkedTrailsLayerService {
     return [...hits.values()];
   }
 
-  private addProgress(card: HTMLElement, { country, index, trail }: Hit, library: Promise<Library>): void {
+  private async compare(selection: Selection): Promise<void> {
+    const { country, index, trail } = selection.open;
     const tiles = this.tiles.get(country);
-    if (!tiles) return;
-    const text = addFact(card, 'Your activities', 'checking…');
-    void Promise.all([trailLines(tiles, index, trail), library]).then(([lines, { tracks, missing }]) => {
-      // Without a length, a part of the trail lies outside the data.
-      text.textContent = describeProgress(
-        trailProgress(lines, tracks), trail.km != null, { tracks: tracks.length, missing });
-    }).catch((error: unknown) => {
-      text.textContent = 'could not be compared';
+    let progress = COULD_NOT_COMPARE;
+    try {
+      if (tiles) {
+        const [lines, { tracks, missing }] = await Promise.all([trailLines(tiles, index, trail), selection.library]);
+        // Without a length, a part of the trail lies outside the data.
+        progress = summarizeProgress(trailProgress(lines, tracks), trail.km != null, { tracks: tracks.length, missing });
+      }
+    } catch (error) {
       console.error('Could not compare the trail with activities', error);
-    });
+    }
+    if (this.selection() === selection) this.progress.set(progress);
   }
 
   /** All recorded activities, whatever the map filters show. */
@@ -312,22 +344,38 @@ export class MarkedTrailsLayerService {
     return { tracks: tracks.map((route) => route.simplifiedCoordinates), missing };
   }
 
-  /** Moves the map when the popup would end up under the controls around it. */
-  private moveIntoView(map: MapLibreMap, popup: Popup): void {
-    const box = popup.getElement().getBoundingClientRect();
+  /** The part of the map, in the window, that no panel, card or button covers. */
+  private freeArea(map: MapLibreMap): { left: number; right: number; top: number; bottom: number } {
     const area = map.getContainer().getBoundingClientRect();
-    const shift = (start: number, end: number, from: number, to: number) => Math.min(start - from, 0) || Math.max(end - to, 0);
     // The side panel covers the left of the map. The zoom buttons stand beside it.
     const zoom = map.getContainer().querySelector('.maplibregl-ctrl-top-left')?.getBoundingClientRect();
-    const x = shift(box.left, box.right, Math.max(area.left, zoom?.right ?? 0) + 15, area.right - 75);
-    const y = shift(box.top, box.bottom, area.top + 65, area.bottom - 50);
+    const card = document.querySelector('app-marked-trail-card')?.getBoundingClientRect();
+    const free = { left: Math.max(area.left, zoom?.right ?? 0) + 15, right: area.right - 75, top: area.top + 65, bottom: area.bottom - 50 };
+    if (!card) return free;
+    // The card stands beside the trail or, in a narrow window, below it.
+    const beside = { ...free, left: Math.max(free.left, card.right + 20) };
+    const above = { ...free, bottom: Math.min(free.bottom, card.top - 20) };
+    const size = ({ left, right, top, bottom }: typeof free) => Math.max(0, right - left) * Math.max(0, bottom - top);
+    return size(beside) >= size(above) ? beside : above;
+  }
+
+  /** Moves the map when the details would cover the clicked spot. */
+  private keepInSight(map: MapLibreMap, spot: LngLat): void {
+    const area = map.getContainer().getBoundingClientRect();
+    const { left, right, top, bottom } = this.freeArea(map);
+    const point = map.project(spot);
+    const shift = (at: number, from: number, to: number) => Math.min(at - from, 0) || Math.max(at - to, 0);
+    const x = shift(area.left + point.x, left, right);
+    const y = shift(area.top + point.y, top, bottom);
     if (x || y) map.panBy([x, y]);
   }
 
-  private highlight(map: MapLibreMap, hit: Hit | null): void {
+  private highlight(): void {
+    const map = this.map;
+    const hit = this.selection()?.open;
     for (const { id } of TRAIL_COUNTRIES) {
       const layer = layerId(id, 'highlight');
-      if (!map.getLayer(layer)) continue;
+      if (!map?.getLayer(layer)) continue;
       map.setFilter(layer, hit?.country === id ? ['in', `|${hit.index}|`, ['get', 'r']] : NO_TRAIL);
     }
   }

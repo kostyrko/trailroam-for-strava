@@ -1,0 +1,95 @@
+<section class="trail-card" aria-labelledby="marked-trail-title">
+  <header class="trail-card__header">
+    @if (trail().m; as mark) {
+      <img class="trail-card__mark" [src]="markUrl(mark)" alt="" />
+    }
+    <h2 #title id="marked-trail-title" class="trail-card__title" tabindex="-1">{{ name(trail()) }}</h2>
+    <button class="trail-card__close" type="button" aria-label="Close trail details" (click)="close.emit()">
+      <app-icon name="x" [size]="16" strokeWidth="2"></app-icon>
+    </button>
+  </header>
+
+  <div class="trail-card__body">
+    @if (others().length) {
+      <div class="trail-card__others" role="group" aria-labelledby="marked-trail-others">
+        <p id="marked-trail-others" class="trail-card__label">Also on this path</p>
+        @for (other of others(); track other.i) {
+          <button class="trail-card__other" type="button" (click)="open(other)">
+            @if (other.m; as mark) {
+              <img class="trail-card__mark trail-card__mark--small" [src]="markUrl(mark)" alt="" />
+            }
+            <span class="trail-card__other-name">{{ name(other) }}</span>
+            @if (other.km != null) {
+              <span class="trail-card__other-length">{{ other.km }} km</span>
+            }
+            <app-icon name="chevron-right" [size]="14" strokeWidth="2"></app-icon>
+          </button>
+        }
+      </div>
+    }
+
+    @if (stats().length) {
+      <div class="trail-card__stats">
+        @for (stat of stats(); track stat.label) {
+          <app-stat-tile class="stat-block" [value]="stat.value" [label]="stat.label" />
+        }
+      </div>
+    }
+
+    <div class="trail-card__progress" role="status">
+      <div class="trail-card__progress-text">
+        <span class="trail-card__label">Your activities</span>
+        <strong>{{ progress()?.text ?? 'Checking…' }}</strong>
+      </div>
+      @if (progress()?.share; as share) {
+        <div class="trail-card__bar" aria-hidden="true"><div [style.width.%]="share * 100"></div></div>
+      }
+      @if (progress()?.detail; as detail) {
+        <p class="trail-card__hint">{{ detail }}</p>
+      }
+    </div>
+
+    @if (profile(); as heights) {
+      <div class="trail-card__direction">
+        <span class="trail-card__label">From the {{ back() ? 'higher' : 'lower' }} end, {{ heights[0] }} m</span>
+        <button class="trail-card__reverse" type="button" (click)="back.set(!back())">
+          {{ back() ? 'Show way there' : 'Show way back' }}
+        </button>
+      </div>
+      <app-elevation-profile [elevations]="heights" [totalDistanceMeters]="meters()" [showGradient]="false" />
+    }
+
+    <dl class="trail-card__facts">
+      @for (fact of facts(); track fact.label) {
+        <dt>{{ fact.label }}</dt>
+        <dd>
+          {{ fact.value }}
+          @if (fact.hint) {
+            <span class="trail-card__hint">{{ fact.hint }}</span>
+          }
+        </dd>
+      }
+    </dl>
+  </div>
+
+  <footer class="trail-card__footer">
+    <p class="trail-card__hint">
+      @if (profile()) {
+        Climb and time are estimates.
+      }
+      Follow the signs.
+    </p>
+    <div class="trail-card__actions">
+      <button class="trail-card__whole" type="button" (click)="showWhole.emit()">Show whole trail</button>
+      <a
+        class="trail-card__link"
+        [href]="'https://www.openstreetmap.org/relation/' + trail().i"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        OpenStreetMap
+        <app-icon name="external-link" [size]="13" strokeWidth="2"></app-icon>
+      </a>
+    </div>
+  </footer>
+</section>

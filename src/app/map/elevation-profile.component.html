@@ -1,4 +1,7 @@
-    <div class="elevation-chart-wrap" [class.elevation-compact]="compact()" (mousemove)="onMouseMove($event)" (mouseleave)="onMouseLeave()">
+    <div class="elevation-chart-wrap" [class.elevation-compact]="compact()" (mousemove)="onMouseMove($event)" (mouseleave)="onMouseLeave()"
+      [attr.tabindex]="hasElevation() ? 0 : null" [attr.role]="hasElevation() ? 'slider' : null" [attr.aria-label]="hasElevation() ? 'Elevation profile' : null"
+      aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pointPercent()" [attr.aria-valuetext]="pointText()"
+      (keydown)="onKey($event)" (blur)="onMouseLeave()">
       <svg viewBox="0 0 280 120" class="elevation-svg" aria-label="Elevation profile chart">
         <line x1="36" [attr.y1]="120 - 18" x2="272" [attr.y2]="120 - 18" stroke="#dce6df" stroke-width="1" />
         <line x1="36" y1="6" x2="36" [attr.y2]="120 - 18" stroke="#dce6df" stroke-width="1" />
@@ -37,7 +40,7 @@
           }
         }
       </svg>
-      @if (hasElevation() && !compact()) {
+      @if (hasElevation() && !compact() && showGradient()) {
         <div class="elevation-legend" aria-label="Gradient legend">
           @for (bucket of gradientBuckets; track bucket.color) {
             <span class="elevation-legend-item">

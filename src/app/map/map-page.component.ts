@@ -1516,6 +1516,8 @@ export class MapPage implements AfterViewInit {
         return;
       }
       if (event.key === 'Escape') {
+        // The map has already used the key to close a menu or leave full screen.
+        if (event.defaultPrevented) return;
         if (this.trailCreatorService.addingRoutePoint()) {
           this.trailCreatorService.setAddingRoutePoint(false);
           event.preventDefault();

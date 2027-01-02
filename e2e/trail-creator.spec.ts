@@ -358,6 +358,30 @@ test.describe('Trail Creator flow', () => {
     }
   });
 
+  test('Escape closes an open map menu before it cancels the route', async ({ page }) => {
+    await page.goto(`http://localhost:${PORT}/app/index.html#/map`);
+    await page.getByRole('button', { name: 'Close empty state notice' }).click();
+    await page.getByRole('button', { name: 'Create a planned route' }).click();
+    const creator = page.locator('.creator-panel');
+    await expect(creator).toBeVisible();
+    await page.locator('.maplibregl-canvas').first().click({ position: { x: 420, y: 160 } });
+    await expect(page.locator('app-creator-waypoints span')).toHaveCount(1);
+
+    const question = page.getByText('Discard the route in progress?');
+    const openMenu = page.locator('.map-layer-wrapper [aria-expanded="true"]');
+    for (const name of ['Switch map layer', 'Marked hiking trails', 'Show Strava global heatmap']) {
+      await page.getByRole('button', { name }).click();
+      await expect(openMenu).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(openMenu).toHaveCount(0);
+      await expect(question).toHaveCount(0);
+      await expect(creator).toBeVisible();
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(question).toBeVisible();
+  });
+
   test('keeps Strava heatmap options above the route creator', async ({ page }) => {
     await page.route('https://content-a.strava.com/**', (route) =>
       route.fulfill({
